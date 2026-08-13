@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultConfig } from '../../src/lib/animationEngine'
-import { resolveBannerConfig, starterBannerConfig } from '../../src/lib/sheet/banner'
+import {
+  resolveBannerConfig,
+  starterBannerConfig,
+  syncBannerToIdentity,
+} from '../../src/lib/sheet/banner'
 import { COMM_PRESETS } from '../../src/lib/sheet/view'
 
 const defaults = getDefaultConfig()
@@ -207,10 +211,84 @@ describe('starterBannerConfig', () => {
     expect(starterBannerConfig('N', null, many).socials.length).toBeLessThanOrEqual(8)
   })
 
-  it('falls back to the defaults when the identity step is still blank', () => {
+  it('leaves the role empty rather than inventing one', () => {
+    // The banner has no role field of its own any more — it is the identity's
+    // title — so a placeholder here would be a line nobody could remove.
     const config = starterBannerConfig('   ', null)
 
     expect(config.name).toBe(defaults.name)
-    expect(config.role).toBe(defaults.role)
+    expect(config.role).toBe('')
+  })
+})
+
+describe('syncBannerToIdentity', () => {
+  const base = starterBannerConfig('Niraj Kamdar', 'BUILDER', [
+    { label: 'X', handle: '0xkniraj' },
+  ])
+
+  it('takes the role from the identity title', () => {
+    const synced = syncBannerToIdentity(base, { title: 'FOUNDER', comms: [] })
+
+    expect(synced.role).toBe('FOUNDER')
+  })
+
+  it('clears the role when the title is cleared', () => {
+    expect(syncBannerToIdentity(base, { title: '  ', comms: [] }).role).toBe('')
+  })
+
+  it('picks up a comm added after the banner was authored', () => {
+    const synced = syncBannerToIdentity(base, {
+      title: 'BUILDER',
+      comms: [
+        { label: 'X', handle: '0xkniraj' },
+        { label: 'GITHUB', handle: 'Niraj-Kamdar' },
+      ],
+    })
+
+    expect(synced.socials.map((social) => social.type)).toEqual(['X', 'GITHUB'])
+  })
+
+  it('drops a comm removed from the identity', () => {
+    // This is the whole point of syncing rather than offering a button: a
+    // banner could otherwise keep typing out a handle the sheet no longer has.
+    const synced = syncBannerToIdentity(base, { title: 'BUILDER', comms: [] })
+
+    expect(synced.socials).toEqual([])
+  })
+
+  it('keeps a network switched off switched off', () => {
+    const off = { ...base, socials: [{ type: 'X', handle: '0xkniraj', enabled: false }] }
+
+    const synced = syncBannerToIdentity(off, {
+      title: 'BUILDER',
+      comms: [
+        { label: 'X', handle: '0xkniraj' },
+        { label: 'GITHUB', handle: 'Niraj-Kamdar' },
+      ],
+    })
+
+    expect(synced.socials).toEqual([
+      { type: 'X', handle: '0xkniraj', enabled: false },
+      { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
+    ])
+  })
+
+  it('follows a handle edited on the identity form', () => {
+    const synced = syncBannerToIdentity(base, {
+      title: 'BUILDER',
+      comms: [{ label: 'X', handle: 'niraj' }],
+    })
+
+    expect(synced.socials[0].handle).toBe('niraj')
+  })
+
+  it('leaves everything the banner actually owns alone', () => {
+    const synced = syncBannerToIdentity(base, { title: 'BUILDER', comms: [] })
+
+    expect(synced.introText).toBe(base.introText)
+    expect(synced.name).toBe(base.name)
+    expect(synced.font).toEqual(base.font)
+    expect(synced.background).toEqual(base.background)
+    expect(synced.gif).toEqual(base.gif)
   })
 })

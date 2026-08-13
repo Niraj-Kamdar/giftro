@@ -11,7 +11,7 @@ import { ArrowLeft, Check, Hexagon, Loader2, Save, ScrollText, Sparkles, User } 
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
-import { resolveBannerConfig } from '../../lib/sheet/banner'
+import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
 import { BannerForm } from '../forms/BannerForm'
 import { FormError, PrimaryButton } from '../forms/controls'
@@ -27,6 +27,17 @@ const TABS: readonly { id: Tab; label: string; icon: typeof User }[] = [
   { id: 'quests', label: 'QUESTS', icon: ScrollText },
 ]
 
+/**
+ * The sheet's edit affordances point at the thing they sit next to — the
+ * banner's pencil links to `#banner`, the quest log's to `#quests`. Landing on
+ * the identity tab and making you find the right one was a bug, not a default.
+ */
+function tabFromHash(): Tab {
+  if (typeof window === 'undefined') return 'identity'
+  const hash = window.location.hash.slice(1)
+  return TABS.some((entry) => entry.id === hash) ? (hash as Tab) : 'identity'
+}
+
 export function Editor({
   profile: initialProfile,
   quests: initialQuests,
@@ -34,7 +45,7 @@ export function Editor({
   profile: Profile
   quests: Quest[]
 }) {
-  const [tab, setTab] = useState<Tab>('identity')
+  const [tab, setTab] = useState<Tab>(tabFromHash)
   const [profile, setProfile] = useState(initialProfile)
   const [quests, setQuests] = useState(initialQuests)
 
@@ -46,9 +57,27 @@ export function Editor({
     comms: commRows(profile.comms),
   })
 
+  // The banner's role line and socials are identity, so they are re-derived
+  // here rather than kept in step by hand — on load, because a stored banner
+  // can predate the comms it should be typing, and on every identity edit.
   const [banner, setBanner] = useState<AnimationConfig>(() =>
-    resolveBannerConfig(profile.bannerConfig),
+    syncBannerToIdentity(resolveBannerConfig(profile.bannerConfig), {
+      title: profile.title ?? '',
+      comms: commRows(profile.comms),
+    }),
   )
+
+  const updateIdentity = (next: IdentityDraft) => {
+    setIdentity(next)
+    setBanner((current) => syncBannerToIdentity(current, next))
+  }
+
+  const openTab = (next: Tab) => {
+    setTab(next)
+    // replaceState rather than assigning location.hash: the same link should
+    // reopen the same tab, without pushing a history entry per click.
+    window.history.replaceState(null, '', `#${next}`)
+  }
 
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -115,7 +144,7 @@ export function Editor({
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => openTab(id)}
               className={`cut-sm flex items-center gap-1.5 border px-3 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
                 tab === id
                   ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
@@ -136,7 +165,7 @@ export function Editor({
             <Heading>IDENTITY</Heading>
             <IdentityForm
               draft={identity}
-              onChange={setIdentity}
+              onChange={updateIdentity}
               errors={fieldErrors}
               kindLabel={profile.kind === 'ORG' ? 'this org' : 'you'}
             />
@@ -152,7 +181,7 @@ export function Editor({
         {tab === 'banner' && (
           <section>
             <Heading>BANNER</Heading>
-            <BannerForm config={banner} onChange={setBanner} comms={identity.comms} />
+            <BannerForm config={banner} onChange={setBanner} />
             <SaveRow
               saving={saving}
               saved={saved}

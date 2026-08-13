@@ -1,10 +1,14 @@
 // Identity fields, shared by onboarding and the editor so the two can never
 // disagree about what a profile is made of.
 
+import { useState } from 'react'
+import { Pencil, Plus, X } from 'lucide-react'
 import { COMM_PRESETS, commIcon } from '../../lib/sheet/view'
 import type { IdentityDraft } from './draft'
 import { Icon } from '../sheet/ui'
 import { Field, TextArea, TextInput } from './controls'
+
+const PRESET_LABELS = new Set(COMM_PRESETS.map((preset) => preset.label))
 
 export function IdentityForm({
   draft,
@@ -18,15 +22,28 @@ export function IdentityForm({
   /** 'you' or 'this org' — the copy differs, the fields do not. */
   kindLabel: string
 }) {
+  // The rows are the whole list by default — fill or skip. Custom mode is for
+  // the two things that list cannot express: dropping a network you never want
+  // to see again, and adding one giftro has never heard of.
+  const [custom, setCustom] = useState(false)
+
   const set = <K extends keyof IdentityDraft>(key: K, value: IdentityDraft[K]) =>
     onChange({ ...draft, [key]: value })
 
-  const setComm = (index: number, handle: string) => {
+  const setComm = (index: number, patch: { label?: string; handle?: string }) => {
     set(
       'comms',
-      draft.comms.map((comm, i) => (i === index ? { ...comm, handle } : comm)),
+      draft.comms.map((comm, i) => (i === index ? { ...comm, ...patch } : comm)),
     )
   }
+
+  const removeComm = (index: number) =>
+    set(
+      'comms',
+      draft.comms.filter((_, i) => i !== index),
+    )
+
+  const addComm = () => set('comms', [...draft.comms, { label: '', handle: '', tone: 'lavender' }])
 
   const filled = draft.comms.filter((comm) => comm.handle.trim()).length
 
@@ -83,47 +100,95 @@ export function IdentityForm({
           <span className="font-data tracking-normal text-white/30">
             fill what you use · {filled} on your sheet
           </span>
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={() => setCustom(!custom)}
+            aria-pressed={custom}
+            title={custom ? 'Done customising' : 'Add or remove networks'}
+            className={`cut-sm flex items-center gap-1 border px-1.5 py-1 tracking-[0.14em] transition ${
+              custom
+                ? 'border-lavender-500/45 bg-lavender-500/12 text-lavender-500'
+                : 'border-white/10 bg-black/30 text-white/40 hover:text-white/75'
+            }`}
+          >
+            <Pencil className="h-2.5 w-2.5" />
+            {custom ? 'DONE' : 'CUSTOM'}
+          </button>
         </div>
 
         {errors.comms && <p className="mb-2 font-data text-[10px] text-pink-500">{errors.comms}</p>}
 
         {/* Every network is a row from the start. Leaving one blank is the way
-            you say no to it — nothing to add, nothing to remove. */}
+            you say no to it, so the default view has nothing to add or remove. */}
         <div className="space-y-1.5">
           {draft.comms.map((comm, index) => {
             const preset = COMM_PRESETS.find((entry) => entry.label === comm.label)
             const active = comm.handle.trim().length > 0
+            const named = PRESET_LABELS.has(comm.label)
             return (
               <div key={`${comm.label}-${index}`} className="flex items-center gap-2">
-                <span
-                  className={`cut-sm flex w-28 shrink-0 items-center gap-1.5 border px-2 py-2 transition ${
-                    active
-                      ? 'border-aqua-500/30 bg-aqua-500/5'
-                      : 'border-white/10 bg-black/30'
-                  }`}
-                >
-                  <Icon
-                    name={commIcon(comm)}
-                    className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/35'}`}
+                {custom && !named ? (
+                  <input
+                    value={comm.label}
+                    onChange={(event) =>
+                      setComm(index, { label: event.target.value.toUpperCase() })
+                    }
+                    placeholder="NETWORK"
+                    maxLength={24}
+                    className="cut-sm w-28 shrink-0 border border-lavender-500/30 bg-black/40 px-2 py-2 font-display text-[9px] tracking-[0.14em] text-white outline-none transition focus:border-lavender-500"
                   />
+                ) : (
                   <span
-                    className={`truncate font-display text-[9px] tracking-[0.14em] transition ${
-                      active ? 'text-white/80' : 'text-white/40'
+                    className={`cut-sm flex w-28 shrink-0 items-center gap-1.5 border px-2 py-2 transition ${
+                      active
+                        ? 'border-aqua-500/30 bg-aqua-500/5'
+                        : 'border-white/10 bg-black/30'
                     }`}
                   >
-                    {comm.label}
+                    <Icon
+                      name={commIcon(comm)}
+                      className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/35'}`}
+                    />
+                    <span
+                      className={`truncate font-display text-[9px] tracking-[0.14em] transition ${
+                        active ? 'text-white/80' : 'text-white/40'
+                      }`}
+                    >
+                      {comm.label}
+                    </span>
                   </span>
-                </span>
+                )}
                 <TextInput
                   value={comm.handle}
-                  onChange={(value) => setComm(index, value)}
+                  onChange={(value) => setComm(index, { handle: value })}
                   placeholder={preset?.placeholder ?? 'handle'}
                   maxLength={120}
                 />
+                {custom && (
+                  <button
+                    type="button"
+                    onClick={() => removeComm(index)}
+                    title={`Remove ${comm.label || 'this row'}`}
+                    className="shrink-0 p-1 text-white/30 transition hover:text-pink-500"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             )
           })}
         </div>
+
+        {custom && (
+          <button
+            type="button"
+            onClick={addComm}
+            className="cut-sm mt-1.5 flex items-center gap-1.5 border border-lavender-500/35 bg-lavender-500/8 px-2.5 py-1.5 font-display text-[9px] tracking-[0.18em] text-lavender-500 transition hover:bg-lavender-500/15"
+          >
+            <Plus className="h-3 w-3" /> ADD NETWORK
+          </button>
+        )}
       </div>
     </div>
   )

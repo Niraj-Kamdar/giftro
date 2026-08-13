@@ -167,7 +167,37 @@ export function starterBannerConfig(
     ...defaults,
     socials: socialsFromComms(comms),
     name: displayName.trim() || defaults.name,
-    role: title?.trim() || defaults.role,
+    // Not `|| defaults.role`: the banner has no role field of its own any more,
+    // so a placeholder here would be a line the author cannot get rid of.
+    role: title?.trim() ?? '',
+  }
+}
+
+/**
+ * Re-derives the parts of a banner that belong to the identity rather than to
+ * the banner: the role line, and the socials it types out.
+ *
+ * This runs on every identity edit instead of behind a "pull from identity"
+ * button, because the button was a second place to keep the same fact and it
+ * was possible — normal, even — to save a banner still typing out a handle the
+ * sheet no longer had. Enabled/disabled is the one thing the banner owns, so
+ * switching a network off survives the sync.
+ */
+export function syncBannerToIdentity(
+  config: AnimationConfig,
+  identity: { title: string; comms: readonly Comm[] },
+): AnimationConfig {
+  const disabled = new Set(
+    config.socials.filter((social) => !social.enabled).map((social) => social.type),
+  )
+
+  return {
+    ...config,
+    role: identity.title.trim(),
+    socials: socialsFromComms(identity.comms).map((social) => ({
+      ...social,
+      enabled: !disabled.has(social.type),
+    })),
   }
 }
 

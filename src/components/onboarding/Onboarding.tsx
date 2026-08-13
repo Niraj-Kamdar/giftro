@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Hexagon, Loader2, Sparkles } from 'lucide-react'
 import { api } from '../../lib/api/client'
-import { starterBannerConfig } from '../../lib/sheet/banner'
+import { starterBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
 import {
   HANDLE_MAX_LENGTH,
@@ -102,6 +102,14 @@ export function Onboarding() {
     setIdentity((current) =>
       current.displayName ? current : { ...current, displayName: handle.toUpperCase() },
     )
+  }
+
+  // The banner's role line and socials belong to the identity, so going back a
+  // step and adding a handle updates the banner instead of leaving it typing
+  // out a stale list.
+  const updateIdentity = (next: IdentityDraft) => {
+    setIdentity(next)
+    setBanner((current) => (current ? syncBannerToIdentity(current, next) : current))
   }
 
   const goToBanner = () => {
@@ -235,7 +243,7 @@ export function Onboarding() {
               <div className="max-w-md">
                 <IdentityForm
                   draft={identity}
-                  onChange={setIdentity}
+                  onChange={updateIdentity}
                   errors={fieldErrors}
                   kindLabel={kind === 'ORG' ? 'this org' : 'you'}
                 />
@@ -258,7 +266,7 @@ export function Onboarding() {
               title="BUILD YOUR BANNER"
               blurb="The animation at the top of your sheet. Drop it in a README too."
             >
-              <BannerForm config={banner} onChange={setBanner} comms={identity.comms} />
+              <BannerForm config={banner} onChange={setBanner} />
               {formError && (
                 <div className="mt-5">
                   <FormError message={formError} />

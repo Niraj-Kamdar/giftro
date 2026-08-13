@@ -1,6 +1,6 @@
 import { type FontConfig, type FrameState, FONT_FAMILIES, hexToGlow } from './types'
 import { type BackgroundState, renderBackground } from './backgroundRenderer'
-import { BRAND_PATHS, MARK_VIEWBOX } from './brand'
+import { BRAND_PATHS, MARK_STROKE, MARK_VIEWBOX } from './brand'
 
 const MIN_PADDING = 40
 const CURSOR_WIDTH = 2
@@ -26,7 +26,7 @@ function markPaths(name: string): Path2D[] | null {
   const geometry = BRAND_PATHS[name]
   let built: Path2D[] | null = null
   if (geometry && typeof Path2D !== 'undefined') {
-    built = geometry.map((path) => new Path2D(path.d))
+    built = geometry.map((d) => new Path2D(d))
   }
 
   pathCache.set(name, built)
@@ -54,10 +54,16 @@ function drawMark(
   ctx.save()
   ctx.translate(x, midY - size / 2)
   ctx.scale(scale, scale)
-  ctx.fillStyle = color
-  for (const [index, path] of paths.entries()) {
-    ctx.globalAlpha = BRAND_PATHS[name][index].opacity ?? 1
-    ctx.fill(path)
+  // No shadow: the text carries a glow, and letting it bleed onto a 1.75-unit
+  // stroke smears the whole mark. `save`/`restore` puts the glow back for the
+  // text that follows.
+  ctx.shadowBlur = 0
+  ctx.strokeStyle = color
+  ctx.lineWidth = MARK_STROKE
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const path of paths) {
+    ctx.stroke(path)
   }
   ctx.restore()
 
@@ -168,9 +174,10 @@ export function renderFrame(
   ctx.fillText(head, PADDING, textY)
 
   if (drawable && markName) {
-    // The mark carries the accent rather than the text colour, so the network
-    // reads at a glance even when the handle is plain white.
-    drawMark(ctx, markName, PADDING + headWidth + markGap, textY, markSize, backgroundColor)
+    // The mark takes the text colour and no glow: it is a word in the line, not
+    // decoration beside it, and a thin stroke under the text's shadow turns to
+    // mush.
+    drawMark(ctx, markName, PADDING + headWidth + markGap, textY, markSize, font.color)
     ctx.fillStyle = font.color
     ctx.fillText(tail, PADDING + headWidth + markWidth, textY)
   }

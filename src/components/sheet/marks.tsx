@@ -6,23 +6,29 @@
 // company's logo is its own shape; a globe is not a stand-in for it.
 //
 // The geometry lives in `lib/brand.ts` because the banner canvas draws the
-// same marks with Path2D on its way to becoming a GIF.
+// same marks with Path2D on its way to becoming a GIF. It is stroked, so these
+// carry the same stroke attributes lucide sets and inherit `currentColor` the
+// same way — a mark and a lucide icon side by side are the same weight.
 
-import { BRAND_PATHS, MARK_VIEWBOX, type MarkPath } from '../../lib/brand'
+import { BRAND_PATHS, MARK_STROKE, MARK_VIEWBOX } from '../../lib/brand'
 
 type MarkProps = { className?: string; style?: React.CSSProperties }
 
-function markComponent(name: string, paths: readonly MarkPath[]) {
+function markComponent(name: string, paths: readonly string[]) {
   const Mark = ({ className, style }: MarkProps) => (
     <svg
       viewBox={`0 0 ${MARK_VIEWBOX} ${MARK_VIEWBOX}`}
       className={className}
       style={style}
-      fill="currentColor"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={MARK_STROKE}
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden
     >
-      {paths.map((path) => (
-        <path key={path.d} d={path.d} opacity={path.opacity} />
+      {paths.map((d) => (
+        <path key={d} d={d} />
       ))}
     </svg>
   )

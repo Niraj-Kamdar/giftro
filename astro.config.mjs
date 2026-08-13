@@ -12,5 +12,14 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     plugins: [tailwindcss()],
+    ssr: {
+      optimizeDeps: {
+        // picomatch is CommonJS, and @astrojs/internal-helpers imports it on
+        // the React renderer's path. Nothing bundles it for the worker, so it
+        // reaches workerd as raw CJS and its bare require() crashes the dev
+        // server on startup. Pre-bundling converts it to ESM first.
+        include: ['picomatch'],
+      },
+    },
   },
 })

@@ -31,7 +31,11 @@ export function Sheet({
   const banner = useMemo(() => resolveBannerConfig(profile.bannerConfig), [profile.bannerConfig])
 
   const url = profileUrl(profile.handle)
+  // Each pencil opens the tab that edits the panel it sits on — the editor
+  // reads the fragment. A single `/edit` link dropped you on identity and made
+  // you find the right tab yourself.
   const editHref = editable ? `/${profile.handle}/edit` : undefined
+  const tabHref = (tab: string) => (editHref ? `${editHref}#${tab}` : undefined)
   const isOrg = profile.kind === 'ORG'
 
   return (
@@ -47,7 +51,7 @@ export function Sheet({
       <BannerPanel
         config={banner}
         accent={isOrg ? 'aqua' : 'lavender'}
-        editHref={editHref}
+        editHref={tabHref('banner')}
         bannerUrl={profile.bannerUrl}
       />
       <ProgressionStrip progression={progression} />
@@ -55,7 +59,7 @@ export function Sheet({
         pinned={pinned}
         total={quests.length}
         totalXp={progression.totalXp}
-        editHref={editHref}
+        editHref={tabHref('quests')}
       />
       <BadgeWall />
       <ShareStrip url={url} />

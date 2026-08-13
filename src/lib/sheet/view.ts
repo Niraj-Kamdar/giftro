@@ -143,6 +143,32 @@ const COMM_PREFIX: Record<string, string> = {
 }
 
 /**
+ * The comm kinds the edit form offers. Kept beside COMM_PREFIX so a label the
+ * form can produce always has a matching URL rule — the two drifting apart is
+ * exactly how you end up with a rail of unclickable chips.
+ *
+ * `tone` is a plain string because `Comm.tone` is; the sheet narrows it to an
+ * accent when it renders, falling back by position for anything unrecognised.
+ */
+export const COMM_PRESETS: readonly {
+  label: string
+  icon: string
+  tone: string
+  placeholder: string
+}[] = [
+  { label: 'GITHUB', icon: 'Github', tone: 'lavender', placeholder: 'your-username' },
+  { label: 'X', icon: 'Twitter', tone: 'sky', placeholder: 'your-handle' },
+  { label: 'TELEGRAM', icon: 'Send', tone: 'aqua', placeholder: 'your-handle' },
+  { label: 'INSTAGRAM', icon: 'Instagram', tone: 'pink', placeholder: 'your-handle' },
+  { label: 'YOUTUBE', icon: 'Globe', tone: 'pink', placeholder: 'your-channel' },
+  { label: 'LINKEDIN', icon: 'Globe', tone: 'sky', placeholder: 'your-name' },
+  { label: 'SITE', icon: 'Globe', tone: 'banana', placeholder: 'you.dev' },
+  { label: 'MAIL', icon: 'Mail', tone: 'lavender', placeholder: 'gm@you.dev' },
+  { label: 'SNS', icon: 'SolMark', tone: 'aqua', placeholder: 'you.sol' },
+  { label: 'ENS', icon: 'EthMark', tone: 'sky', placeholder: 'you.eth' },
+]
+
+/**
  * `null` means "render as text, not a link". SNS (`niraj.sol`) and ENS
  * (`niraj.eth`) names resolve on-chain and have no canonical web page, so
  * inventing a resolver URL for them would be a guess pointed at a third party.

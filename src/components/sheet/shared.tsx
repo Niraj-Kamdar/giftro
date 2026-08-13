@@ -1,6 +1,6 @@
 // Pieces that appear identically on both the individual and the org sheet.
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Copy, Pause, Pencil, Play, QrCode, Signal, Sparkles } from 'lucide-react'
 import {
   ACCENT,
@@ -13,13 +13,7 @@ import {
   PanelHead,
   type AccentName,
 } from './ui'
-import { useAnimationFrames } from '../../hooks/useAnimationFrames'
-import { renderFrame } from '../../lib/canvasRenderer'
-import {
-  createBackgroundState,
-  updateBackgroundState,
-  type BackgroundState,
-} from '../../lib/backgroundRenderer'
+import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import type { AnimationConfig } from '../../lib/types'
 import { commHref } from '../../lib/sheet/view'
 import type { Comm } from '../../lib/validation/profile'
@@ -41,37 +35,9 @@ export function BannerPanel({
   /** The rendered GIF, once one exists. Until then there is no markdown to copy. */
   bannerUrl?: string | null
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const bgRef = useRef<BackgroundState | null>(null)
-  const { frameState, isPlaying, play, pause, durationMs } = useAnimationFrames(config)
+  const { canvasRef, isPlaying, play, pause, durationMs, width, height } =
+    useBannerCanvas(config)
   const [copied, setCopied] = useState(false)
-
-  const { width, height } = config.background
-
-  useEffect(() => {
-    bgRef.current = createBackgroundState(config.background.type, width, height)
-  }, [config, width, height])
-
-  useEffect(() => {
-    const ctx = canvasRef.current?.getContext('2d')
-    if (!ctx) return
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'source-over'
-    ctx.shadowBlur = 0
-
-    if (bgRef.current) {
-      bgRef.current = updateBackgroundState(bgRef.current, width, height)
-    }
-
-    renderFrame(ctx, frameState, bgRef.current, {
-      width,
-      height,
-      font: config.font,
-      backgroundColor: config.background.color,
-    })
-  }, [config, frameState, width, height])
 
   return (
     <Panel

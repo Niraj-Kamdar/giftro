@@ -1,0 +1,20 @@
+---
+// Onboarding. Prerendered — the wizard talks to the API from the browser, so
+// nothing here needs the Worker.
+import Base from '../layouts/Base.astro'
+import { Onboarding } from '../components/onboarding/Onboarding'
+---
+
+<Base
+  title="Claim your handle — Giftro"
+  description="Create a character sheet for the work you've shipped."
+  noindex
+>
+  {/*
+    client:only — the wizard is pure interaction behind a claim form, with
+    nothing worth rendering server-side. It reads ?handle= itself rather than
+    being handed it as a prop: this page is static, so Astro.url would be
+    evaluated at build time and every visitor would get the same empty string.
+  */}
+  <Onboarding client:only="react" />
+</Base>

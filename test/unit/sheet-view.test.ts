@@ -8,6 +8,7 @@ import {
   linkLabel,
   PINNED_LIMIT,
   pinnedQuests,
+  profileEtag,
   profileUrl,
   questDateLabel,
   questHref,
@@ -278,5 +279,23 @@ describe('avatarSeed', () => {
 describe('profileUrl', () => {
   it('builds the shareable URL the QR code encodes', () => {
     expect(profileUrl('niraj')).toBe('giftro.dev/niraj')
+  })
+})
+
+describe('profileEtag', () => {
+  it('is weak, because equal revs mean equal meaning, not equal bytes', () => {
+    expect(profileEtag({ handle: 'niraj', rev: 7 })).toBe('W/"niraj-7"')
+  })
+
+  it('changes when rev moves, which is what ends a 304 streak after an edit', () => {
+    expect(profileEtag({ handle: 'niraj', rev: 7 })).not.toBe(
+      profileEtag({ handle: 'niraj', rev: 8 }),
+    )
+  })
+
+  it('separates two profiles sitting at the same rev', () => {
+    expect(profileEtag({ handle: 'niraj', rev: 1 })).not.toBe(
+      profileEtag({ handle: 'ploy', rev: 1 }),
+    )
   })
 })

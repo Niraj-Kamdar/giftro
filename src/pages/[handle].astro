@@ -10,6 +10,7 @@ import { Sheet } from '../components/sheet/Sheet'
 import Unclaimed from '../components/Unclaimed.astro'
 import { findProfileByHandle } from '../lib/db/profile'
 import { listQuestsByProfileId } from '../lib/db/quest'
+import { profileEtag } from '../lib/sheet/view'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
 
 const requested = Astro.params.handle ?? ''
@@ -22,6 +23,30 @@ if (requested !== handle && validateHandle(handle).ok) {
 }
 
 const profile = await findProfileByHandle(env.DB, handle)
+
+// `rev` is bumped by every write that changes what this profile renders,
+// quests included, so it is a complete version stamp for the page. Turning it
+// into an ETag is what makes a repeat visit a 304 instead of a re-render, and
+// it is why the schema carries the column at all.
+const CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=600'
+
+if (profile) {
+  const etag = profileEtag(profile)
+
+  if (Astro.request.headers.get('if-none-match') === etag) {
+    return new Response(null, {
+      status: 304,
+      headers: { ETag: etag, 'Cache-Control': CACHE_CONTROL },
+    })
+  }
+
+  // Sheets are ungated and public, so the edge may hold them; the browser
+  // revalidates every time and gets a body-less 304 when nothing moved. An
+  // edit shows up immediately for its author because `rev` moved.
+  Astro.response.headers.set('ETag', etag)
+  Astro.response.headers.set('Cache-Control', CACHE_CONTROL)
+}
+
 const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
 
 // Lookups normalise but do not validate: an unclaimable handle is a 404, not a

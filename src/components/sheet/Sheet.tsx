@@ -34,19 +34,8 @@ export function Sheet({
   const editHref = editable ? `/${profile.handle}/edit` : undefined
   const isOrg = profile.kind === 'ORG'
 
-  const bootLines = useMemo(
-    () => [
-      `> giftro.sheet --open ${profile.handle}`,
-      `> loading ${isOrg ? 'org' : 'character'} sheet … ok`,
-      `> quests posted: ${quests.length}`,
-      `> SHEET READY ▓▓▓▓▓▓▓▓▓▓ 100%`,
-    ],
-    [profile.handle, isOrg, quests.length],
-  )
-
   return (
     <Shell
-      bootLines={bootLines}
       subtitle={isOrg ? 'ORG SHEET // v2.1' : 'CHARACTER SHEET // v2.1'}
       url={url}
       level={progression.level}

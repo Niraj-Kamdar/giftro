@@ -207,33 +207,6 @@
   transform-origin: center;
 }
 
-/* Banner typing loop (stands in for the exported GIF) */
-.caret::after {
-  content: '';
-  display: inline-block;
-  width: 9px;
-  height: 1.05em;
-  margin-left: 2px;
-  background: currentColor;
-  vertical-align: -0.18em;
-  animation: caret 1s steps(1) infinite;
-}
-@keyframes caret {
-  50% {
-    opacity: 0;
-  }
-}
-
-.boot-out {
-  animation: boot-out 0.5s ease-in forwards;
-}
-@keyframes boot-out {
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
 .glitch:hover {
   animation: glitch 0.32s steps(2) 2;
 }

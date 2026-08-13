@@ -1,12 +1,18 @@
-// Page chrome for a sheet: boot sequence, ambient layers, top bar, cursor
-// sheen. Everything specific to a profile arrives as props — the only thing
-// that differs between sheet kinds is what goes in the grid.
+// Page chrome for a sheet: ambient layers, top bar, cursor sheen. Everything
+// specific to a profile arrives as props — the only thing that differs between
+// sheet kinds is what goes in the grid.
+//
+// There used to be a boot sequence here: a fixed, opaque overlay that started
+// visible and ticked through four lines before revealing the page. It cost
+// every visitor about a second, and because it rendered during SSR with zero
+// lines in it, the first thing a shared link showed was a black rectangle over
+// a sheet that had already arrived. Worst exactly where the product lives — a
+// link pasted into Discord is opened by first-time visitors. Removed.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Hexagon, Pencil, Terminal } from 'lucide-react'
 
 export function Shell({
-  bootLines,
   subtitle,
   url,
   level,
@@ -15,7 +21,6 @@ export function Shell({
   nav,
   children,
 }: {
-  bootLines: string[]
   subtitle: string
   url: string
   level: number
@@ -26,18 +31,7 @@ export function Shell({
   nav?: ReactNode
   children: ReactNode
 }) {
-  const [booting, setBooting] = useState(true)
-  const [line, setLine] = useState(0)
   const surface = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (line < bootLines.length) {
-      const t = setTimeout(() => setLine((l) => l + 1), 170)
-      return () => clearTimeout(t)
-    }
-    const t = setTimeout(() => setBooting(false), 360)
-    return () => clearTimeout(t)
-  }, [line, bootLines.length])
 
   const onMove = (e: React.MouseEvent) => {
     const el = surface.current
@@ -56,22 +50,6 @@ export function Shell({
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,255,255,0.055),transparent_55%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,#04040a_92%)]" />
       </div>
-
-      {booting && (
-        <div
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-[#04040a] ${
-            line >= bootLines.length ? 'boot-out' : ''
-          }`}
-        >
-          <div className="deco-scan absolute inset-0 opacity-60" />
-          <div className="w-[24rem] font-data text-[11px] leading-relaxed text-aqua-500">
-            {bootLines.slice(0, line).map((l) => (
-              <div key={l}>{l}</div>
-            ))}
-            <span className="caret" />
-          </div>
-        </div>
-      )}
 
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-4 py-3">

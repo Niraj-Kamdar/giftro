@@ -16,6 +16,9 @@ interface Props {
 
 const { title, description, image, canonical, noindex, ogType = 'website' } = Astro.props
 
+const FONT_HREF =
+  'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&display=swap'
+
 const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
 ---
 
@@ -26,10 +29,15 @@ const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : u
     <link rel="icon" type="image/svg+xml" href="/vp.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&display=swap"
-      rel="stylesheet"
-    />
+    {/*
+      Loaded async rather than as a plain stylesheet: a cross-origin CSS fetch
+      blocks first paint, and a sheet's content is already in the HTML. The
+      `display=swap` in the URL means text draws in the fallback face straight
+      away and reflows once the real one lands.
+    */}
+    <link rel="preload" as="style" href={FONT_HREF} />
+    <link rel="stylesheet" href={FONT_HREF} media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href={FONT_HREF} /></noscript>
     <meta name="theme-color" content="#9b5de5" />
     <title>{title}</title>
     {description && <meta name="description" content={description} />}

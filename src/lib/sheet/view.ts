@@ -215,3 +215,15 @@ export function avatarSeed(profile: Pick<Profile, 'seed' | 'handle'>): number {
 export function profileUrl(handle: string): string {
   return `giftro.dev/${handle}`
 }
+
+/**
+ * Version stamp for a rendered sheet. `rev` is bumped by every write that
+ * changes what the profile renders — quest writes included, in the same batch —
+ * so the pair is a complete stamp and a repeat visit can be answered with a 304.
+ *
+ * Weak, because two responses at the same `rev` are semantically identical but
+ * not guaranteed byte-identical.
+ */
+export function profileEtag(profile: Pick<Profile, 'handle' | 'rev'>): string {
+  return `W/"${profile.handle}-${profile.rev}"`
+}

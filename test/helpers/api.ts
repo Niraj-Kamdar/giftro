@@ -1,0 +1,32 @@
+/** Request builders and assertions shared by the API integration suites. */
+
+const ORIGIN = 'https://giftro.dev'
+
+export const jsonRequest = (method: string, body: unknown): Request =>
+  new Request(`${ORIGIN}/api`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+
+export const post = (body: unknown) => jsonRequest('POST', body)
+export const patch = (body: unknown) => jsonRequest('PATCH', body)
+
+/** Reads a JSON response, failing loudly with the body when the status is wrong. */
+export async function expectStatus<T>(response: Response, status: number): Promise<T> {
+  const payload = response.status === 204 ? undefined : await response.json()
+  if (response.status !== status) {
+    throw new Error(
+      `expected ${status}, got ${response.status}: ${JSON.stringify(payload)}`,
+    )
+  }
+  return payload as T
+}
+
+export type ApiErrorBody = {
+  error: { code: string; message: string; fields?: { field: string; reason: string }[] }
+}
+
+/** Migrations run once per file, so each test truncates rather than re-migrates. */
+export const truncate = (db: D1Database) =>
+  db.batch([db.prepare('DELETE FROM quest'), db.prepare('DELETE FROM profile')])

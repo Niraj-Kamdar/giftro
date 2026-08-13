@@ -5,9 +5,16 @@ import '../styles/sheet.css'
 interface Props {
   title: string
   description?: string
+  /** Absolute URL of the share image. Profiles pass their rendered OG card. */
+  image?: string | null
+  /** Set on sheets so a shared link resolves to one canonical URL. */
+  canonical?: string
+  noindex?: boolean
 }
 
-const { title, description } = Astro.props
+const { title, description, image, canonical, noindex } = Astro.props
+
+const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
 ---
 
 <html lang="en">
@@ -24,6 +31,19 @@ const { title, description } = Astro.props
     <meta name="theme-color" content="#9b5de5" />
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl.href} />}
+    {noindex && <meta name="robots" content="noindex" />}
+
+    {/* A sheet's whole job is to survive being pasted into Discord or X. */}
+    <meta property="og:site_name" content="Giftro" />
+    <meta property="og:type" content="profile" />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl.href} />}
+    {image && <meta property="og:image" content={image} />}
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    {image && <meta name="twitter:image" content={image} />}
+
     <slot name="head" />
   </head>
   <body>

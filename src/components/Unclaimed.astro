@@ -1,0 +1,74 @@
+---
+// Shown when /<handle> has no sheet behind it. A 404 on a handle is the one
+// case where the visitor is already looking at a URL they might want, so it
+// offers the handle rather than just apologising.
+import { validateHandle } from '../lib/validation/handle'
+
+interface Props {
+  handle: string
+}
+
+const { handle } = Astro.props
+
+// Reserved and malformed handles are 404s too, but they are not on offer —
+// pointing someone at /new to claim `api` would only waste their time.
+const claimable = validateHandle(handle).ok
+---
+
+<main class="relative grid min-h-screen place-items-center overflow-hidden bg-[#04040a] px-6 text-white">
+  <div class="pointer-events-none fixed inset-0 z-0">
+    <div class="deco-grid absolute inset-0"></div>
+    <div class="deco-scan absolute inset-0 opacity-50"></div>
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,#04040a_92%)]"></div>
+  </div>
+
+  <div class="relative z-10 w-full max-w-lg text-center">
+    <a
+      href="/"
+      class="font-display text-sm font-bold tracking-[0.32em] text-white/70 transition hover:text-white"
+    >
+      GIFTRO
+    </a>
+
+    <div class="mt-8 font-data text-[11px] leading-relaxed text-aqua-500">
+      <div>&gt; giftro.sheet --open {handle}</div>
+      <div class="text-white/40">&gt; no sheet found</div>
+    </div>
+
+    <h1 class="mt-6 font-display text-3xl leading-tight font-bold tracking-tight md:text-4xl">
+      <span class="text-white/45">giftro.dev/</span><span class="text-lavender-500">{handle}</span>
+    </h1>
+
+    {
+      claimable ? (
+        <>
+          <p class="mt-4 text-[15px] leading-relaxed text-white/60">
+            Nobody has claimed this one yet.
+          </p>
+          <a
+            href={`/new?handle=${encodeURIComponent(handle)}`}
+            class="cut-sm mt-8 inline-flex items-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-2.5 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
+          >
+            CLAIM THIS HANDLE
+          </a>
+        </>
+      ) : (
+        <>
+          <p class="mt-4 text-[15px] leading-relaxed text-white/60">
+            This handle isn't available.
+          </p>
+          <a
+            href="/new"
+            class="cut-sm mt-8 inline-flex items-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-2.5 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
+          >
+            PICK A DIFFERENT ONE
+          </a>
+        </>
+      )
+    }
+
+    <div class="mt-10 font-data text-[10px] tracking-[0.24em] text-white/25">
+      <a href="/" class="transition hover:text-white/50">FORGED WITH GIFTRO</a>
+    </div>
+  </div>
+</main>

@@ -1,0 +1,57 @@
+---
+// A public sheet. Rendered by the Worker per request — this is the page people
+// paste into Discord, so the content has to be in the HTML rather than arriving
+// after a client fetch.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import { Sheet } from '../components/sheet/Sheet'
+import Unclaimed from '../components/Unclaimed.astro'
+import { findProfileByHandle } from '../lib/db/profile'
+import { listQuestsByProfileId } from '../lib/db/quest'
+import { normalizeHandle, validateHandle } from '../lib/validation/handle'
+
+const requested = Astro.params.handle ?? ''
+const handle = normalizeHandle(requested)
+
+// One sheet, one URL: /NIRAJ and /niraj are the same row, so the mixed-case
+// spelling redirects instead of serving a duplicate for crawlers to index.
+if (requested !== handle && validateHandle(handle).ok) {
+  return Astro.redirect(`/${handle}`, 301)
+}
+
+const profile = await findProfileByHandle(env.DB, handle)
+const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+
+// Lookups normalise but do not validate: an unclaimable handle is a 404, not a
+// 400, so the response never reveals which handles are reserved.
+if (!profile) {
+  Astro.response.status = 404
+}
+
+const title = profile ? `${profile.displayName} — Giftro` : `${handle} is unclaimed — Giftro`
+const description = profile
+  ? (profile.bio ?? `${profile.displayName}'s character sheet on Giftro.`)
+  : `Nobody has claimed giftro.dev/${handle} yet.`
+---
+
+{
+  profile ? (
+    <Base
+      title={title}
+      description={description}
+      image={profile.ogUrl}
+      canonical={`/${profile.handle}`}
+    >
+      {/* client:load, not client:only — the sheet has to exist in the HTML for
+          anything that unfurls a link, and it hydrates cleanly because nothing
+          in it randomises before mount. */}
+      <Sheet profile={profile} quests={quests} editable client:load />
+    </Base>
+  ) : (
+    <Base title={title} description={description} noindex>
+      <Unclaimed handle={handle} />
+    </Base>
+  )
+}

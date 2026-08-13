@@ -1,0 +1,41 @@
+---
+// Astro serves this for anything that matches no route. A missing *handle* is
+// handled by [handle].astro instead, which can offer the handle for claiming.
+import Base from '../layouts/Base.astro'
+---
+
+<Base title="Not found — Giftro" description="This page does not exist." noindex>
+  <main
+    class="relative grid min-h-screen place-items-center overflow-hidden bg-[#04040a] px-6 text-white"
+  >
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-50"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <div class="relative z-10 text-center">
+      <a
+        href="/"
+        class="font-display text-sm font-bold tracking-[0.32em] text-white/70 transition hover:text-white"
+      >
+        GIFTRO
+      </a>
+
+      <div class="mt-8 font-data text-[11px] leading-relaxed text-aqua-500">
+        <div>&gt; resolve {Astro.url.pathname}</div>
+        <div class="text-white/40">&gt; 404 — no such page</div>
+      </div>
+
+      <a
+        href="/"
+        class="cut-sm mt-8 inline-flex items-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-2.5 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
+      >
+        BACK TO GIFTRO
+      </a>
+    </div>
+  </main>
+</Base>

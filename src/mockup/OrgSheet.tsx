@@ -7,7 +7,7 @@ import {
   orgQuests,
   orgUrl,
 } from './orgData'
-import { BannerPanel } from './shared'
+import { BannerPanel } from '../components/sheet/shared'
 import {
   EventsPanel,
   IssuancePanel,
@@ -17,7 +17,7 @@ import {
   OrgQuestLog,
   OrgShareStrip,
 } from './orgPanels'
-import { Shell, type SheetRoute } from './Shell'
+import { Shell } from '../components/sheet/Shell'
 
 const BOOT_LINES = [
   '> giftro.sheet --open superteam-th',
@@ -28,11 +28,10 @@ const BOOT_LINES = [
   '> SHEET READY ▓▓▓▓▓▓▓▓▓▓ 100%',
 ]
 
-export function OrgSheet({ onRoute }: { onRoute: (r: SheetRoute) => void }) {
+export function OrgSheet({ nav }: { nav?: React.ReactNode }) {
   return (
     <Shell
-      route="org"
-      onRoute={onRoute}
+      nav={nav}
       bootLines={BOOT_LINES}
       subtitle="ORG SHEET // v2.1"
       url={orgUrl}

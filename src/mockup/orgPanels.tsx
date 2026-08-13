@@ -40,9 +40,9 @@ import {
   Panel,
   PanelHead,
   Scramble,
-} from './ui'
-import { Avatar, CommsRail, QrPlate } from './shared'
-import { QuestCard } from './panels'
+} from '../components/sheet/ui'
+import { Avatar, CommsRail, QrPlate } from '../components/sheet/shared'
+import { QuestCard } from '../components/sheet/panels'
 
 /* ── 01 · IDENTITY ──────────────────────────────────────────────────────── */
 

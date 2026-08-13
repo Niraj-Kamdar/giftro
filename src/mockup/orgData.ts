@@ -2,15 +2,22 @@
 //
 // An org writes its own quests exactly like an individual does, and on top of
 // that it ISSUES things: memberships, proof-of-attendance and awards. Those
-// issued badges are what show up on an individual's sheet (see badgeWall in
-// data.ts). Events here are not a listing — each one exists so attendance can
-// be proven afterwards, which is why the only numbers we show per event are
-// how many proofs were issued and claimed.
+// issued badges are what would show up on an individual's sheet. Events here
+// are not a listing — each one exists so attendance can be proven afterwards,
+// which is why the only numbers we show per event are how many proofs were
+// issued and claimed.
+//
+// None of members / events / issuance exists in the schema, deliberately: it
+// is heading on-chain as batch-minted soulbound tokens. So this stays a design
+// exploration with no data path, and /[handle] renders an ORG from the columns
+// that do exist rather than inventing a member count.
 
 import { getDefaultConfig } from '../lib/animationEngine'
 import type { AnimationConfig } from '../lib/types'
-import type { AccentName } from './ui'
-import { QUEST_XP, type Quest } from './data'
+import type { Quest } from '../lib/db/quest'
+import { QUEST_XP } from '../lib/sheet/view'
+import type { AccentName } from '../components/sheet/ui'
+import { makeQuest } from './fixture'
 
 export const org = {
   name: 'SUPERTEAM THAILAND',
@@ -37,8 +44,10 @@ export const orgComms = [
 
 /* ── Quests — same shape as an individual's ─────────────────────────────── */
 
+const ORG_ID = 'fixture-superteam-th'
+
 export const orgQuests: Quest[] = [
-  {
+  makeQuest(ORG_ID, {
     id: 'st-bounty-board',
     title: 'BOUNTY BOARD',
     type: 'PROJECT',
@@ -46,10 +55,9 @@ export const orgQuests: Quest[] = [
     blurb: 'Where Thai builders find paid work from Solana teams.',
     stack: ['Next', 'Solana Pay'],
     link: 'th.superteam.fun/bounties',
-    date: 'JAN 2025',
-    pinned: true,
-  },
-  {
+    datedOn: '2025-01-01',
+  }),
+  makeQuest(ORG_ID, {
     id: 'st-onboarding',
     title: 'SOLANA IN THAI',
     type: 'CONTENT',
@@ -57,10 +65,9 @@ export const orgQuests: Quest[] = [
     blurb: 'The core developer docs, translated and kept current.',
     stack: ['Docs'],
     link: 'th.superteam.fun/docs',
-    date: 'AUG 2025',
-    pinned: true,
-  },
-  {
+    datedOn: '2025-08-01',
+  }),
+  makeQuest(ORG_ID, {
     id: 'st-grants',
     title: 'CHAPTER GRANTS',
     type: 'PROJECT',
@@ -68,10 +75,9 @@ export const orgQuests: Quest[] = [
     blurb: 'Small, fast grants for members shipping their first product.',
     stack: ['Squads', 'Realms'],
     link: 'th.superteam.fun/grants',
-    date: 'MAR 2026',
-    pinned: true,
-  },
-  {
+    datedOn: '2026-03-01',
+  }),
+  makeQuest(ORG_ID, {
     id: 'st-recap',
     title: 'BANGKOK BUILDER REPORT',
     type: 'CONTENT',
@@ -79,9 +85,8 @@ export const orgQuests: Quest[] = [
     blurb: 'What the chapter shipped this year, with the numbers.',
     stack: ['Essay'],
     link: 'th.superteam.fun/report',
-    date: 'JUL 2026',
-    pinned: true,
-  },
+    datedOn: '2026-07-01',
+  }),
 ]
 
 /* ── Events → proof of attendance ───────────────────────────────────────── */

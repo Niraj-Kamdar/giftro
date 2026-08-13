@@ -123,6 +123,49 @@ export function linkLabel(link: string | null): string {
   return link.replace(/^https?:\/\//i, '').split('/')[0]
 }
 
+/* ── Comms ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Comms store a bare handle, not a URL, because the sheet shows `Niraj-Kamdar`
+ * rather than `github.com/Niraj-Kamdar` — that was the whole point of the icon
+ * rail. The URL therefore has to be reconstructed from the label.
+ */
+const COMM_PREFIX: Record<string, string> = {
+  GITHUB: 'https://github.com/',
+  X: 'https://x.com/',
+  TWITTER: 'https://x.com/',
+  TELEGRAM: 'https://t.me/',
+  INSTAGRAM: 'https://instagram.com/',
+  YOUTUBE: 'https://youtube.com/@',
+  LINKEDIN: 'https://linkedin.com/in/',
+  MAIL: 'mailto:',
+  EMAIL: 'mailto:',
+}
+
+/**
+ * `null` means "render as text, not a link". SNS (`niraj.sol`) and ENS
+ * (`niraj.eth`) names resolve on-chain and have no canonical web page, so
+ * inventing a resolver URL for them would be a guess pointed at a third party.
+ */
+export function commHref(comm: { label: string; handle: string }): string | null {
+  const handle = comm.handle.trim()
+  if (!handle) return null
+
+  // Someone pasted a full URL into the handle field; respect it.
+  if (/^https?:\/\//i.test(handle)) return handle
+
+  const prefix = COMM_PREFIX[comm.label.trim().toUpperCase()]
+  if (prefix) return `${prefix}${handle.replace(/^@/, '')}`
+
+  // A bare domain is addressable on its own — `niraj.dev` under a SITE label.
+  // A bare word (`niraj.sol` aside) is not, so it stays text.
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(handle) && !/\.(sol|eth)$/i.test(handle)) {
+    return `https://${handle}`
+  }
+
+  return null
+}
+
 /* ── Identity ───────────────────────────────────────────────────────────── */
 
 /**

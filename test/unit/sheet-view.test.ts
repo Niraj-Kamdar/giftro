@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Quest } from '../../src/lib/db/quest'
 import {
   avatarSeed,
+  commHref,
   deriveProgression,
   formatMonth,
   linkLabel,
@@ -204,6 +205,48 @@ describe('linkLabel', () => {
 
   it('is empty when there is no link', () => {
     expect(linkLabel(null)).toBe('')
+  })
+})
+
+describe('commHref', () => {
+  it('rebuilds the URL from the label, since the column stores a bare handle', () => {
+    expect(commHref({ label: 'GITHUB', handle: 'Niraj-Kamdar' })).toBe(
+      'https://github.com/Niraj-Kamdar',
+    )
+    expect(commHref({ label: 'X', handle: '0xkniraj' })).toBe('https://x.com/0xkniraj')
+    expect(commHref({ label: 'TELEGRAM', handle: 'kniraj' })).toBe('https://t.me/kniraj')
+  })
+
+  it('matches the label case-insensitively and tolerates a leading @', () => {
+    expect(commHref({ label: 'github', handle: '@Niraj-Kamdar' })).toBe(
+      'https://github.com/Niraj-Kamdar',
+    )
+  })
+
+  it('makes mail a mailto', () => {
+    expect(commHref({ label: 'MAIL', handle: 'gm@niraj.dev' })).toBe('mailto:gm@niraj.dev')
+  })
+
+  it('links a bare domain under an unrecognised label', () => {
+    expect(commHref({ label: 'SITE', handle: 'niraj.dev' })).toBe('https://niraj.dev')
+  })
+
+  it('refuses to invent a resolver for on-chain names', () => {
+    // SNS and ENS resolve on-chain and have no canonical web page. Guessing one
+    // would point our users at a third party we did not choose.
+    expect(commHref({ label: 'SNS', handle: 'niraj.sol' })).toBeNull()
+    expect(commHref({ label: 'ENS', handle: 'niraj.eth' })).toBeNull()
+  })
+
+  it('leaves a handle that is already a URL alone', () => {
+    expect(commHref({ label: 'SITE', handle: 'https://niraj.dev/about' })).toBe(
+      'https://niraj.dev/about',
+    )
+  })
+
+  it('renders as text when there is nothing addressable', () => {
+    expect(commHref({ label: 'DISCORD', handle: 'someuser' })).toBeNull()
+    expect(commHref({ label: 'SITE', handle: '   ' })).toBeNull()
   })
 })
 

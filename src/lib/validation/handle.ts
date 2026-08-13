@@ -1,0 +1,63 @@
+/**
+ * Handle rules.
+ *
+ * The database stores handles case-sensitively and enforces only uniqueness, so
+ * everything that makes `giftro.dev/<handle>` safe to route and hard to spoof is
+ * decided here. `test/integration/schema.test.ts` pins that split deliberately.
+ */
+
+export const HANDLE_MIN_LENGTH = 2
+export const HANDLE_MAX_LENGTH = 32
+
+/**
+ * Names that must never become a profile, because a profile there would shadow
+ * a route or impersonate the product. Kept in code rather than in a table so it
+ * can grow without a migration.
+ */
+export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
+  // Routes that exist, or that the roadmap already claims.
+  'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet',
+  'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
+  // Product, brand and infrastructure.
+  'giftro', "org", 'www', 'admin', 'root', 'support', 'help', 'status', 'docs',
+  'blog', 'about', 'terms', 'privacy', 'security', 'legal', 'contact',
+  'static', 'assets', 'public', '_astro', 'favicon', 'og', 'robots',
+  'sitemap', 'cdn', 'img', 'images',
+])
+
+export type HandleRejection =
+  | 'TOO_SHORT'
+  | 'TOO_LONG'
+  | 'CHARSET'
+  | 'EDGE_HYPHEN'
+  | 'RESERVED'
+
+export type HandleResult =
+  | { ok: true; handle: string }
+  | { ok: false; reason: HandleRejection }
+
+/**
+ * NFKC folds the easy lookalikes — fullwidth `ｎｉｒａｊ`, ligatures, styled
+ * mathematical letters — down to plain ASCII. Anything NFKC does not fold is
+ * then rejected outright by the charset check, which is what keeps Cyrillic
+ * `а` out of `giftro.dev/niraj`. Confusables that are already ASCII ('rn' for
+ * 'm', '0' for 'o') are NOT handled; that needs a skeleton comparison against
+ * existing handles and can land later without changing this signature.
+ */
+export function normalizeHandle(raw: string): string {
+  return raw.normalize('NFKC').trim().toLowerCase()
+}
+
+export function validateHandle(raw: string): HandleResult {
+  const handle = normalizeHandle(raw)
+
+  if (handle.length < HANDLE_MIN_LENGTH) return { ok: false, reason: 'TOO_SHORT' }
+  if (handle.length > HANDLE_MAX_LENGTH) return { ok: false, reason: 'TOO_LONG' }
+  if (!/^[a-z0-9-]+$/.test(handle)) return { ok: false, reason: 'CHARSET' }
+  if (handle.startsWith('-') || handle.endsWith('-')) {
+    return { ok: false, reason: 'EDGE_HYPHEN' }
+  }
+  if (RESERVED_HANDLES.has(handle)) return { ok: false, reason: 'RESERVED' }
+
+  return { ok: true, handle }
+}

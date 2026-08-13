@@ -1,0 +1,12 @@
+---
+// Design loop for the v2 sheets, rendered from the placeholder data in
+// src/mockup. Client-only: the sheets use canvas, refs and a boot animation
+// that have nothing to SSR. Not indexed, not linked from anywhere.
+import Base from '../layouts/Base.astro'
+import { Mockup } from '../mockup/Mockup'
+---
+
+<Base title="Giftro — Character Sheet [mockup]">
+  <meta slot="head" name="robots" content="noindex" />
+  <Mockup client:only="react" />
+</Base>

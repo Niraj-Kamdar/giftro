@@ -19,7 +19,7 @@ import {
 import { PROFILE_KINDS, type ProfileKind } from '../../lib/validation/profile'
 import { BannerForm } from '../forms/BannerForm'
 import { Choice, Field, FormError, PrimaryButton, SecondaryButton, TextInput } from '../forms/controls'
-import { identityForSave, type IdentityDraft } from '../forms/draft'
+import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 
 const STEPS = ['HANDLE', 'IDENTITY', 'BANNER'] as const
@@ -59,7 +59,7 @@ export function Onboarding() {
     title: '',
     bio: '',
     joinedOn: new Date().toISOString().slice(0, 10),
-    comms: [],
+    comms: commRows([]),
   })
 
   const [banner, setBanner] = useState<AnimationConfig | null>(null)

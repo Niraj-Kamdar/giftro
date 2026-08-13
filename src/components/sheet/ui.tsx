@@ -3,64 +3,61 @@ import {
   Award,
   Boxes,
   CalendarDays,
-  Github,
   Globe,
   IdCard,
-  Instagram,
   Mail,
   MapPin,
   PenLine,
   Rocket,
-  Send,
   Trophy,
-  Twitter,
   Users,
   type LucideIcon,
 } from 'lucide-react'
 import QRCode from 'qrcode'
+import {
+  EthMark,
+  FacebookMark,
+  GithubMark,
+  InstagramMark,
+  LinkedinMark,
+  SolMark,
+  TelegramMark,
+  TiktokMark,
+  XMark,
+  YoutubeMark,
+} from './marks'
 
-/** Solana Name Service mark — the three slanted bars. */
-function SolMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
-      <path d="M5.8 16.4h13.4c.4 0 .6.5.3.8l-3 3a.7.7 0 0 1-.5.2H2.6c-.4 0-.6-.5-.3-.8l3-3a.7.7 0 0 1 .5-.2Z" />
-      <path d="M5.8 3.6h13.4c.4 0 .6.5.3.8l-3 3a.7.7 0 0 1-.5.2H2.6c-.4 0-.6-.5-.3-.8l3-3a.7.7 0 0 1 .5-.2Z" />
-      <path d="M18.2 10H4.8a.7.7 0 0 0-.5.2l-3 3c-.3.3-.1.8.3.8h13.4a.7.7 0 0 0 .5-.2l3-3c.3-.3.1-.8-.3-.8Z" />
-    </svg>
-  )
-}
-
-/** Ethereum Name Service mark — the octahedron. */
-function EthMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
-      <path d="M12 1.8 5.6 12.2 12 16l6.4-3.8L12 1.8Z" opacity="0.75" />
-      <path d="M12 17.3 5.6 13.5 12 22.2l6.4-8.7-6.4 3.8Z" />
-    </svg>
-  )
-}
-
-/** Icons referenced by string in the data files */
+/**
+ * Icons referenced by string in the data files.
+ *
+ * Brand names resolve to the hand-drawn marks rather than lucide: lucide has
+ * deprecated the three brand glyphs it had and never carried the rest, so
+ * YouTube and LinkedIn were silently rendering as a globe.
+ */
 const registry: Record<
   string,
   (p: { className?: string; style?: React.CSSProperties }) => React.ReactNode
 > = {
   Award,
   CalendarDays,
-  Github,
   Globe,
   IdCard,
-  Instagram,
   Mail,
   MapPin,
   PenLine,
   Rocket,
-  Send,
   Trophy,
-  Twitter,
   Users,
   SolMark,
   EthMark,
+  XMark,
+  GithubMark,
+  TelegramMark,
+  YoutubeMark,
+  LinkedinMark,
+  InstagramMark,
+  FacebookMark,
+  TiktokMark,
 } as Record<
   string,
   LucideIcon | ((p: { className?: string; style?: React.CSSProperties }) => React.ReactNode)

@@ -15,7 +15,7 @@ import { resolveBannerConfig } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
 import { BannerForm } from '../forms/BannerForm'
 import { FormError, PrimaryButton } from '../forms/controls'
-import { identityForSave, type IdentityDraft } from '../forms/draft'
+import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 import { QuestEditor } from './QuestEditor'
 
@@ -43,7 +43,7 @@ export function Editor({
     title: profile.title ?? '',
     bio: profile.bio ?? '',
     joinedOn: profile.joinedOn,
-    comms: profile.comms,
+    comms: commRows(profile.comms),
   })
 
   const [banner, setBanner] = useState<AnimationConfig>(() =>

@@ -138,6 +138,8 @@ const COMM_PREFIX: Record<string, string> = {
   INSTAGRAM: 'https://instagram.com/',
   YOUTUBE: 'https://youtube.com/@',
   LINKEDIN: 'https://linkedin.com/in/',
+  TIKTOK: 'https://tiktok.com/@',
+  FACEBOOK: 'https://facebook.com/',
   MAIL: 'mailto:',
   EMAIL: 'mailto:',
 }
@@ -156,17 +158,40 @@ export const COMM_PRESETS: readonly {
   tone: string
   placeholder: string
 }[] = [
-  { label: 'GITHUB', icon: 'Github', tone: 'lavender', placeholder: 'your-username' },
-  { label: 'X', icon: 'Twitter', tone: 'sky', placeholder: 'your-handle' },
-  { label: 'TELEGRAM', icon: 'Send', tone: 'aqua', placeholder: 'your-handle' },
-  { label: 'INSTAGRAM', icon: 'Instagram', tone: 'pink', placeholder: 'your-handle' },
-  { label: 'YOUTUBE', icon: 'Globe', tone: 'pink', placeholder: 'your-channel' },
-  { label: 'LINKEDIN', icon: 'Globe', tone: 'sky', placeholder: 'your-name' },
-  { label: 'SITE', icon: 'Globe', tone: 'banana', placeholder: 'you.dev' },
-  { label: 'MAIL', icon: 'Mail', tone: 'lavender', placeholder: 'gm@you.dev' },
+  // Ordered by how much each one actually carries in crypto: X and Telegram
+  // are where the conversation happens, GitHub is the proof for builders, and
+  // a wallet name is an identity rather than a profile page. The web2 socials
+  // trail because a sheet linking to them is the exception, not the rule.
+  { label: 'X', icon: 'XMark', tone: 'sky', placeholder: 'your-handle' },
+  { label: 'TELEGRAM', icon: 'TelegramMark', tone: 'aqua', placeholder: 'your-handle' },
+  { label: 'GITHUB', icon: 'GithubMark', tone: 'lavender', placeholder: 'your-username' },
   { label: 'SNS', icon: 'SolMark', tone: 'aqua', placeholder: 'you.sol' },
   { label: 'ENS', icon: 'EthMark', tone: 'sky', placeholder: 'you.eth' },
+  { label: 'SITE', icon: 'Globe', tone: 'banana', placeholder: 'you.dev' },
+  { label: 'MAIL', icon: 'Mail', tone: 'lavender', placeholder: 'gm@you.dev' },
+  { label: 'YOUTUBE', icon: 'YoutubeMark', tone: 'pink', placeholder: 'your-channel' },
+  { label: 'LINKEDIN', icon: 'LinkedinMark', tone: 'sky', placeholder: 'your-name' },
+  { label: 'INSTAGRAM', icon: 'InstagramMark', tone: 'pink', placeholder: 'your-handle' },
+  { label: 'TIKTOK', icon: 'TiktokMark', tone: 'pink', placeholder: 'your-handle' },
+  { label: 'FACEBOOK', icon: 'FacebookMark', tone: 'sky', placeholder: 'your-name' },
 ]
+
+const PRESET_ICONS: Record<string, string> = Object.fromEntries(
+  COMM_PRESETS.map((preset) => [preset.label, preset.icon]),
+)
+
+/**
+ * The mark to draw for a comm, resolved from its label rather than the `icon`
+ * string on the row.
+ *
+ * Rows written before this carry a component name in the database — `Github`,
+ * `Twitter`, `Send` — which quietly broke the moment those components were
+ * renamed. A label is a stable key and the column is display-only, so the
+ * label wins and the stored `icon` is only a fallback for labels we don't know.
+ */
+export function commIcon(comm: { label: string; icon?: string }): string {
+  return PRESET_ICONS[comm.label.trim().toUpperCase()] ?? comm.icon ?? 'Globe'
+}
 
 /**
  * `null` means "render as text, not a link". SNS (`niraj.sol`) and ENS

@@ -127,15 +127,17 @@ export const fixtureProfile: Profile = {
   bio: 'Building small sharp tools for people who live in a terminal.',
   seed: 7231,
   joinedOn: '2021-03-01',
+  // No `icon`: the mark is resolved from the label by `commIcon`, so naming a
+  // component here would just be a second source of truth waiting to go stale.
   comms: [
-    { icon: 'SolMark', label: 'SNS', handle: 'niraj.sol', tone: 'aqua' },
-    { icon: 'EthMark', label: 'ENS', handle: 'niraj.eth', tone: 'sky' },
-    { icon: 'Github', label: 'GITHUB', handle: 'Niraj-Kamdar', tone: 'lavender' },
-    { icon: 'Twitter', label: 'X', handle: '0xkniraj', tone: 'sky' },
-    { icon: 'Send', label: 'TELEGRAM', handle: 'kniraj', tone: 'aqua' },
-    { icon: 'Instagram', label: 'INSTAGRAM', handle: 'niraj.exe', tone: 'pink' },
-    { icon: 'Globe', label: 'SITE', handle: 'niraj.dev', tone: 'banana' },
-    { icon: 'Mail', label: 'MAIL', handle: 'gm@niraj.dev', tone: 'lavender' },
+    { label: 'X', handle: '0xkniraj', tone: 'sky' },
+    { label: 'TELEGRAM', handle: 'kniraj', tone: 'aqua' },
+    { label: 'GITHUB', handle: 'Niraj-Kamdar', tone: 'lavender' },
+    { label: 'SNS', handle: 'niraj.sol', tone: 'aqua' },
+    { label: 'ENS', handle: 'niraj.eth', tone: 'sky' },
+    { label: 'SITE', handle: 'niraj.dev', tone: 'banana' },
+    { label: 'MAIL', handle: 'gm@niraj.dev', tone: 'lavender' },
+    { label: 'INSTAGRAM', handle: 'niraj.exe', tone: 'pink' },
   ],
   bannerConfig: {
     ...getDefaultConfig(),

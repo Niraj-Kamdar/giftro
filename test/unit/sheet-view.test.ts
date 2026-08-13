@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Quest } from '../../src/lib/db/quest'
+import { MAX_COMMS } from '../../src/lib/validation/profile'
 import {
   avatarSeed,
   commHref,
+  commIcon,
+  COMM_PRESETS,
   deriveProgression,
   formatMonth,
   linkLabel,
@@ -279,6 +282,71 @@ describe('avatarSeed', () => {
 describe('profileUrl', () => {
   it('builds the shareable URL the QR code encodes', () => {
     expect(profileUrl('niraj')).toBe('giftro.dev/niraj')
+  })
+})
+
+describe('commIcon', () => {
+  it('resolves the mark from the label, ignoring a stale stored component name', () => {
+    // Rows written before the brand marks existed carry `Github` / `Twitter` /
+    // `Send`. Those components are gone; the label still says what to draw.
+    expect(commIcon({ label: 'GITHUB', icon: 'Github' })).toBe('GithubMark')
+    expect(commIcon({ label: 'X', icon: 'Twitter' })).toBe('XMark')
+    expect(commIcon({ label: 'TELEGRAM', icon: 'Send' })).toBe('TelegramMark')
+  })
+
+  it('gives YouTube and LinkedIn their own marks rather than a globe', () => {
+    expect(commIcon({ label: 'YOUTUBE' })).toBe('YoutubeMark')
+    expect(commIcon({ label: 'LINKEDIN' })).toBe('LinkedinMark')
+  })
+
+  it('covers the networks added for reach outside crypto', () => {
+    expect(commIcon({ label: 'FACEBOOK' })).toBe('FacebookMark')
+    expect(commIcon({ label: 'TIKTOK' })).toBe('TiktokMark')
+  })
+
+  it('falls back to the stored icon, then a globe, for an unknown label', () => {
+    expect(commIcon({ label: 'MASTODON', icon: 'Globe' })).toBe('Globe')
+    expect(commIcon({ label: 'MASTODON' })).toBe('Globe')
+  })
+
+  it('matches labels case-insensitively, as commHref does', () => {
+    expect(commIcon({ label: 'github' })).toBe('GithubMark')
+  })
+})
+
+describe('COMM_PRESETS', () => {
+  it('leads with the networks that carry weight in crypto', () => {
+    expect(COMM_PRESETS.slice(0, 3).map((preset) => preset.label)).toEqual([
+      'X',
+      'TELEGRAM',
+      'GITHUB',
+    ])
+  })
+
+  it('gives every preset a URL rule, so none renders as a dead chip', () => {
+    // Probed with each preset's own placeholder, since that is the shape the
+    // form asks for — SITE resolves a bare domain, not a bare word.
+    // SNS and ENS resolve on-chain and are meant to stay text.
+    const textOnly = new Set(['SNS', 'ENS'])
+    const unresolvable = COMM_PRESETS.filter(
+      (preset) =>
+        !textOnly.has(preset.label) &&
+        commHref({ label: preset.label, handle: preset.placeholder }) === null,
+    ).map((preset) => preset.label)
+
+    expect(unresolvable).toEqual([])
+  })
+
+  it('has a mark for every preset — none silently falls back to a globe', () => {
+    const globes = COMM_PRESETS.filter(
+      (preset) => preset.label !== 'SITE' && commIcon(preset) === 'Globe',
+    ).map((preset) => preset.label)
+
+    expect(globes).toEqual([])
+  })
+
+  it('fits inside MAX_COMMS, so every row the form shows can be saved', () => {
+    expect(COMM_PRESETS.length).toBeLessThanOrEqual(MAX_COMMS)
   })
 })
 

@@ -15,7 +15,7 @@ import {
 } from './ui'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import type { AnimationConfig } from '../../lib/types'
-import { commHref } from '../../lib/sheet/view'
+import { commHref, commIcon } from '../../lib/sheet/view'
 import type { Comm } from '../../lib/validation/profile'
 
 /* ── Banner — the actual Giftro animation, not a mock of one ────────────── */
@@ -180,7 +180,7 @@ export function CommsRail({ items }: { items: readonly Comm[] }) {
         const body = (
           <>
             <Icon
-              name={comm.icon ?? ''}
+              name={commIcon(comm)}
               className="h-3.5 w-3.5 opacity-70 transition group-hover:opacity-100"
             />
             <span className="font-data text-[11px] transition group-hover:text-white">

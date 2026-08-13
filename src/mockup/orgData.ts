@@ -34,12 +34,12 @@ export const orgUrl = `giftro.dev/${org.handle}`
 /* ── Comms ──────────────────────────────────────────────────────────────── */
 
 export const orgComms = [
-  { icon: 'SolMark', label: 'SNS', handle: 'superteamth.sol', tone: 'aqua' as AccentName },
-  { icon: 'EthMark', label: 'ENS', handle: 'superteamth.eth', tone: 'sky' as AccentName },
-  { icon: 'Twitter', label: 'X', handle: 'SuperteamTH', tone: 'sky' as AccentName },
-  { icon: 'Send', label: 'TELEGRAM', handle: 'superteamth', tone: 'aqua' as AccentName },
-  { icon: 'Github', label: 'GITHUB', handle: 'superteam-th', tone: 'lavender' as AccentName },
-  { icon: 'Globe', label: 'SITE', handle: 'th.superteam.fun', tone: 'banana' as AccentName },
+  { label: 'X', handle: 'SuperteamTH', tone: 'sky' as AccentName },
+  { label: 'TELEGRAM', handle: 'superteamth', tone: 'aqua' as AccentName },
+  { label: 'GITHUB', handle: 'superteam-th', tone: 'lavender' as AccentName },
+  { label: 'SNS', handle: 'superteamth.sol', tone: 'aqua' as AccentName },
+  { label: 'ENS', handle: 'superteamth.eth', tone: 'sky' as AccentName },
+  { label: 'SITE', handle: 'th.superteam.fun', tone: 'banana' as AccentName },
 ]
 
 /* ── Quests — same shape as an individual's ─────────────────────────────── */

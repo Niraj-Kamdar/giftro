@@ -4,8 +4,8 @@ import {
   calculateDurationMs,
   interpolateFrameAtTime,
   getDefaultConfig,
-} from "../animationEngine";
-import type { AnimationConfig } from "../types";
+} from "../../src/lib/animationEngine";
+import type { AnimationConfig } from "../../src/lib/types";
 
 describe("animationEngine", () => {
   describe("getDefaultConfig", () => {

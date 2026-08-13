@@ -1,0 +1,33 @@
+---
+// The edit surface. Needs the Worker to load the profile it is editing.
+//
+// UNGATED: anyone who knows the URL can edit this sheet. Deliberate while
+// there is no auth, and noindex keeps it out of search results, but that is
+// obscurity rather than a gate — the API accepts the same writes from anyone
+// regardless of this page. `owner_id` is reserved in the schema for the real
+// check, which belongs in the PATCH/DELETE handlers.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import { Editor } from '../../components/editor/Editor'
+import { findProfileByHandle } from '../../lib/db/profile'
+import { listQuestsByProfileId } from '../../lib/db/quest'
+import { normalizeHandle } from '../../lib/validation/handle'
+
+const handle = normalizeHandle(Astro.params.handle ?? '')
+const profile = await findProfileByHandle(env.DB, handle)
+
+// Nothing to edit means nothing to show — send them to claim it instead.
+if (!profile) {
+  return Astro.redirect(`/${handle}`, 302)
+}
+
+const quests = await listQuestsByProfileId(env.DB, profile.id)
+---
+
+<Base title={`Editing ${profile.displayName} — Giftro`} noindex>
+  {/* client:only — this is a form, there is nothing here worth indexing or
+      unfurling, and it saves a hydration pass on a page only the owner sees. */}
+  <Editor profile={profile} quests={quests} client:only="react" />
+</Base>

@@ -1,0 +1,216 @@
+// The edit surface for a sheet: identity, banner and quests on one page.
+//
+// UNGATED. Anyone who knows the URL can edit this profile. That is a deliberate
+// call while there is no auth — `owner_id` is reserved in the schema for it —
+// but it means this page must not ship to a public deployment as-is. The gate
+// belongs at the top of this component and in the PATCH/DELETE handlers, not
+// only here: hiding the UI would leave the API just as open.
+
+import { useState } from 'react'
+import { ArrowLeft, Check, Hexagon, Loader2, Save, ScrollText, Sparkles, User } from 'lucide-react'
+import { api } from '../../lib/api/client'
+import type { Profile } from '../../lib/db/profile'
+import type { Quest } from '../../lib/db/quest'
+import { resolveBannerConfig } from '../../lib/sheet/banner'
+import type { AnimationConfig } from '../../lib/types'
+import { BannerForm } from '../forms/BannerForm'
+import { FormError, PrimaryButton } from '../forms/controls'
+import { identityForSave, type IdentityDraft } from '../forms/draft'
+import { IdentityForm } from '../forms/IdentityForm'
+import { QuestEditor } from './QuestEditor'
+
+type Tab = 'identity' | 'banner' | 'quests'
+
+const TABS: readonly { id: Tab; label: string; icon: typeof User }[] = [
+  { id: 'identity', label: 'IDENTITY', icon: User },
+  { id: 'banner', label: 'BANNER', icon: Sparkles },
+  { id: 'quests', label: 'QUESTS', icon: ScrollText },
+]
+
+export function Editor({
+  profile: initialProfile,
+  quests: initialQuests,
+}: {
+  profile: Profile
+  quests: Quest[]
+}) {
+  const [tab, setTab] = useState<Tab>('identity')
+  const [profile, setProfile] = useState(initialProfile)
+  const [quests, setQuests] = useState(initialQuests)
+
+  const [identity, setIdentity] = useState<IdentityDraft>({
+    displayName: profile.displayName,
+    title: profile.title ?? '',
+    bio: profile.bio ?? '',
+    joinedOn: profile.joinedOn,
+    comms: profile.comms,
+  })
+
+  const [banner, setBanner] = useState<AnimationConfig>(() =>
+    resolveBannerConfig(profile.bannerConfig),
+  )
+
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const saveProfile = async (patch: Record<string, unknown>) => {
+    setSaving(true)
+    setSaved(false)
+    setError('')
+    setFieldErrors({})
+
+    const result = await api.patch<Profile>(
+      `/api/profile/${encodeURIComponent(profile.handle)}`,
+      patch,
+    )
+
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.error.message)
+      setFieldErrors(result.error.fields)
+      return
+    }
+
+    setProfile(result.value)
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  return (
+    <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+      <div className="pointer-events-none fixed inset-0 z-0">
+        <div className="deco-grid absolute inset-0" />
+        <div className="deco-scan absolute inset-0 opacity-40" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]" />
+      </div>
+
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
+          <a href="/" className="flex items-center gap-2.5">
+            <Hexagon className="h-5 w-5 text-aqua-500 drop-shadow-[0_0_8px_rgba(0,245,212,0.6)]" />
+            <span className="font-display text-sm font-bold tracking-[0.32em]">GIFTRO</span>
+          </a>
+          <span className="hidden h-4 w-px bg-white/15 sm:block" />
+          <span className="font-data text-[10px] tracking-[0.24em] text-white/40">
+            EDITING giftro.dev/{profile.handle}
+          </span>
+
+          <span className="flex-1" />
+
+          <a
+            href={`/${profile.handle}`}
+            className="cut-sm slab flex items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
+          >
+            <ArrowLeft className="h-3 w-3" />
+            <span className="hidden sm:inline">VIEW SHEET</span>
+          </a>
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto max-w-5xl px-4 py-7 md:px-6">
+        <nav className="mb-7 flex flex-wrap gap-1.5">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`cut-sm flex items-center gap-1.5 border px-3 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
+                tab === id
+                  ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
+                  : 'border-white/10 bg-black/30 text-white/45 hover:text-white/75'
+              }`}
+            >
+              <Icon className="h-3 w-3" />
+              {label}
+              {id === 'quests' && (
+                <span className="font-data text-white/30">{quests.length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'identity' && (
+          <section className="max-w-md">
+            <Heading>IDENTITY</Heading>
+            <IdentityForm
+              draft={identity}
+              onChange={setIdentity}
+              errors={fieldErrors}
+              kindLabel={profile.kind === 'ORG' ? 'this org' : 'you'}
+            />
+            <SaveRow
+              saving={saving}
+              saved={saved}
+              error={error}
+              onSave={() => saveProfile(identityForSave(identity))}
+            />
+          </section>
+        )}
+
+        {tab === 'banner' && (
+          <section>
+            <Heading>BANNER</Heading>
+            <BannerForm config={banner} onChange={setBanner} />
+            <SaveRow
+              saving={saving}
+              saved={saved}
+              error={error}
+              onSave={() => saveProfile({ bannerConfig: banner })}
+            />
+          </section>
+        )}
+
+        {tab === 'quests' && (
+          <section>
+            <Heading>QUEST LOG</Heading>
+            <QuestEditor handle={profile.handle} quests={quests} onQuestsChange={setQuests} />
+          </section>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function Heading({ children }: { children: string }) {
+  return (
+    <h1 className="mb-5 font-display text-xl font-bold tracking-tight md:text-2xl">{children}</h1>
+  )
+}
+
+function SaveRow({
+  saving,
+  saved,
+  error,
+  onSave,
+}: {
+  saving: boolean
+  saved: boolean
+  error: string
+  onSave: () => void
+}) {
+  return (
+    <div className="mt-7 space-y-3">
+      {error && <FormError message={error} />}
+      <div className="flex items-center gap-3">
+        <PrimaryButton onClick={onSave} disabled={saving}>
+          {saving ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> SAVING
+            </>
+          ) : (
+            <>
+              <Save className="h-3.5 w-3.5" /> SAVE
+            </>
+          )}
+        </PrimaryButton>
+        {saved && (
+          <span className="flex items-center gap-1.5 font-data text-[11px] text-aqua-500">
+            <Check className="h-3.5 w-3.5" /> saved
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}

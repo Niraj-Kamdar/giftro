@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "giftro",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // database_id is a placeholder: local dev (miniflare) keys off database_name
+  // and never reads it. Replace with the real id from `wrangler d1 create giftro`
+  // on the first deploy.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "giftro",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "./migrations"
+    }
+  ],
+
+  "observability": { "enabled": true }
+}

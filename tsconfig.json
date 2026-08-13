@@ -6,5 +6,6 @@
     "types": ["astro/client", "./worker-configuration.d.ts"]
   },
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "node_modules", ".astro", ".wrangler"]
+  // color.js is a raw palette dump, not a module — it has never parsed as JS.
+  "exclude": ["dist", "node_modules", ".astro", ".wrangler", "color.js"]
 }

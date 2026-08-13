@@ -6,7 +6,9 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // `.astro` and `worker-configuration.d.ts` are generated on every build and
+  // typegen run; linting them only reports on code nobody wrote.
+  globalIgnores(['dist', '.astro', '.wrangler', 'worker-configuration.d.ts']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

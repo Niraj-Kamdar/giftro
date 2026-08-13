@@ -10,9 +10,11 @@ interface Props {
   /** Set on sheets so a shared link resolves to one canonical URL. */
   canonical?: string
   noindex?: boolean
+  /** Sheets are profiles; everything else is a page. */
+  ogType?: 'website' | 'profile'
 }
 
-const { title, description, image, canonical, noindex } = Astro.props
+const { title, description, image, canonical, noindex, ogType = 'website' } = Astro.props
 
 const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
 ---
@@ -36,7 +38,7 @@ const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : u
 
     {/* A sheet's whole job is to survive being pasted into Discord or X. */}
     <meta property="og:site_name" content="Giftro" />
-    <meta property="og:type" content="profile" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:title" content={title} />
     {description && <meta property="og:description" content={description} />}
     {canonicalUrl && <meta property="og:url" content={canonicalUrl.href} />}

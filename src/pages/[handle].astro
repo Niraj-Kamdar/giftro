@@ -43,6 +43,7 @@ const description = profile
       description={description}
       image={profile.ogUrl}
       canonical={`/${profile.handle}`}
+      ogType="profile"
     >
       {/* client:load, not client:only — the sheet has to exist in the HTML for
           anything that unfurls a link, and it hydrates cleanly because nothing

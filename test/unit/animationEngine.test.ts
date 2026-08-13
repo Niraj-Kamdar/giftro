@@ -17,7 +17,7 @@ describe("animationEngine", () => {
       expect(config.role).toBe("Software Engineer");
       expect(config.socials).toHaveLength(3);
       expect(config.socials[0]).toEqual({
-        type: "x",
+        type: "X",
         handle: "0xkniraj",
         enabled: true,
       });
@@ -60,19 +60,22 @@ describe("animationEngine", () => {
       expect(deleteStep.type === "delete" && deleteStep.count).toBe(13); // " Niraj Kamdar" length
     });
 
-    it("generates steps for enabled socials", () => {
+    it("types the bare handle and tags the step with a brand mark", () => {
+      // The URL prefix used to be typed out as text. The mark carries that
+      // meaning now, so the step is shorter and names the glyph to draw.
       const config: AnimationConfig = {
         ...getDefaultConfig(),
         role: "",
-        socials: [{ type: "x", handle: "0xkniraj", enabled: true }],
+        socials: [{ type: "X", handle: "0xkniraj", enabled: true }],
       };
       const steps = generateAnimationSteps(config);
 
       const xStep = steps.find(
-        (s) => s.type === "type" && s.text.includes("x.com/"),
+        (s) => s.type === "type" && s.text.includes("0xkniraj"),
       );
       expect(xStep).toBeDefined();
-      expect(xStep?.type === "type" && xStep.text).toBe(" x.com/0xkniraj");
+      expect(xStep?.type === "type" && xStep.text).toBe(" 0xkniraj");
+      expect(xStep?.type === "type" && xStep.mark).toBe("XMark");
     });
 
     it("skips disabled socials", () => {
@@ -80,14 +83,14 @@ describe("animationEngine", () => {
         ...getDefaultConfig(),
         role: "",
         socials: [
-          { type: "x", handle: "0xkniraj", enabled: false },
-          { type: "sns", handle: "test", enabled: true },
+          { type: "X", handle: "0xkniraj", enabled: false },
+          { type: "SNS", handle: "test.sol", enabled: true },
         ],
       };
       const steps = generateAnimationSteps(config);
 
       const xStep = steps.find(
-        (s) => s.type === "type" && s.text.includes("x.com/"),
+        (s) => s.type === "type" && s.text.includes("0xkniraj"),
       );
       const snsStep = steps.find(
         (s) => s.type === "type" && s.text.includes(".sol"),
@@ -101,47 +104,53 @@ describe("animationEngine", () => {
       const config: AnimationConfig = {
         ...getDefaultConfig(),
         role: "",
-        socials: [{ type: "x", handle: "", enabled: true }],
+        socials: [{ type: "X", handle: "", enabled: true }],
       };
       const steps = generateAnimationSteps(config);
 
-      const xStep = steps.find(
-        (s) => s.type === "type" && s.text.includes("x.com/"),
-      );
+      const xStep = steps.find((s) => s.type === "type" && s.mark === "XMark");
       expect(xStep).toBeUndefined();
     });
 
-    it("generates steps for all social types", () => {
+    it("gives every social its own mark", () => {
       const config: AnimationConfig = {
         ...getDefaultConfig(),
         role: "",
         socials: [
-          { type: "x", handle: "test", enabled: true },
-          { type: "sns", handle: "test", enabled: true },
-          { type: "ens", handle: "test", enabled: true },
-          { type: "youtube", handle: "test", enabled: true },
-          { type: "github", handle: "test", enabled: true },
+          { type: "X", handle: "test", enabled: true },
+          { type: "SNS", handle: "test.sol", enabled: true },
+          { type: "ENS", handle: "test.eth", enabled: true },
+          { type: "YOUTUBE", handle: "test", enabled: true },
+          { type: "GITHUB", handle: "test", enabled: true },
+          { type: "TIKTOK", handle: "test", enabled: true },
         ],
       };
       const steps = generateAnimationSteps(config);
+      const marks = steps.flatMap((s) =>
+        s.type === "type" && s.mark ? [s.mark] : [],
+      );
 
-      expect(
-        steps.some((s) => s.type === "type" && s.text.includes("x.com/")),
-      ).toBe(true);
-      expect(
-        steps.some((s) => s.type === "type" && s.text.includes(".sol")),
-      ).toBe(true);
-      expect(
-        steps.some((s) => s.type === "type" && s.text.includes(".eth")),
-      ).toBe(true);
-      expect(
-        steps.some(
-          (s) => s.type === "type" && s.text.includes("youtube.com/@"),
-        ),
-      ).toBe(true);
-      expect(
-        steps.some((s) => s.type === "type" && s.text.includes("github.com/")),
-      ).toBe(true);
+      expect(marks).toEqual([
+        "XMark",
+        "SolMark",
+        "EthMark",
+        "YoutubeMark",
+        "GithubMark",
+        "TiktokMark",
+      ]);
+    });
+
+    it("falls back to a globe for a network it does not know", () => {
+      const config: AnimationConfig = {
+        ...getDefaultConfig(),
+        role: "",
+        socials: [{ type: "MASTODON", handle: "@me", enabled: true }],
+      };
+      const steps = generateAnimationSteps(config);
+      const step = steps.find((s) => s.type === "type" && s.text === " @me");
+
+      expect(step).toBeDefined();
+      expect(step?.type === "type" && step.mark).toBe("Globe");
     });
 
     it("handles empty name gracefully", () => {
@@ -188,6 +197,50 @@ describe("animationEngine", () => {
       const longDuration = calculateDurationMs(longSteps);
 
       expect(longDuration).toBeGreaterThan(shortDuration);
+    });
+  });
+
+  describe("interpolateFrameAtTime marks", () => {
+    const config: AnimationConfig = {
+      ...getDefaultConfig(),
+      introText: "Hey there! I am",
+      name: "",
+      role: "",
+      socials: [{ type: "GITHUB", handle: "Niraj-Kamdar", enabled: true }],
+    };
+
+    it("reports the mark and where it belongs once the handle is typed", () => {
+      const steps = generateAnimationSteps(config);
+      // Intro is 15 chars at 80ms, the handle 13 more, then a pause.
+      const frame = interpolateFrameAtTime(steps, 15 * 80 + 13 * 80 + 100);
+
+      expect(frame.text).toBe("Hey there! I am Niraj-Kamdar");
+      expect(frame.mark).toBe("GithubMark");
+      // The glyph goes where the segment starts, not at the head of the line.
+      expect(frame.markAt).toBe(15);
+      expect(frame.text.slice(frame.markAt)).toBe(" Niraj-Kamdar");
+    });
+
+    it("has no mark while the intro alone is on screen", () => {
+      const steps = generateAnimationSteps(config);
+      const frame = interpolateFrameAtTime(steps, 200);
+
+      expect(frame.mark).toBeNull();
+    });
+
+    it("drops the mark as the handle is deleted", () => {
+      const withTwo: AnimationConfig = {
+        ...config,
+        socials: [
+          { type: "GITHUB", handle: "Niraj-Kamdar", enabled: true },
+          { type: "X", handle: "0xkniraj", enabled: true },
+        ],
+      };
+      const steps = generateAnimationSteps(withTwo);
+      // Intro, handle, pause, then partway into the delete that clears it.
+      const frame = interpolateFrameAtTime(steps, 15 * 80 + 13 * 80 + 800 + 100);
+
+      expect(frame.mark).toBeNull();
     });
   });
 

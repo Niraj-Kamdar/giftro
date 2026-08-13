@@ -8,6 +8,7 @@
 // draw call.
 
 import { getDefaultConfig } from '../animationEngine'
+import { LEGACY_SOCIAL_TYPES } from '../types'
 import type {
   AnimationConfig,
   BackgroundType,
@@ -15,12 +16,13 @@ import type {
   FontConfig,
   PlaybackSpeed,
   Social,
-  SocialType,
 } from '../types'
+import { COMM_PRESETS } from './view'
+import type { Comm } from '../validation/profile'
 
 const BACKGROUND_TYPES: readonly BackgroundType[] = ['particle', 'matrix', 'gameoflife', 'plain']
 const FONT_FAMILIES: readonly FontConfig['family'][] = ['mono', 'sans', 'serif']
-const SOCIAL_TYPES: readonly SocialType[] = ['x', 'sns', 'ens', 'youtube', 'github']
+const SOCIAL_LABELS = new Set(COMM_PRESETS.map((preset) => preset.label))
 const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 const OPTIMIZATION_LEVELS: readonly CompressionSettings['optimizationLevel'][] = [1, 2, 3]
 const MAX_SOCIALS = 8
@@ -81,10 +83,20 @@ function socials(value: unknown): Social[] {
     const type = item.type
     const handle = item.handle
 
-    if (typeof type !== 'string' || !(SOCIAL_TYPES as readonly string[]).includes(type)) return kept
+    if (typeof type !== 'string') return kept
     if (typeof handle !== 'string' || handle.length === 0 || handle.length > 120) return kept
 
-    kept.push({ type: type as SocialType, handle, enabled: bool(item, 'enabled', true) })
+    // Rows saved before the banner shared labels with the sheet used five
+    // lowercase names of its own, and `sns` / `ens` stored a handle without
+    // the suffix that was displayed with it. Migrate on read so an old banner
+    // keeps typing out exactly what it used to.
+    const legacy = LEGACY_SOCIAL_TYPES[type]
+    const label = legacy ? legacy.label : type.trim().toUpperCase()
+    const text = legacy?.suffix && !handle.endsWith(legacy.suffix) ? handle + legacy.suffix : handle
+
+    if (!SOCIAL_LABELS.has(label)) return kept
+
+    kept.push({ type: label, handle: text, enabled: bool(item, 'enabled', true) })
     return kept
   }, [])
 }
@@ -144,13 +156,42 @@ export function resolveBannerConfig(stored: unknown): AnimationConfig {
  * has already typed on the identity step so the first preview says their name
  * rather than the placeholder's.
  */
-export function starterBannerConfig(displayName: string, title: string | null): AnimationConfig {
+export function starterBannerConfig(
+  displayName: string,
+  title: string | null,
+  comms: readonly Comm[] = [],
+): AnimationConfig {
   const defaults = getDefaultConfig()
 
   return {
     ...defaults,
-    socials: [],
+    socials: socialsFromComms(comms),
     name: displayName.trim() || defaults.name,
     role: title?.trim() || defaults.role,
   }
+}
+
+/**
+ * The banner's social lines, taken from the comms already entered on the
+ * identity form.
+ *
+ * These were two unrelated lists: you typed your GitHub handle into identity,
+ * then typed it again into the banner form under a different set of names. The
+ * banner is a view of the same identity, so it starts from the same handles —
+ * and because both sides key off a comm label, the canvas can look up a brand
+ * mark for each one.
+ *
+ * Every filled comm is taken, capped at MAX_SOCIALS so a full form does not
+ * turn the banner into a minute-long scroll. A label with no brand mark of its
+ * own still gets a globe, so no line types out unlabelled.
+ */
+export function socialsFromComms(comms: readonly Comm[]): Social[] {
+  return comms
+    .filter((comm) => comm.handle.trim())
+    .slice(0, MAX_SOCIALS)
+    .map((comm) => ({
+      type: comm.label.trim().toUpperCase(),
+      handle: comm.handle.trim(),
+      enabled: true,
+    }))
 }

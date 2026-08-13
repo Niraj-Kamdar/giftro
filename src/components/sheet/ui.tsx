@@ -3,9 +3,7 @@ import {
   Award,
   Boxes,
   CalendarDays,
-  Globe,
   IdCard,
-  Mail,
   MapPin,
   PenLine,
   Rocket,
@@ -14,18 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import QRCode from 'qrcode'
-import {
-  EthMark,
-  FacebookMark,
-  GithubMark,
-  InstagramMark,
-  LinkedinMark,
-  SolMark,
-  TelegramMark,
-  TiktokMark,
-  XMark,
-  YoutubeMark,
-} from './marks'
+import { MARKS } from './marks'
 
 /**
  * Icons referenced by string in the data files.
@@ -40,24 +27,16 @@ const registry: Record<
 > = {
   Award,
   CalendarDays,
-  Globe,
   IdCard,
-  Mail,
   MapPin,
   PenLine,
   Rocket,
   Trophy,
   Users,
-  SolMark,
-  EthMark,
-  XMark,
-  GithubMark,
-  TelegramMark,
-  YoutubeMark,
-  LinkedinMark,
-  InstagramMark,
-  FacebookMark,
-  TiktokMark,
+  // Brand marks last, so a name they define wins over the lucide icon of the
+  // same name — `Globe` and `Mail` exist in both, and the canvas can only draw
+  // the brand-mark versions.
+  ...MARKS,
 } as Record<
   string,
   LucideIcon | ((p: { className?: string; style?: React.CSSProperties }) => React.ReactNode)

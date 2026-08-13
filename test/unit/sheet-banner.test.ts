@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultConfig } from '../../src/lib/animationEngine'
 import { resolveBannerConfig, starterBannerConfig } from '../../src/lib/sheet/banner'
+import { COMM_PRESETS } from '../../src/lib/sheet/view'
 
 const defaults = getDefaultConfig()
 
@@ -71,31 +72,70 @@ describe('resolveBannerConfig', () => {
     expect(config.background.height).toBe(defaults.background.height)
   })
 
-  it('keeps the socials the banner types out', () => {
+  it('keeps the socials the banner types out, as comm labels', () => {
     const config = resolveBannerConfig({
       socials: [
-        { type: 'github', handle: 'Niraj-Kamdar', enabled: true },
-        { type: 'x', handle: '0xkniraj', enabled: false },
+        { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
+        { type: 'X', handle: '0xkniraj', enabled: false },
       ],
     })
 
     expect(config.socials).toEqual([
-      { type: 'github', handle: 'Niraj-Kamdar', enabled: true },
-      { type: 'x', handle: '0xkniraj', enabled: false },
+      { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
+      { type: 'X', handle: '0xkniraj', enabled: false },
     ])
+  })
+
+  it('migrates the five lowercase types a v1 banner was saved with', () => {
+    const config = resolveBannerConfig({
+      socials: [
+        { type: 'github', handle: 'Niraj-Kamdar', enabled: true },
+        { type: 'x', handle: '0xkniraj', enabled: false },
+        { type: 'youtube', handle: 'niraj', enabled: true },
+      ],
+    })
+
+    expect(config.socials).toEqual([
+      { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
+      { type: 'X', handle: '0xkniraj', enabled: false },
+      { type: 'YOUTUBE', handle: 'niraj', enabled: true },
+    ])
+  })
+
+  it('folds the old sns and ens suffixes into the handle they were shown with', () => {
+    // v1 stored `0xkniraj` under `sns` and appended `.sol` at render time.
+    const config = resolveBannerConfig({
+      socials: [
+        { type: 'sns', handle: '0xkniraj', enabled: true },
+        { type: 'ens', handle: 'niraj', enabled: true },
+      ],
+    })
+
+    expect(config.socials.map((social) => social.handle)).toEqual([
+      '0xkniraj.sol',
+      'niraj.eth',
+    ])
+  })
+
+  it('does not double up a suffix the stored handle already carried', () => {
+    const config = resolveBannerConfig({
+      socials: [{ type: 'sns', handle: '0xkniraj.sol', enabled: true }],
+    })
+
+    expect(config.socials[0].handle).toBe('0xkniraj.sol')
   })
 
   it('drops only the malformed social entries, not the whole list', () => {
     const config = resolveBannerConfig({
       socials: [
-        { type: 'github', handle: 'Niraj-Kamdar', enabled: true },
+        { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
         { type: 'myspace', handle: 'nope' },
-        { type: 'x' },
+        { type: 'X' },
         'not an object',
       ],
     })
 
-    expect(config.socials).toEqual([{ type: 'github', handle: 'Niraj-Kamdar', enabled: true }])
+    expect(config.socials).toEqual([{ type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true }])
   })
 
   it('preserves a null colour reduction rather than coercing it to a number', () => {
@@ -123,6 +163,48 @@ describe('starterBannerConfig', () => {
 
   it('starts with no socials rather than the placeholder ones', () => {
     expect(starterBannerConfig('Niraj Kamdar', 'BUILDER').socials).toEqual([])
+  })
+
+  it('seeds its socials from the comms entered on the identity step', () => {
+    const config = starterBannerConfig('Niraj Kamdar', 'BUILDER', [
+      { label: 'X', handle: '0xkniraj' },
+      { label: 'GITHUB', handle: 'Niraj-Kamdar' },
+    ])
+
+    expect(config.socials).toEqual([
+      { type: 'X', handle: '0xkniraj', enabled: true },
+      { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
+    ])
+  })
+
+  it('ignores the comm rows left blank', () => {
+    const config = starterBannerConfig('Niraj Kamdar', null, [
+      { label: 'X', handle: '  ' },
+      { label: 'GITHUB', handle: 'Niraj-Kamdar' },
+    ])
+
+    expect(config.socials).toEqual([
+      { type: 'GITHUB', handle: 'Niraj-Kamdar', enabled: true },
+    ])
+  })
+
+  it('takes SITE and MAIL too — both have a mark the canvas can draw', () => {
+    const config = starterBannerConfig('Niraj Kamdar', null, [
+      { label: 'SITE', handle: 'niraj.dev' },
+      { label: 'MAIL', handle: 'gm@niraj.dev' },
+      { label: 'X', handle: '0xkniraj' },
+    ])
+
+    expect(config.socials.map((social) => social.type)).toEqual(['SITE', 'MAIL', 'X'])
+  })
+
+  it('caps the list so a fully filled identity does not make an endless banner', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      label: COMM_PRESETS[i].label,
+      handle: `handle-${i}`,
+    }))
+
+    expect(starterBannerConfig('N', null, many).socials.length).toBeLessThanOrEqual(8)
   })
 
   it('falls back to the defaults when the identity step is still blank', () => {

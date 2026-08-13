@@ -1,6 +1,16 @@
 export type BackgroundType = 'particle' | 'matrix' | 'gameoflife' | 'plain'
 
-export type SocialType = 'x' | 'sns' | 'ens' | 'youtube' | 'github'
+/**
+ * Which comm a banner line is for — a `COMM_PRESETS` label such as `X` or
+ * `GITHUB`, not a closed union.
+ *
+ * It used to be five lowercase names of its own, which meant the banner had a
+ * private idea of what a social is and you retyped every handle you had
+ * already entered on the identity form. Sharing the label with the sheet is
+ * what lets the banner be derived from identity and lets the canvas look up a
+ * brand mark for it.
+ */
+export type SocialType = string
 
 export interface Social {
   type: SocialType
@@ -48,26 +58,45 @@ export interface AnimationConfig {
   gif: GifSettings
 }
 
+/**
+ * `mark` names the brand glyph to draw to the left of the text while a step is
+ * on screen — see `lib/brand.ts`. Only the steps that type out a social carry
+ * one, so an intro or a name step stays exactly the object it always was.
+ */
 export type AnimationStep =
-  | { type: 'type'; text: string }
+  | { type: 'type'; text: string; mark?: string }
   | { type: 'delete'; count: number }
   | { type: 'append'; text: string }
   | { type: 'prepend'; text: string }
-  | { type: 'pause'; duration: number }
+  | { type: 'pause'; duration: number; mark?: string }
 
 export interface FrameState {
   text: string
   cursorVisible: boolean
   backgroundFrame: number
+  /** Brand mark to draw beside the text, or null when the line is plain. */
+  mark: string | null
+  /**
+   * Index in `text` where the marked segment starts, so the glyph sits against
+   * the handle it labels rather than at the head of the whole line.
+   */
+  markAt: number
 }
 
-// Social display config
-export const SOCIAL_CONFIG: Record<SocialType, { prefix: string; suffix: string; label: string }> = {
-  x: { prefix: 'x.com/', suffix: '', label: 'X (Twitter)' },
-  sns: { prefix: '', suffix: '.sol', label: 'SNS (Solana)' },
-  ens: { prefix: '', suffix: '.eth', label: 'ENS' },
-  youtube: { prefix: 'youtube.com/@', suffix: '', label: 'YouTube' },
-  github: { prefix: 'github.com/', suffix: '', label: 'GitHub' },
+/**
+ * How the five old lowercase social types map onto comm labels, so a banner
+ * config saved before this still types out the same handles.
+ *
+ * `sns` and `ens` also carried a suffix the handle did not include, which is
+ * why they are migrated by appending it — a stored `0xkniraj` under `sns` was
+ * always displayed as `0xkniraj.sol`.
+ */
+export const LEGACY_SOCIAL_TYPES: Record<string, { label: string; suffix?: string }> = {
+  x: { label: 'X' },
+  github: { label: 'GITHUB' },
+  youtube: { label: 'YOUTUBE' },
+  sns: { label: 'SNS', suffix: '.sol' },
+  ens: { label: 'ENS', suffix: '.eth' },
 }
 
 // Font families mapping

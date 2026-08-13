@@ -2,8 +2,9 @@ import {
   type AnimationConfig,
   type AnimationStep,
   type FrameState,
-  SOCIAL_CONFIG,
 } from "./types";
+import { commIcon } from "./sheet/view";
+import { hasMark } from "./brand";
 
 // Timing constants (milliseconds)
 const MS_PER_CHAR_TYPE = 80; // Time to type one character
@@ -47,10 +48,15 @@ export function generateAnimationSteps(
       steps.push({ type: "delete", count: currentSuffix.length });
     }
 
-    const socialConfig = SOCIAL_CONFIG[social.type];
-    const displayText = ` ${socialConfig.prefix}${social.handle}${socialConfig.suffix}`;
-    steps.push({ type: "type", text: displayText });
-    steps.push({ type: "pause", duration: 1 });
+    // The brand mark replaces the URL prefix that used to be typed out:
+    // ` x.com/0xkniraj` becomes the X glyph followed by ` 0xkniraj`, which is
+    // both shorter to type and unambiguous. A label with no mark simply
+    // renders text, so nothing is lost when one is missing.
+    const markName = commIcon({ label: social.type });
+    const mark = hasMark(markName) ? markName : undefined;
+    const displayText = ` ${social.handle}`;
+    steps.push({ type: "type", text: displayText, mark });
+    steps.push({ type: "pause", duration: 1, mark });
     currentSuffix = displayText;
   }
 
@@ -98,14 +104,21 @@ export function interpolateFrameAtTime(
 ): FrameState {
   let currentTimeMs = 0;
   let currentText = "";
+  // Which brand mark belongs to the text currently on screen. A delete step
+  // clears it, so the glyph leaves with the handle it labelled rather than
+  // hanging over the intro.
+  let currentMark: string | null = null;
+  let currentMarkAt = 0;
   const cursorVisible = Math.floor(timeMs / CURSOR_BLINK_MS) % 2 === 0;
 
   for (const step of steps) {
     let stepDurationMs = 0;
 
     switch (step.type) {
-      case "type":
+      case "type": {
         stepDurationMs = step.text.length * MS_PER_CHAR_TYPE;
+        // Where this step's text begins, which is where its mark belongs.
+        const startIndex = currentText.length;
         if (timeMs < currentTimeMs + stepDurationMs) {
           const progress = timeMs - currentTimeMs;
           const charsTyped = Math.floor(progress / MS_PER_CHAR_TYPE);
@@ -114,10 +127,15 @@ export function interpolateFrameAtTime(
             text: currentText,
             cursorVisible,
             backgroundFrame: Math.floor(timeMs / 16),
+            mark: step.mark ?? null,
+            markAt: startIndex,
           };
         }
         currentText += step.text;
+        currentMark = step.mark ?? null;
+        currentMarkAt = startIndex;
         break;
+      }
 
       case "delete":
         stepDurationMs = step.count * MS_PER_CHAR_DELETE;
@@ -133,12 +151,16 @@ export function interpolateFrameAtTime(
             text: currentText,
             cursorVisible,
             backgroundFrame: Math.floor(timeMs / 16),
+            mark: null,
+            markAt: 0,
           };
         }
         currentText = currentText.substring(
           0,
           Math.max(0, currentText.length - step.count),
         );
+        currentMark = null;
+        currentMarkAt = 0;
         break;
 
       case "append":
@@ -151,6 +173,8 @@ export function interpolateFrameAtTime(
             text: currentText + appendedText,
             cursorVisible,
             backgroundFrame: Math.floor(timeMs / 16),
+            mark: currentMark,
+            markAt: currentMarkAt,
           };
         }
         currentText += step.text;
@@ -168,6 +192,8 @@ export function interpolateFrameAtTime(
             text: prependedText + currentText,
             cursorVisible,
             backgroundFrame: Math.floor(timeMs / 16),
+            mark: currentMark,
+            markAt: currentMarkAt,
           };
         }
         currentText = step.text + currentText;
@@ -180,6 +206,8 @@ export function interpolateFrameAtTime(
             text: currentText,
             cursorVisible,
             backgroundFrame: Math.floor(timeMs / 16),
+            mark: step.mark ?? currentMark,
+            markAt: currentMarkAt,
           };
         }
         break;
@@ -193,6 +221,8 @@ export function interpolateFrameAtTime(
     text: currentText,
     cursorVisible,
     backgroundFrame: Math.floor(timeMs / 16),
+    mark: currentMark,
+    markAt: currentMarkAt,
   };
 }
 
@@ -202,9 +232,9 @@ export function getDefaultConfig(): AnimationConfig {
     name: "Niraj Kamdar",
     role: "Software Engineer",
     socials: [
-      { type: "x", handle: "0xkniraj", enabled: true },
-      { type: "sns", handle: "0xkniraj", enabled: true },
-      { type: "ens", handle: "0xkniraj.base", enabled: true },
+      { type: "X", handle: "0xkniraj", enabled: true },
+      { type: "SNS", handle: "0xkniraj.sol", enabled: true },
+      { type: "ENS", handle: "0xkniraj.base", enabled: true },
     ],
     font: {
       family: "mono",

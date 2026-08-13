@@ -1,8 +1,71 @@
 import { type FontConfig, type FrameState, FONT_FAMILIES, hexToGlow } from './types'
 import { type BackgroundState, renderBackground } from './backgroundRenderer'
+import { BRAND_PATHS, MARK_VIEWBOX } from './brand'
 
-const PADDING = 40
+const MIN_PADDING = 40
 const CURSOR_WIDTH = 2
+
+/** Mark height relative to the font size, and the gap on each side of it. */
+const MARK_SCALE = 1.05
+const MARK_GAP = 0.34
+
+/**
+ * Path2D objects are cached because a frame is drawn up to twenty times a
+ * second during preview and once per GIF frame during export; reparsing the
+ * same path string every time is pure waste.
+ *
+ * Path2D does not exist in jsdom or node, so the cache is also the seam that
+ * keeps this module importable in tests that never draw.
+ */
+const pathCache = new Map<string, Path2D[] | null>()
+
+function markPaths(name: string): Path2D[] | null {
+  const cached = pathCache.get(name)
+  if (cached !== undefined) return cached
+
+  const geometry = BRAND_PATHS[name]
+  let built: Path2D[] | null = null
+  if (geometry && typeof Path2D !== 'undefined') {
+    built = geometry.map((path) => new Path2D(path.d))
+  }
+
+  pathCache.set(name, built)
+  return built
+}
+
+/**
+ * Draws a brand mark with its left edge at `x`, vertically centred on `midY`.
+ * Returns the width consumed, or 0 when there is nothing to draw — the caller
+ * uses that to decide whether to leave a gap.
+ */
+function drawMark(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  x: number,
+  midY: number,
+  size: number,
+  color: string,
+): number {
+  const paths = markPaths(name)
+  if (!paths) return 0
+
+  const scale = size / MARK_VIEWBOX
+
+  ctx.save()
+  ctx.translate(x, midY - size / 2)
+  ctx.scale(scale, scale)
+  ctx.fillStyle = color
+  for (const [index, path] of paths.entries()) {
+    ctx.globalAlpha = BRAND_PATHS[name][index].opacity ?? 1
+    ctx.fill(path)
+  }
+  ctx.restore()
+
+  return size
+}
+
+/** Left inset scales with the canvas so wide banners don't hug the edge. */
+const padFor = (width: number) => Math.max(MIN_PADDING, Math.round(width * 0.08))
 
 export interface RenderOptions {
   width: number
@@ -39,12 +102,33 @@ export function renderFrame(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
 
+  const PADDING = padFor(width)
   const text = frameState.text
-  const textWidth = ctx.measureText(text).width
-  const cursorX = PADDING + textWidth
 
   // Center text vertically
   const textY = height / 2
+
+  // A social line carries a brand mark, which is why the animation types
+  // ` 0xkniraj` rather than ` x.com/0xkniraj`. It is inserted at the point the
+  // marked segment starts so it sits against the handle rather than at the head
+  // of the line, and it takes real layout width from there on.
+  const markSize = Math.round(font.size * MARK_SCALE)
+  const markName = frameState.mark
+  const drawable = markName !== null && markPaths(markName) !== null
+  // Gap on both sides: the leading space of the typed segment is consumed to
+  // make room, so without one on the left the glyph collides with the word
+  // before it.
+  const markGap = Math.round(font.size * MARK_GAP)
+  const markWidth = drawable ? markSize + markGap * 2 : 0
+
+  // The marked segment is typed with a leading space; the gap replaces it.
+  const head = drawable ? text.slice(0, frameState.markAt) : text
+  const tail = drawable ? text.slice(frameState.markAt).replace(/^ /, '') : ''
+
+  const headWidth = ctx.measureText(head).width
+  const tailWidth = tail ? ctx.measureText(tail).width : 0
+  const textWidth = headWidth + markWidth + tailWidth
+  const cursorX = PADDING + textWidth
 
   // Draw blur backdrop behind text for readability
   const backdropPadding = 12
@@ -79,8 +163,17 @@ export function renderFrame(
   const glowColor = hexToGlow(font.color, 0.5)
   ctx.shadowColor = glowColor
   ctx.shadowBlur = 8
+
   ctx.fillStyle = font.color
-  ctx.fillText(text, PADDING, textY)
+  ctx.fillText(head, PADDING, textY)
+
+  if (drawable && markName) {
+    // The mark carries the accent rather than the text colour, so the network
+    // reads at a glance even when the handle is plain white.
+    drawMark(ctx, markName, PADDING + headWidth + markGap, textY, markSize, backgroundColor)
+    ctx.fillStyle = font.color
+    ctx.fillText(tail, PADDING + headWidth + markWidth, textY)
+  }
 
   // Reset shadow for cursor
   ctx.shadowBlur = 0
@@ -122,6 +215,7 @@ export function renderTextOnly(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
 
+  const PADDING = padFor(width)
   const textWidth = ctx.measureText(text).width
   const cursorX = PADDING + textWidth
   const textY = height / 2

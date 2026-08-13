@@ -106,7 +106,12 @@ export function Onboarding() {
 
   const goToBanner = () => {
     setStep(2)
-    setBanner((current) => current ?? starterBannerConfig(identity.displayName, identity.title))
+    // Seeded from identity, so the banner arrives already typing out the
+    // handles just entered rather than asking for them a second time.
+    setBanner(
+      (current) =>
+        current ?? starterBannerConfig(identity.displayName, identity.title, identity.comms),
+    )
   }
 
   const submit = useCallback(async () => {
@@ -253,7 +258,7 @@ export function Onboarding() {
               title="BUILD YOUR BANNER"
               blurb="The animation at the top of your sheet. Drop it in a README too."
             >
-              <BannerForm config={banner} onChange={setBanner} />
+              <BannerForm config={banner} onChange={setBanner} comms={identity.comms} />
               {formError && (
                 <div className="mt-5">
                   <FormError message={formError} />

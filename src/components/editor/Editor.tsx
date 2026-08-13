@@ -152,7 +152,7 @@ export function Editor({
         {tab === 'banner' && (
           <section>
             <Heading>BANNER</Heading>
-            <BannerForm config={banner} onChange={setBanner} />
+            <BannerForm config={banner} onChange={setBanner} comms={identity.comms} />
             <SaveRow
               saving={saving}
               saved={saved}

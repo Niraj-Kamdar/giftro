@@ -6,12 +6,15 @@
 // belongs at the top of this component and in the PATCH/DELETE handlers, not
 // only here: hiding the UI would leave the API just as open.
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowLeft, Check, Hexagon, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
 import { api } from '../../lib/api/client'
+import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
+import { deriveProgression } from '../../lib/sheet/view'
+import { CardPreview } from '../sheet/CardExport'
 import type { AnimationConfig } from '../../lib/types'
 import { BannerForm } from '../forms/BannerForm'
 import { FormError, PrimaryButton } from '../forms/controls'
@@ -71,6 +74,23 @@ export function Editor({
     setIdentity(next)
     setBanner((current) => syncBannerToIdentity(current, next))
   }
+
+  // Built from the draft rather than the saved profile, so the preview shows
+  // the edit you are making and not the one you last pressed SAVE on.
+  const card = useMemo(
+    () =>
+      cardFromProfile(
+        {
+          ...profile,
+          displayName: identity.displayName,
+          title: identity.title,
+          bio: identity.bio,
+          comms: identity.comms,
+        },
+        deriveProgression(quests),
+      ),
+    [profile, identity, quests],
+  )
 
   const openTab = (next: Tab) => {
     setTab(next)
@@ -161,20 +181,34 @@ export function Editor({
         </nav>
 
         {tab === 'identity' && (
-          <section className="max-w-md">
+          <section>
             <Heading>IDENTITY</Heading>
-            <IdentityForm
-              draft={identity}
-              onChange={updateIdentity}
-              errors={fieldErrors}
-              kindLabel={profile.kind === 'ORG' ? 'this org' : 'you'}
-            />
-            <SaveRow
-              saving={saving}
-              saved={saved}
-              error={error}
-              onSave={() => saveProfile(identityForSave(identity))}
-            />
+            {/*
+              The form is a column of short fields, so on a desktop it left half
+              the page empty. What goes in the gap is the card these fields
+              print to — it moves as you type, which makes the preview the
+              answer to "what is this for" rather than decoration.
+            */}
+            <div className="grid gap-7 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
+              <div>
+                <IdentityForm
+                  draft={identity}
+                  onChange={updateIdentity}
+                  errors={fieldErrors}
+                  kindLabel={profile.kind === 'ORG' ? 'this org' : 'you'}
+                />
+                <SaveRow
+                  saving={saving}
+                  saved={saved}
+                  error={error}
+                  onSave={() => saveProfile(identityForSave(identity))}
+                />
+              </div>
+
+              <div className="lg:sticky lg:top-24">
+                <CardPreview card={card} />
+              </div>
+            </div>
           </section>
         )}
 

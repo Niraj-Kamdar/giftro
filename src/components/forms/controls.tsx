@@ -3,6 +3,7 @@
 // exposed survive in BannerForm, the chrome does not.
 
 import { useId, useState, type ReactNode } from 'react'
+import { cleanInput } from '../../lib/validation/text'
 import { ACCENT, type AccentName } from '../sheet/ui'
 
 const INPUT_CLASS =
@@ -66,7 +67,10 @@ export function TextInput({
       inputMode={inputMode}
       maxLength={maxLength}
       placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
+      // Cleaned here rather than on submit, so a paste out of a chat client
+      // cannot look one way in the box and save another — the API applies the
+      // same rule and would otherwise silently disagree with what you saw.
+      onChange={(event) => onChange(cleanInput(event.target.value))}
       style={{ '--accent': ACCENT[accent] } as React.CSSProperties}
       className={INPUT_CLASS}
     />
@@ -97,7 +101,7 @@ export function TextArea({
       rows={rows}
       maxLength={maxLength}
       placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => onChange(cleanInput(event.target.value))}
       style={{ '--accent': ACCENT[accent] } as React.CSSProperties}
       className={`${INPUT_CLASS} resize-none leading-relaxed`}
     />

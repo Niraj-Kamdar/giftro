@@ -8,6 +8,8 @@
  * "not supplied" for the columns that are allowed to be cleared.
  */
 
+import { cleanText } from './text'
+
 export type FieldError = { field: string; reason: string }
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; errors: FieldError[] }
@@ -53,13 +55,15 @@ export class FieldReader {
     return undefined
   }
 
-  /** Required-shaped string: trimmed, non-empty, length-capped. */
+  /** Required-shaped string: cleaned, non-empty, length-capped. */
   text(field: string, max: number): string | undefined {
     if (!this.has(field)) return undefined
     const raw = this.body[field]
     if (typeof raw !== 'string') return this.reject(field, 'EXPECTED_STRING')
 
-    const value = raw.trim()
+    // Cleaned before it is measured, so the cap counts characters that draw
+    // rather than however many zero-width ones were padded in around them.
+    const value = cleanText(raw)
     if (value.length === 0) return this.reject(field, 'EMPTY')
     if (value.length > max) return this.reject(field, 'TOO_LONG')
     return value
@@ -73,7 +77,7 @@ export class FieldReader {
     const raw = this.body[field]
     if (typeof raw !== 'string') return this.reject(field, 'EXPECTED_STRING')
 
-    const value = raw.trim()
+    const value = cleanText(raw)
     if (value.length === 0) return null
     if (value.length > max) return this.reject(field, 'TOO_LONG')
     return value
@@ -135,7 +139,7 @@ export class FieldReader {
     const value: string[] = []
     for (const entry of raw) {
       if (typeof entry !== 'string') return this.reject(field, 'EXPECTED_STRING_ITEMS')
-      const trimmed = entry.trim()
+      const trimmed = cleanText(entry)
       if (trimmed.length === 0) continue
       if (trimmed.length > maxLength) return this.reject(field, 'ITEM_TOO_LONG')
       value.push(trimmed)

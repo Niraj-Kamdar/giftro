@@ -6,7 +6,7 @@
 import GIF from 'gif.js'
 import { generateAnimationSteps, calculateDurationMs, interpolateFrameAtTime } from './animationEngine'
 import { renderFrame, createOffscreenCanvas } from './canvasRenderer'
-import { createPainter } from './backgrounds'
+import { createPainter, stepsBy } from './backgrounds'
 import { compressGif } from './gifCompressor'
 import { type AnimationConfig, type CompressionSettings } from './types'
 
@@ -51,8 +51,18 @@ const BUDGET_LADDER: readonly CompressionSettings[] = [
   { enabled: true, lossy: 0, optimizationLevel: 3, colors: 128 },
   { enabled: true, lossy: 0, optimizationLevel: 3, colors: 64 },
   { enabled: true, lossy: 30, optimizationLevel: 3, colors: 64 },
+  // A banner that misses the rung above by a hair used to land here, on 32
+  // colours at lossy 80 — the harshest pass there is, for want of a few KB.
+  // This is the step that catches it.
+  { enabled: true, lossy: 55, optimizationLevel: 3, colors: 64 },
   { enabled: true, lossy: 80, optimizationLevel: 3, colors: 32 },
 ]
+
+/** The most a palette cut alone has been measured to win. See the ladder walk. */
+const COLOUR_CEILING = 1.4
+
+/** Where the ladder stops trading colour and starts trading fidelity. */
+const FIRST_LOSSY_RUNG = BUDGET_LADDER.findIndex((rung) => rung.lossy > 0)
 
 /**
  * The frame rate a budgeted export renders at.
@@ -113,7 +123,11 @@ async function harvestPalette(
 ): Promise<number[] | true> {
   const probe = new GIF({
     workers: 1,
-    quality: 10,
+    // NeuQuant's sample factor, and the one place in the export where it is
+    // worth paying for: this runs on a single frame and the table it produces
+    // is what every other frame is then matched against, so a coarse sample
+    // here is an error repeated across the whole file. 1 is exhaustive.
+    quality: 1,
     globalPalette: true,
     width,
     height,
@@ -192,7 +206,10 @@ export async function generateGif(
 
   // Initialize GIF encoder
   const gif = new GIF({
-    workers: 2,
+    // Quantising is per-frame and embarrassingly parallel, and it is most of
+    // the wall clock on an export. Two workers left six cores idle on a
+    // machine that had eight.
+    workers: Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4)),
     quality: 10, // Fixed quality - compression handles the rest
     /**
      * One colour table for the whole file, and the single biggest thing
@@ -220,12 +237,20 @@ export async function generateGif(
   // - Complete: 100%
 
   // Render phase (0-35%)
+  //
+  // The background is advanced against the clock rather than once per frame, so
+  // that a 5fps file and a 20fps file show the same motion at the same speed —
+  // only more or less finely sampled. Stepping once per frame instead made the
+  // frame rate a second, hidden speed control, and a low one played every style
+  // in slow motion.
+  let stepped = 0
+
   for (let frame = 0; frame < totalFrames; frame++) {
     // Calculate time in animation for this frame
     const timeMs = (frame / fps) * 1000
 
-    // Update background
-    background.step()
+    const due = stepsBy(timeMs)
+    for (; stepped < due; stepped++) background.step()
 
     draw(timeMs)
 
@@ -299,13 +324,24 @@ export async function generateGif(
     }
 
     // Walk the ladder, keeping the first pass that fits. Every rung is a fresh
-    // gifsicle run over the encoded file, so stopping early is the whole point.
+    // gifsicle run over the encoded file, so stopping early is the whole point
+    // — and so is not starting rungs that cannot land.
     let last: { blob: Blob; settings: CompressionSettings } | null = null
+    let index = 0
 
-    for (const [index, settings] of BUDGET_LADDER.entries()) {
+    while (index < BUDGET_LADDER.length) {
+      const settings = BUDGET_LADDER[index]
       const result = await compress(settings, 60 + Math.round((index / BUDGET_LADDER.length) * 35))
       last = { blob: result.blob, settings }
       if (result.compressedSize <= budget) return done(result.blob, settings, true)
+
+      // Narrowing the palette on its own was measured at about 1.35x at the
+      // very best (256 → 64 colours on a moving background took 5883KB to
+      // 4495KB). So when the gap is wider than that, every remaining lossless
+      // rung is a gifsicle pass over a multi-megabyte file that is guaranteed
+      // to miss — which is most of the wait on an export that ends up lossy.
+      const hopeless = result.compressedSize > budget * COLOUR_CEILING
+      index = hopeless ? Math.max(index + 1, FIRST_LOSSY_RUNG) : index + 1
     }
 
     // Every rung was too big. The smallest one is still the best answer — the

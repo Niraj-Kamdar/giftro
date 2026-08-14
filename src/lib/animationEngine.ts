@@ -146,12 +146,16 @@ export function interpolateFrameAtTime(
           );
           const newLength = Math.max(0, currentText.length - charsDeleted);
           currentText = currentText.substring(0, newLength);
+          // The mark sits at the head of the segment being deleted, so it is
+          // the last thing to go — it survives until the backspaces have eaten
+          // past `markAt`, the same way it appeared before the first character.
+          const marked = currentMark !== null && newLength > currentMarkAt;
           return {
             text: currentText,
             cursorVisible,
             backgroundFrame: Math.floor(timeMs / 16),
-            mark: null,
-            markAt: 0,
+            mark: marked ? currentMark : null,
+            markAt: marked ? currentMarkAt : 0,
           };
         }
         currentText = currentText.substring(

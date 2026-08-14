@@ -228,19 +228,39 @@ describe("animationEngine", () => {
       expect(frame.mark).toBeNull();
     });
 
-    it("drops the mark as the handle is deleted", () => {
-      const withTwo: AnimationConfig = {
-        ...config,
-        socials: [
-          { type: "GITHUB", handle: "Niraj-Kamdar", enabled: true },
-          { type: "X", handle: "0xkniraj", enabled: true },
-        ],
-      };
-      const steps = generateAnimationSteps(withTwo);
-      // Intro, handle, pause, then partway into the delete that clears it.
-      const frame = interpolateFrameAtTime(steps, 15 * 80 + 13 * 80 + 800 + 100);
+    const withTwo: AnimationConfig = {
+      ...config,
+      socials: [
+        { type: "GITHUB", handle: "Niraj-Kamdar", enabled: true },
+        { type: "X", handle: "0xkniraj", enabled: true },
+      ],
+    };
+    // Intro (15 chars), handle (13), pause — the moment the delete begins.
+    const deleteStartsAt = 15 * 80 + 13 * 80 + 800;
 
-      expect(frame.mark).toBeNull();
+    it("keeps the mark while the handle it labels is still being deleted", () => {
+      const steps = generateAnimationSteps(withTwo);
+      // Two backspaces in: ` Niraj-Kamda` is still on screen under the glyph.
+      const frame = interpolateFrameAtTime(steps, deleteStartsAt + 40);
+
+      expect(frame.text).toBe("Hey there! I am Niraj-Kamd");
+      expect(frame.mark).toBe("GithubMark");
+      expect(frame.markAt).toBe(15);
+    });
+
+    it("drops the mark last, once the backspaces have eaten past it", () => {
+      const steps = generateAnimationSteps(withTwo);
+      // 12 of the segment's 13 chars gone, leaving only the space the mark
+      // stands in for.
+      const stillMarked = interpolateFrameAtTime(steps, deleteStartsAt + 11 * 40);
+      expect(stillMarked.text).toBe("Hey there! I am ");
+      expect(stillMarked.mark).toBe("GithubMark");
+
+      // One more, and the segment is gone with its glyph.
+      const gone = interpolateFrameAtTime(steps, deleteStartsAt + 12 * 40);
+      expect(gone.text).toBe("Hey there! I am");
+      expect(gone.mark).toBeNull();
+      expect(gone.markAt).toBe(0);
     });
   });
 

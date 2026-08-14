@@ -28,11 +28,17 @@ export type IdentityDraft = {
 export function commRows(stored: readonly Comm[]): Comm[] {
   const byLabel = new Map(stored.map((comm) => [comm.label.trim().toUpperCase(), comm]))
 
-  const rows = COMMS.map((preset) => ({
-    label: preset.label,
-    handle: byLabel.get(preset.label)?.handle ?? '',
-    tone: preset.tone,
-  }))
+  const rows = COMMS.map((preset) => {
+    const stored = byLabel.get(preset.label)
+    return {
+      label: preset.label,
+      handle: stored?.handle ?? '',
+      tone: preset.tone,
+      // Carried through rather than rebuilt: the pin is the user's choice about
+      // the card, and a round trip through the form must not quietly clear it.
+      ...(stored?.pinned ? { pinned: true } : {}),
+    }
+  })
 
   const known = new Set(COMMS.map((preset) => preset.label))
   const extras = stored.filter((comm) => !known.has(comm.label.trim().toUpperCase()))

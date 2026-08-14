@@ -10,9 +10,17 @@ export type Comm = {
   handle: string
   icon?: string
   tone?: string
+  /**
+   * Chosen for the ID card, which has room for a few rather than all of them.
+   * The sheet ignores it and shows the lot — this is about what gets printed.
+   */
+  pinned?: boolean
 }
 
 export const MAX_COMMS = 12
+
+/** What fits the printed card without the handles being cut to stumps. */
+export const MAX_PINNED_COMMS = 6
 const MAX_BANNER_CONFIG_BYTES = 8_192
 
 /** Every writable field. Create requires a subset; PATCH takes any subset. */
@@ -56,6 +64,7 @@ function readComms(reader: FieldReader, body: unknown): Comm[] | undefined {
     const handle = item.text('handle', 120)
     const icon = item.text('icon', 32)
     const tone = item.text('tone', 24)
+    const pinned = item.bool('pinned')
 
     for (const error of item.errors) {
       reader.errors.push({ field: `comms[${index}].${error.field}`, reason: error.reason })
@@ -64,8 +73,21 @@ function readComms(reader: FieldReader, body: unknown): Comm[] | undefined {
     if (handle === undefined) reader.errors.push({ field: `comms[${index}].handle`, reason: 'REQUIRED' })
     if (label === undefined || handle === undefined) return
 
-    comms.push({ label, handle, ...(icon ? { icon } : {}), ...(tone ? { tone } : {}) })
+    comms.push({
+      label,
+      handle,
+      ...(icon ? { icon } : {}),
+      ...(tone ? { tone } : {}),
+      ...(pinned ? { pinned } : {}),
+    })
   })
+
+  // Capped here as well as in the form, because the card lays the pinned ones
+  // out on a fixed grid and the API is what actually decides what is stored.
+  if (comms.filter((comm) => comm.pinned).length > MAX_PINNED_COMMS) {
+    reader.errors.push({ field: 'comms', reason: 'TOO_MANY_PINNED' })
+    return undefined
+  }
 
   return comms
 }

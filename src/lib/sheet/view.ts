@@ -8,6 +8,7 @@
 
 import type { Profile } from '../db/profile'
 import type { Quest } from '../db/quest'
+import { MAX_PINNED_COMMS, type Comm } from '../validation/profile'
 import type { QuestStatus, QuestType } from '../validation/quest'
 
 /* ── XP and levelling ───────────────────────────────────────────────────── */
@@ -65,6 +66,20 @@ export function deriveProgression(quests: readonly Quest[]): Progression {
 /** Relies on the DB's `pinned DESC, sort, created_at` ordering being preserved. */
 export function pinnedQuests(quests: readonly Quest[]): Quest[] {
   return quests.filter((quest) => quest.pinned).slice(0, PINNED_LIMIT)
+}
+
+/**
+ * The comms that go on the ID card, in the order they were saved.
+ *
+ * Pinning nothing is the ordinary case — most people fill the form and never
+ * open the card — so an unpinned profile falls back to the first few rather
+ * than printing a card with an empty half. Choosing even one pin is a
+ * deliberate act, and from then on the card shows exactly that choice.
+ */
+export function pinnedComms(comms: readonly Comm[]): Comm[] {
+  const filled = comms.filter((comm) => comm.handle.trim())
+  const chosen = filled.filter((comm) => comm.pinned)
+  return (chosen.length > 0 ? chosen : filled).slice(0, MAX_PINNED_COMMS)
 }
 
 /* ── Display strings ────────────────────────────────────────────────────── */

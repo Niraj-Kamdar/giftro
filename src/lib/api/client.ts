@@ -30,6 +30,7 @@ const REASONS: Record<string, string> = {
   EXPECTED_ARRAY: 'Expected a list.',
   EXPECTED_OBJECT: 'Expected an object.',
   TOO_MANY_ITEMS: 'Too many.',
+  TOO_MANY_PINNED: 'Too many pinned for the card.',
   CONTAINS_WHITESPACE: 'Cannot contain spaces.',
   UNSUPPORTED_SCHEME: 'Only http and https links.',
   NOT_AN_INTEGER: 'Must be a whole number.',

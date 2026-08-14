@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Quest } from '../../src/lib/db/quest'
+import { MAX_PINNED_COMMS, type Comm } from '../../src/lib/validation/profile'
 import {
   avatarSeed,
   deriveProgression,
   formatMonth,
   linkLabel,
   PINNED_LIMIT,
+  pinnedComms,
   pinnedQuests,
   profileEtag,
   profileUrl,
@@ -116,6 +118,39 @@ describe('pinnedQuests', () => {
     )
 
     expect(pinnedQuests(quests)).toHaveLength(PINNED_LIMIT)
+  })
+})
+
+describe('pinnedComms', () => {
+  const comm = (label: string, extra: Partial<Comm> = {}): Comm => ({
+    label,
+    handle: label.toLowerCase(),
+    ...extra,
+  })
+
+  it('falls back to the first few when nothing is pinned', () => {
+    const comms = Array.from({ length: MAX_PINNED_COMMS + 2 }, (_, i) => comm(`C${i}`))
+    expect(pinnedComms(comms).map((c) => c.label)).toEqual(
+      comms.slice(0, MAX_PINNED_COMMS).map((c) => c.label),
+    )
+  })
+
+  // One pin is a decision about the whole card, not an addition to the default.
+  it('shows exactly what was pinned once anything is', () => {
+    const comms = [comm('X'), comm('GITHUB', { pinned: true }), comm('SITE')]
+    expect(pinnedComms(comms).map((c) => c.label)).toEqual(['GITHUB'])
+  })
+
+  it('ignores a pin on a row with no handle', () => {
+    const comms = [comm('X'), comm('MAIL', { handle: '  ', pinned: true })]
+    expect(pinnedComms(comms).map((c) => c.label)).toEqual(['X'])
+  })
+
+  it('caps at what the card can print', () => {
+    const comms = Array.from({ length: MAX_PINNED_COMMS + 2 }, (_, i) =>
+      comm(`C${i}`, { pinned: true }),
+    )
+    expect(pinnedComms(comms)).toHaveLength(MAX_PINNED_COMMS)
   })
 })
 

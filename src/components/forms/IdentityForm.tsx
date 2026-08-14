@@ -2,8 +2,9 @@
 // disagree about what a profile is made of.
 
 import { useState } from 'react'
-import { MarkIcon, Pencil, Plus, X } from '../icons'
+import { MarkIcon, Pencil, Pin, Plus, X } from '../icons'
 import { COMMS, commMark } from '../../lib/comms'
+import { MAX_PINNED_COMMS } from '../../lib/validation/profile'
 import type { IdentityDraft } from './draft'
 import { Field, TextArea, TextInput } from './controls'
 
@@ -45,6 +46,13 @@ export function IdentityForm({
   const addComm = () => set('comms', [...draft.comms, { label: '', handle: '', tone: 'lavender' }])
 
   const filled = draft.comms.filter((comm) => comm.handle.trim()).length
+  const pinned = draft.comms.filter((comm) => comm.pinned && comm.handle.trim()).length
+
+  const togglePin = (index: number) =>
+    set(
+      'comms',
+      draft.comms.map((comm, i) => (i === index ? { ...comm, pinned: !comm.pinned } : comm)),
+    )
 
   return (
     <div className="space-y-5">
@@ -97,7 +105,7 @@ export function IdentityForm({
         <div className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55">
           COMMS
           <span className="font-data tracking-normal text-white/30">
-            fill what you use · {filled} on your sheet
+            {filled} filled · {pinned}/{MAX_PINNED_COMMS} on your card
           </span>
           <span className="flex-1" />
           <button
@@ -164,6 +172,36 @@ export function IdentityForm({
                   placeholder={preset?.placeholder ?? 'handle'}
                   maxLength={120}
                 />
+                {/* The sheet shows every comm; the card has room for a few, so
+                    the pin is where you say which few. It appears once there is
+                    a handle to pin, and goes flat at the cap rather than
+                    silently dropping the sixth one at draw time. */}
+                {!active ? (
+                  // Holds the column open, so filling a row does not shorten
+                  // its input and leave the rail with a ragged edge.
+                  <span className="w-[26px] shrink-0" aria-hidden />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => togglePin(index)}
+                    aria-pressed={Boolean(comm.pinned)}
+                    disabled={!comm.pinned && pinned >= MAX_PINNED_COMMS}
+                    title={
+                      comm.pinned
+                        ? `Remove ${comm.label} from your ID card`
+                        : pinned >= MAX_PINNED_COMMS
+                          ? `Your ID card holds ${MAX_PINNED_COMMS} — unpin one first`
+                          : `Show ${comm.label} on your ID card`
+                    }
+                    className={`cut-sm shrink-0 border p-1.5 transition ${
+                      comm.pinned
+                        ? 'border-banana-500/45 bg-banana-500/12 text-banana-500'
+                        : 'border-white/10 bg-black/30 text-white/30 enabled:hover:text-white/70 disabled:opacity-30'
+                    }`}
+                  >
+                    <Pin className="h-3 w-3" />
+                  </button>
+                )}
                 {custom && (
                   <button
                     type="button"

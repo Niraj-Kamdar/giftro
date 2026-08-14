@@ -4,7 +4,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
-import { resolveBannerConfig } from '../../lib/sheet/banner'
+import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import { deriveProgression, pinnedQuests, profileUrl } from '../../lib/sheet/view'
 import { BadgeWall, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
 import { BannerPanel } from './shared'
@@ -26,9 +26,21 @@ export function Sheet({
   const progression = useMemo(() => deriveProgression(quests), [quests])
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
 
+  // The socials and the role line are derived from the identity here too, not
+  // only in the editor. Deriving in one place and storing in the other meant a
+  // profile whose banner was authored before its comms rendered with no marks
+  // at all — and could only be fixed by opening the editor and pressing save.
+  //
   // useAnimationFrames restarts whenever the config identity changes, so this
   // must be memoised or the banner reboots on every render of the page.
-  const banner = useMemo(() => resolveBannerConfig(profile.bannerConfig), [profile.bannerConfig])
+  const banner = useMemo(
+    () =>
+      syncBannerToIdentity(resolveBannerConfig(profile.bannerConfig), {
+        title: profile.title ?? '',
+        comms: profile.comms,
+      }),
+    [profile.bannerConfig, profile.title, profile.comms],
+  )
 
   const url = profileUrl(profile.handle)
   // Each pencil opens the tab that edits the panel it sits on — the editor

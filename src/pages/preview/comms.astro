@@ -1,0 +1,10 @@
+---
+// The comms table, rendered. Client-only because the canvas column draws
+// through the export path, which needs a real 2D context. Not indexed.
+import Base from '../../layouts/Base.astro'
+import { CommsGallery } from '../../components/preview/CommsGallery'
+---
+
+<Base title="Giftro — comms" noindex>
+  <CommsGallery client:only="react" />
+</Base>

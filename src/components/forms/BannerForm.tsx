@@ -1,10 +1,12 @@
 // The v1 GIF generator's form, revived as the banner editor.
 //
-// Split in two on purpose. The default view is what the banner looks like —
-// the background and the type — because that is the whole of what most people
-// want to play with before moving on. What it says (the words, and which
-// socials to include) is behind ADVANCED, still one click away, because it
-// arrives already filled in from the identity.
+// Split in two on purpose. The default view is style and colour — the
+// background's palette and the type's — because that is the whole of what most
+// people want to play with before moving on. Behind ADVANCED are the three
+// knobs every style reads (density, speed, scale), the backdrop, and what the
+// banner says: the words, and which socials to include. All of it arrives
+// already filled in, from the identity or from a default in the middle of each
+// range, so ADVANCED is somewhere to go rather than somewhere to start.
 //
 // What is in neither is the GIF export block — fps, playback speed, lossy
 // compression, colour reduction. Those settings only mean something when a .gif
@@ -18,12 +20,8 @@
 import { useState } from 'react'
 import { ChevronDown, MarkIcon, Pause, Play } from '../icons'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
-import {
-  COLOR_PRESETS,
-  type AnimationConfig,
-  type BackgroundType,
-  type FontConfig,
-} from '../../lib/types'
+import { COLOR_PRESETS, type AnimationConfig, type FontConfig } from '../../lib/types'
+import { STYLES, type BackgroundType } from '../../lib/backgrounds'
 import { commMark } from '../../lib/comms'
 import {
   createUpdateBackground,
@@ -31,14 +29,22 @@ import {
   createUpdateFont,
 } from '../form-sections/types'
 import { Brackets } from '../sheet/ui'
-import { Choice, ColorField, Field, Slider, TextInput, Toggle } from './controls'
+import { Choice, ColorField, Field, PaletteField, Slider, TextInput, Toggle } from './controls'
 
-const BACKGROUNDS: readonly { value: BackgroundType; label: string }[] = [
-  { value: 'particle', label: 'PARTICLES' },
-  { value: 'matrix', label: 'MATRIX' },
-  { value: 'gameoflife', label: 'LIFE' },
-  { value: 'plain', label: 'PLAIN' },
-]
+// Read off the registry, so a style added there shows up here without a second
+// list to remember. The order is the registry's.
+const BACKGROUNDS = (Object.entries(STYLES) as [BackgroundType, { label: string }][]).map(
+  ([value, style]) => ({ value, label: style.label }),
+)
+
+/** Dark, mid and light, since the backdrop is not an accent colour. */
+const BACKDROP_PRESETS = [
+  { name: 'Void', value: '#000000' },
+  { name: 'Ink', value: '#0a0a0a' },
+  { name: 'Slate', value: '#161822' },
+  { name: 'Deep', value: '#0d1b2a' },
+  { name: 'Paper', value: '#f5f5f5' },
+] as const
 
 const FONTS: readonly { value: FontConfig['family']; label: string }[] = [
   { value: 'mono', label: 'MONO' },
@@ -82,10 +88,13 @@ export function BannerForm({
               columns={4}
             />
           </Field>
-          <Field label="COLOUR">
-            <ColorField
-              value={config.background.colors[0]}
-              onChange={(value) => updateBackground('colors', [value])}
+          <Field
+            label="COLOUR"
+            hint={config.background.colors.length > 1 ? 'spread across the style' : undefined}
+          >
+            <PaletteField
+              value={config.background.colors}
+              onChange={(value) => updateBackground('colors', value)}
               presets={COLOR_PRESETS}
             />
           </Field>
@@ -147,6 +156,45 @@ export function BannerForm({
 
         {advanced && (
           <>
+            <fieldset className="space-y-3">
+              <Legend>MOTION</Legend>
+              <p className="font-data text-[10px] leading-relaxed text-white/35">
+                Every style reads these three, each in its own terms — density is
+                particles here and cells there.
+              </p>
+              <Field label="DENSITY">
+                <Slider
+                  value={config.background.density}
+                  onChange={(value) => updateBackground('density', value)}
+                  min={0}
+                  max={100}
+                />
+              </Field>
+              <Field label="SPEED" hint="0 holds still">
+                <Slider
+                  value={config.background.speed}
+                  onChange={(value) => updateBackground('speed', value)}
+                  min={0}
+                  max={100}
+                />
+              </Field>
+              <Field label="SCALE">
+                <Slider
+                  value={config.background.scale}
+                  onChange={(value) => updateBackground('scale', value)}
+                  min={0}
+                  max={100}
+                />
+              </Field>
+              <Field label="BACKDROP" hint="behind the animation">
+                <ColorField
+                  value={config.background.backdrop}
+                  onChange={(value) => updateBackground('backdrop', value)}
+                  presets={BACKDROP_PRESETS}
+                />
+              </Field>
+            </fieldset>
+
             <fieldset className="space-y-3">
               <Legend>WORDS</Legend>
               <Field label="INTRO">

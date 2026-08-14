@@ -2,7 +2,7 @@
 // corners. The v1 GIF generator's inputs were soft and rounded; the knobs it
 // exposed survive in BannerForm, the chrome does not.
 
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { ACCENT, type AccentName } from '../sheet/ui'
 
 const INPUT_CLASS =
@@ -273,6 +273,96 @@ export function ColorField({
           className={INPUT_CLASS}
         />
       </div>
+    </div>
+  )
+}
+
+/**
+ * A colour, or several.
+ *
+ * Backgrounds take a palette rather than one colour, but the common case is
+ * still one — so this is a `ColorField` with a strip of swatches above it. Add
+ * a second and the strip is how you move between them; never add one and it
+ * behaves exactly like the single-colour control it replaced.
+ */
+export function PaletteField({
+  value,
+  onChange,
+  presets,
+  max = 5,
+  accent = 'lavender',
+}: {
+  value: string[]
+  onChange: (value: string[]) => void
+  presets?: readonly { name: string; value: string }[]
+  max?: number
+  accent?: AccentName
+}) {
+  const [selected, setSelected] = useState(0)
+  // The index can outlive the entry it points at, since removing the last
+  // swatch leaves it past the end.
+  const active = Math.min(selected, value.length - 1)
+
+  const replace = (color: string) =>
+    onChange(value.map((entry, i) => (i === active ? color : entry)))
+
+  const add = () => {
+    onChange([...value, value[value.length - 1]])
+    setSelected(value.length)
+  }
+
+  const remove = () => {
+    onChange(value.filter((_, i) => i !== active))
+    setSelected(Math.max(0, active - 1))
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {value.map((color, index) => (
+          <button
+            // Colours repeat — a duplicate is exactly what ADD produces — so the
+            // position is the identity here, not the value.
+            key={index}
+            type="button"
+            onClick={() => setSelected(index)}
+            style={{ background: color }}
+            aria-pressed={index === active}
+            className={`cut-sm h-7 w-7 border transition ${
+              index === active ? 'scale-110 border-white' : 'border-white/15 hover:border-white/50'
+            }`}
+          />
+        ))}
+
+        {value.length < max && (
+          <button
+            type="button"
+            onClick={add}
+            title="Add a colour"
+            className="cut-sm h-7 w-7 border border-dashed border-white/25 font-data text-[13px] leading-none text-white/45 transition hover:border-white/60 hover:text-white/80"
+          >
+            +
+          </button>
+        )}
+
+        {value.length > 1 && (
+          <button
+            type="button"
+            onClick={remove}
+            title="Remove the selected colour"
+            className="cut-sm h-7 px-2 font-display text-[9px] tracking-[0.18em] text-white/40 transition hover:text-pink-500"
+          >
+            REMOVE
+          </button>
+        )}
+      </div>
+
+      <ColorField
+        value={value[active]}
+        onChange={replace}
+        presets={presets}
+        accent={accent}
+      />
     </div>
   )
 }

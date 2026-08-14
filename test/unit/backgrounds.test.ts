@@ -19,8 +19,8 @@ const options = (overrides: Partial<Options> = {}): Options => ({
  * be driven to completion in node. The point is not what it draws — it is that
  * a style survives its own extremes without throwing.
  */
-function stubContext() {
-  const gradient = { addColorStop: vi.fn() }
+function stubContext(painted?: string[]) {
+  const gradient = { addColorStop: (_stop: number, color: string) => painted?.push(color) }
   return new Proxy(
     {
       createLinearGradient: () => gradient,
@@ -29,9 +29,26 @@ function stubContext() {
     } as Record<string, unknown>,
     {
       get: (target, key) => target[key as string] ?? vi.fn(),
-      set: () => true,
+      set: (_target, key, value) => {
+        if (typeof value === 'string' && (key === 'fillStyle' || key === 'strokeStyle')) {
+          painted?.push(value)
+        }
+        return true
+      },
     },
   ) as unknown as CanvasRenderingContext2D
+}
+
+/**
+ * A seeded generator standing in for `Math.random`, so a style that seeds a
+ * grid or scatters a field runs the same way on every test run.
+ */
+function seedRandom(seed = 1) {
+  let state = seed
+  return vi.spyOn(Math, 'random').mockImplementation(() => {
+    state = (state * 1664525 + 1013904223) % 4294967296
+    return state / 4294967296
+  })
 }
 
 describe('STYLES', () => {
@@ -100,6 +117,58 @@ describe('STYLES', () => {
 
   it('is the set the default config picks from', () => {
     expect(isBackgroundType(getDefaultConfig().background.type)).toBe(true)
+  })
+})
+
+describe('the palette', () => {
+  const RED = '#ff0000'
+  const BLUE = '#0000ff'
+
+  /** Every colour a style assigned over one painted frame. */
+  const painted = (type: (typeof BACKGROUND_TYPES)[number], colors: string[], frames = 1) => {
+    const seen: string[] = []
+    const painter = createPainter({ ...options({ colors, speed: 100 }), type })
+    for (let i = 0; i < frames; i++) painter.step()
+    painter.paint(stubContext(seen))
+    return seen.join(' ').toLowerCase()
+  }
+
+  it('colours Life by how long a cell has survived', () => {
+    // The whole reason the grid stores an age rather than a boolean. On the
+    // seeded board everything alive is newborn, so only the first colour is on
+    // it; once a generation has run, the cells that survived take the second.
+    const random = seedRandom()
+
+    const seeded = painted('gameoflife', [RED, BLUE], 0)
+    expect(seeded).toContain(RED)
+    expect(seeded).not.toContain(BLUE)
+
+    expect(painted('gameoflife', [RED, BLUE], 1)).toContain(BLUE)
+
+    random.mockRestore()
+  })
+
+  it('spreads the palette across every style that draws many of something', () => {
+    const random = seedRandom()
+
+    for (const type of BACKGROUND_TYPES) {
+      const seen = painted(type, [RED, BLUE], 6)
+      expect(seen, `${type} never used the first colour`).toContain(RED)
+      expect(seen, `${type} ignored the second colour`).toContain(BLUE)
+    }
+
+    random.mockRestore()
+  })
+
+  it('leaves a one-colour banner looking like the version that took one colour', () => {
+    const random = seedRandom()
+
+    for (const type of BACKGROUND_TYPES) {
+      const seen = painted(type, [RED], 6)
+      expect(seen, `${type} painted something outside its palette`).not.toContain(BLUE)
+    }
+
+    random.mockRestore()
   })
 })
 

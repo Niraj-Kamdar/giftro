@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_TYPES, STYLES, createPainter, isBackgroundType } from '../../src/lib/backgrounds'
-import { fade, knob, pick, type Options } from '../../src/lib/backgrounds/types'
+import { fade, knob, pick, stepsBy, type Options } from '../../src/lib/backgrounds/types'
 import { getDefaultConfig } from '../../src/lib/animationEngine'
 
 const options = (overrides: Partial<Options> = {}): Options => ({
@@ -234,6 +234,32 @@ describe('the palette', () => {
     }
 
     random.mockRestore()
+  })
+})
+
+describe('stepsBy', () => {
+  it('gives the same motion at any frame rate, which is the whole point', () => {
+    // A background used to be stepped once per rendered frame, so the frame
+    // rate was a second, hidden speed control: the same banner exported at 5fps
+    // played every style at a third of the speed the 15fps preview showed. What
+    // a viewer sees has to depend on the elapsed time and nothing else.
+    const at = (fps: number, seconds: number) => stepsBy((Math.round(seconds * fps) / fps) * 1000)
+
+    for (const seconds of [1, 2, 4]) {
+      expect(at(5, seconds), `${seconds}s`).toBe(at(20, seconds))
+      expect(at(12, seconds), `${seconds}s`).toBe(at(20, seconds))
+    }
+  })
+
+  it('starts at zero and never runs backwards', () => {
+    expect(stepsBy(0)).toBe(0)
+
+    let last = 0
+    for (let ms = 0; ms < 3000; ms += 40) {
+      const now = stepsBy(ms)
+      expect(now).toBeGreaterThanOrEqual(last)
+      last = now
+    }
   })
 })
 

@@ -11,6 +11,29 @@
 // means the editor is one set of controls rather than four, and switching style
 // keeps everything you had already dialled in.
 
+/**
+ * How many times a second a painter is stepped — everywhere, preview and
+ * export alike.
+ *
+ * A style's SPEED knob is calibrated in steps, not seconds, so whatever drives
+ * `step()` decides how fast the background actually looks. Driving it from the
+ * frame rate is what made a 5fps export run every background at a third of the
+ * speed it was tuned at, while the preview beside it ran correctly. Motion is
+ * a property of the banner; the frame rate is a property of the file.
+ */
+export const BACKGROUND_HZ = 15
+
+/**
+ * How many times a painter should have been stepped by a given moment.
+ *
+ * Callers step up to this count rather than once per frame they draw, which is
+ * what keeps the preview and an export of any frame rate showing the same
+ * motion at the same speed.
+ */
+export function stepsBy(timeMs: number): number {
+  return Math.round((timeMs / 1000) * BACKGROUND_HZ)
+}
+
 /** A style's whole input. The three knobs are 0–100; a style maps its own range. */
 export interface Options {
   /**

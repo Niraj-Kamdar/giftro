@@ -15,6 +15,7 @@ import { waves } from './waves'
 import type { Options, Painter, Style } from './types'
 
 export type { Options, Painter, Style } from './types'
+export { BACKGROUND_HZ, stepsBy } from './types'
 
 /**
  * Keys are what `banner_config` stores, so they are frozen — `particle`,

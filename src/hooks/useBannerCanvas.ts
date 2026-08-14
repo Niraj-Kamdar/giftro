@@ -5,12 +5,17 @@
 import { useEffect, useRef } from 'react'
 import { useAnimationFrames } from './useAnimationFrames'
 import { renderFrame } from '../lib/canvasRenderer'
-import { createPainter, type Painter } from '../lib/backgrounds'
+import { createPainter, stepsBy, type Painter } from '../lib/backgrounds'
 import type { AnimationConfig } from '../lib/types'
 
 export function useBannerCanvas(config: AnimationConfig) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const backgroundRef = useRef<Painter | null>(null)
+  // How many times the painter has been stepped, so the background can be
+  // advanced against the clock rather than once per rendered frame. Stepping
+  // per frame would make the preview's frame rate a second speed control, and
+  // the preview would then disagree with an export written at a different one.
+  const steppedRef = useRef(0)
   const { frameState, isPlaying, play, pause, durationMs } = useAnimationFrames(config)
 
   const { background } = config
@@ -21,6 +26,7 @@ export function useBannerCanvas(config: AnimationConfig) {
   // DENSITY has to start a new painter to be visible at all.
   useEffect(() => {
     backgroundRef.current = createPainter(background)
+    steppedRef.current = 0
   }, [background])
 
   useEffect(() => {
@@ -34,7 +40,12 @@ export function useBannerCanvas(config: AnimationConfig) {
     ctx.globalCompositeOperation = 'source-over'
     ctx.shadowBlur = 0
 
-    backgroundRef.current?.step()
+    // `backgroundFrame` is already a wall-clock count, so it survives the text
+    // looping back to the start — which is when this runs backwards and the
+    // counter has to be pulled back with it rather than skipping a lap.
+    const due = stepsBy(frameState.backgroundFrame * 16)
+    if (due < steppedRef.current) steppedRef.current = due
+    for (; steppedRef.current < due; steppedRef.current++) backgroundRef.current?.step()
 
     renderFrame(ctx, frameState, backgroundRef.current, {
       width,

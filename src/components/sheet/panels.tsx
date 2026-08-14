@@ -160,8 +160,8 @@ export function ProgressionStrip({ progression }: { progression: Progression }) 
 
         <p className="mt-auto flex items-start gap-1.5 font-data text-[10px] leading-relaxed text-white/40">
           <Zap className="mt-px h-3 w-3 shrink-0 text-aqua-500" />
-          Posting is the only lever. Badges are worn, not scored — an org can't
-          inflate your level.
+          XP comes from what you post and what an org issues you. Pinning is
+          curation — hiding a quest doesn't deflate your level.
         </p>
       </div>
     </Panel>
@@ -358,7 +358,7 @@ export function BadgeWall() {
         <BadgeCheck className="h-5 w-5 text-white/20" />
         <p className="font-data text-[11px] text-white/45">
           Nothing issued yet. Badges come from organisations, not from posting —
-          you can't grind these.
+          and each one carries XP of its own.
         </p>
       </div>
     </Panel>

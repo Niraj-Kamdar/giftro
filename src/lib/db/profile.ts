@@ -19,7 +19,7 @@ export type Profile = {
   updatedAt: string
 }
 
-type ProfileRow = {
+export type ProfileRow = {
   id: string
   handle: string
   kind: ProfileKind
@@ -69,7 +69,7 @@ function decodeJson<T>(raw: string | null, fallback: T): T {
   }
 }
 
-function toProfile(row: ProfileRow): Profile {
+export function toProfile(row: ProfileRow): Profile {
   return {
     id: row.id,
     handle: row.handle,
@@ -89,7 +89,7 @@ function toProfile(row: ProfileRow): Profile {
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   return /UNIQUE constraint failed/i.test(String((error as Error)?.message ?? ''))
 }
 
@@ -109,36 +109,52 @@ export type InsertProfileResult =
   | { ok: true; profile: Profile }
   | { ok: false; reason: 'HANDLE_TAKEN' }
 
+/**
+ * The INSERT on its own, with the row's id chosen by the caller.
+ *
+ * Approving an org request needs the new profile's id inside the same `batch()`
+ * that writes it, which is only possible if the id exists before the statement
+ * runs. Everyone else goes through `insertProfile`.
+ */
+export function insertProfileStatement(
+  db: D1Database,
+  input: ProfileCreate,
+  id: string,
+  now: string,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO profile (
+         id, handle, kind, display_name, title, bio, seed, joined_on,
+         comms, banner_config, banner_url, og_url, rev, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+       RETURNING *`,
+    )
+    .bind(
+      id,
+      input.handle,
+      input.kind,
+      input.displayName,
+      input.title ?? null,
+      input.bio ?? null,
+      input.seed ?? null,
+      input.joinedOn,
+      JSON.stringify(input.comms ?? []),
+      input.bannerConfig ? JSON.stringify(input.bannerConfig) : null,
+      input.bannerUrl ?? null,
+      input.ogUrl ?? null,
+      now,
+      now,
+    )
+}
+
 export async function insertProfile(
   db: D1Database,
   input: ProfileCreate,
   now = new Date().toISOString(),
 ): Promise<InsertProfileResult> {
   try {
-    const row = await db
-      .prepare(
-        `INSERT INTO profile (
-           id, handle, kind, display_name, title, bio, seed, joined_on,
-           comms, banner_config, banner_url, og_url, rev, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-         RETURNING *`,
-      )
-      .bind(
-        crypto.randomUUID(),
-        input.handle,
-        input.kind,
-        input.displayName,
-        input.title ?? null,
-        input.bio ?? null,
-        input.seed ?? null,
-        input.joinedOn,
-        JSON.stringify(input.comms ?? []),
-        input.bannerConfig ? JSON.stringify(input.bannerConfig) : null,
-        input.bannerUrl ?? null,
-        input.ogUrl ?? null,
-        now,
-        now,
-      )
+    const row = await insertProfileStatement(db, input, crypto.randomUUID(), now)
       .first<ProfileRow>()
 
     // RETURNING on a successful INSERT always yields the row.

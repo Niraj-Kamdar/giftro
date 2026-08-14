@@ -29,4 +29,8 @@ export type ApiErrorBody = {
 
 /** Migrations run once per file, so each test truncates rather than re-migrates. */
 export const truncate = (db: D1Database) =>
-  db.batch([db.prepare('DELETE FROM quest'), db.prepare('DELETE FROM profile')])
+  db.batch([
+    db.prepare('DELETE FROM quest'),
+    db.prepare('DELETE FROM org_request'),
+    db.prepare('DELETE FROM profile'),
+  ])

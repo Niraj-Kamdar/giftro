@@ -11,6 +11,10 @@ export type ApiErrorCode =
   | 'INVALID_HANDLE'
   | 'NOT_FOUND'
   | 'HANDLE_TAKEN'
+  /** The handle the incumbent was to be renamed to is itself taken. */
+  | 'RELEASE_TAKEN'
+  | 'ALREADY_DECIDED'
+  | 'FORBIDDEN'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 

@@ -1,0 +1,223 @@
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { handleCreateProfile, handleGetProfile } from '../../src/lib/api/profile'
+import {
+  handleCreateOrgRequest,
+  handleDecideOrgRequest,
+  handleListOrgRequests,
+} from '../../src/lib/api/orgRequest'
+import type { OrgRequest } from '../../src/lib/db/orgRequest'
+import type { Profile } from '../../src/lib/db/profile'
+import { expectStatus, post, truncate, type ApiErrorBody } from '../helpers/api'
+
+const db = () => env.DB
+
+const REQUEST = {
+  handle: 'superteam-th',
+  kind: 'ORG',
+  displayName: 'SUPERTEAM THAILAND',
+  joinedOn: '2024-01-01',
+  contact: 'lead@superteam.fun',
+  note: 'Regional guild. Happy to verify from the org X account.',
+}
+
+const file = (body: unknown = REQUEST) => handleCreateOrgRequest(db(), post(body))
+const list = (query = '') =>
+  handleListOrgRequests(db(), new URL(`https://giftro.dev/api/admin/org-requests${query}`))
+const decide = (id: string, body: unknown) => handleDecideOrgRequest(db(), id, post(body))
+
+const claim = (handle: string, displayName = 'SOMEONE') =>
+  handleCreateProfile(db(), post({ handle, kind: 'USER', displayName, joinedOn: '2021-03-01' }))
+
+beforeEach(() => truncate(db()))
+
+describe('POST /api/org-request', () => {
+  it('files a pending request carrying the profile it would create', async () => {
+    const created = await expectStatus<OrgRequest>(await file(), 201)
+
+    expect(created).toMatchObject({
+      handle: 'superteam-th',
+      contact: 'lead@superteam.fun',
+      status: 'PENDING',
+      profileId: null,
+      claimedBy: null,
+    })
+    expect(created.profile).toMatchObject({ handle: 'superteam-th', kind: 'ORG' })
+  })
+
+  // The whole reason the queue exists: an org whose name is already somebody
+  // else's handle is the case a human has to look at, not one to turn away.
+  it('accepts a request for a handle that is already claimed', async () => {
+    await expectStatus(await claim('superteam-th', 'NOT THE ORG'), 201)
+
+    const created = await expectStatus<OrgRequest>(await file(), 201)
+    expect(created.status).toBe('PENDING')
+    expect(created.claimedBy).toMatchObject({ kind: 'USER', displayName: 'NOT THE ORG' })
+  })
+
+  it('normalises the handle the same way a claim does', async () => {
+    const created = await expectStatus<OrgRequest>(
+      await file({ ...REQUEST, handle: 'SuperTeam-TH' }),
+      201,
+    )
+    expect(created.handle).toBe('superteam-th')
+  })
+
+  it('rejects a request with no way to reach the asker', async () => {
+    const withoutContact: Record<string, unknown> = { ...REQUEST }
+    delete withoutContact.contact
+
+    const body = await expectStatus<ApiErrorBody>(await file(withoutContact), 422)
+
+    expect(body.error.fields).toEqual(
+      expect.arrayContaining([{ field: 'contact', reason: 'REQUIRED' }]),
+    )
+  })
+
+  // A person does not need approval, so a USER body here is a client pointing
+  // at the wrong endpoint rather than a request to queue up.
+  it('refuses to queue a person', async () => {
+    const body = await expectStatus<ApiErrorBody>(await file({ ...REQUEST, kind: 'USER' }), 422)
+    expect(body.error.fields).toEqual(
+      expect.arrayContaining([{ field: 'kind', reason: 'NOT_ALLOWED' }]),
+    )
+  })
+})
+
+describe('GET /api/admin/org-requests', () => {
+  it('lists the queue oldest first, and filters by status', async () => {
+    const first = await expectStatus<OrgRequest>(await file(), 201)
+    await expectStatus(await file({ ...REQUEST, handle: 'another-org' }), 201)
+    await decide(first.id, { decision: 'REJECT', note: 'Not verifiable.' })
+
+    const all = await expectStatus<{ requests: OrgRequest[] }>(await list(), 200)
+    expect(all.requests).toHaveLength(2)
+
+    const pending = await expectStatus<{ requests: OrgRequest[] }>(
+      await list('?status=PENDING'),
+      200,
+    )
+    expect(pending.requests.map((request) => request.handle)).toEqual(['another-org'])
+  })
+
+  it('rejects a status it cannot mean', async () => {
+    const body = await expectStatus<ApiErrorBody>(await list('?status=MAYBE'), 422)
+    expect(body.error.code).toBe('VALIDATION_FAILED')
+  })
+})
+
+describe('POST /api/admin/org-request/:id', () => {
+  it('creates the org from the payload the requester authored', async () => {
+    const request = await expectStatus<OrgRequest>(
+      await file({ ...REQUEST, bio: 'Builders in Bangkok.', title: 'REGIONAL GUILD' }),
+      201,
+    )
+
+    const decided = await expectStatus<{ request: OrgRequest; profile: Profile }>(
+      await decide(request.id, { decision: 'APPROVE' }),
+      200,
+    )
+
+    expect(decided.request).toMatchObject({ status: 'APPROVED', profileId: decided.profile.id })
+    expect(decided.profile).toMatchObject({
+      handle: 'superteam-th',
+      kind: 'ORG',
+      displayName: 'SUPERTEAM THAILAND',
+      bio: 'Builders in Bangkok.',
+      title: 'REGIONAL GUILD',
+    })
+
+    const sheet = await expectStatus<Profile>(await handleGetProfile(db(), 'superteam-th'), 200)
+    expect(sheet.kind).toBe('ORG')
+  })
+
+  it('refuses to approve over a claimed handle until the admin says where it goes', async () => {
+    await claim('superteam-th', 'IMPOSTOR')
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+
+    const body = await expectStatus<ApiErrorBody>(
+      await decide(request.id, { decision: 'APPROVE' }),
+      409,
+    )
+    expect(body.error.code).toBe('HANDLE_TAKEN')
+
+    // Nothing moved: the incumbent still holds it and the request is still open.
+    const incumbent = await expectStatus<Profile>(await handleGetProfile(db(), 'superteam-th'), 200)
+    expect(incumbent.displayName).toBe('IMPOSTOR')
+  })
+
+  it('moves the incumbent aside and hands the handle over', async () => {
+    const incumbent = await expectStatus<Profile>(await claim('superteam-th', 'IMPOSTOR'), 201)
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+
+    const decided = await expectStatus<{ profile: Profile }>(
+      await decide(request.id, { decision: 'APPROVE', releaseTo: 'impostor-1' }),
+      200,
+    )
+
+    expect(decided.profile).toMatchObject({ handle: 'superteam-th', kind: 'ORG' })
+
+    // Renamed, not deleted — a moderation call should not destroy what someone
+    // wrote — and its rev moved, because its URL did.
+    const moved = await expectStatus<Profile>(await handleGetProfile(db(), 'impostor-1'), 200)
+    expect(moved).toMatchObject({ id: incumbent.id, displayName: 'IMPOSTOR' })
+    expect(moved.rev).toBe(incumbent.rev + 1)
+  })
+
+  it('will not park the incumbent on a handle that is also taken', async () => {
+    await claim('superteam-th', 'IMPOSTOR')
+    await claim('impostor-1', 'SOMEONE ELSE')
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+
+    const body = await expectStatus<ApiErrorBody>(
+      await decide(request.id, { decision: 'APPROVE', releaseTo: 'impostor-1' }),
+      409,
+    )
+    expect(body.error.code).toBe('RELEASE_TAKEN')
+    expect((await handleGetProfile(db(), 'superteam-th')).status).toBe(200)
+  })
+
+  it('records a rejection with its reason, and creates nothing', async () => {
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+
+    const decided = await expectStatus<{ request: OrgRequest }>(
+      await decide(request.id, { decision: 'REJECT', note: 'Could not verify.' }),
+      200,
+    )
+
+    expect(decided.request).toMatchObject({
+      status: 'REJECTED',
+      decisionNote: 'Could not verify.',
+      profileId: null,
+    })
+    expect(decided.request.decidedAt).not.toBeNull()
+    expect((await handleGetProfile(db(), 'superteam-th')).status).toBe(404)
+  })
+
+  it('answers a second decision on the same request', async () => {
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+    await decide(request.id, { decision: 'APPROVE' })
+
+    const body = await expectStatus<ApiErrorBody>(
+      await decide(request.id, { decision: 'REJECT' }),
+      409,
+    )
+    expect(body.error.code).toBe('ALREADY_DECIDED')
+  })
+
+  it('404s for a request that never existed', async () => {
+    const response = await decide(crypto.randomUUID(), { decision: 'APPROVE' })
+    expect(response.status).toBe(404)
+  })
+
+  it('rejects a decision it cannot read', async () => {
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+    const body = await expectStatus<ApiErrorBody>(
+      await decide(request.id, { decision: 'MAYBE' }),
+      422,
+    )
+    expect(body.error.fields).toEqual(
+      expect.arrayContaining([{ field: 'decision', reason: 'NOT_ALLOWED' }]),
+    )
+  })
+})

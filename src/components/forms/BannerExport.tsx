@@ -24,6 +24,15 @@ const PHASE_LABEL: Record<EncoderProgress['phase'], string> = {
   complete: 'DONE',
 }
 
+/**
+ * Whether the export is worth blaming on the background rather than on the
+ * banner: it cost quality or missed the budget, and the background is moving.
+ */
+function needsMotionHint(result: GifResult, config: AnimationConfig): boolean {
+  if (config.background.speed <= 0) return false
+  return !result.withinBudget || (result.settings !== null && result.settings.lossy > 0)
+}
+
 /** `Niraj Kamdar` → `niraj-kamdar-banner.gif`, so a download folder stays legible. */
 function filename(config: AnimationConfig): string {
   const stem = config.name
@@ -109,7 +118,24 @@ export function BannerExport({
           </span>{' '}
           · {result.fps} fps
           {result.settings?.colors && ` · ${result.settings.colors} colours`}
-          {!result.withinBudget && (
+          {result.settings?.lossy ? ` · lossy ${result.settings.lossy}` : ''}
+          {/*
+            Quality was only ever spent when the ladder had to walk past
+            lossless, and a moving background is nearly always why. Saying so
+            here is the difference between a number and something to do about
+            it.
+          */}
+          {needsMotionHint(result, config) && (
+            <>
+              <br />
+              {result.withinBudget
+                ? 'Colour was spent to fit. '
+                : 'Over budget even at the smallest setting. '}
+              The background is moving, which is most of the size — hold it still
+              with SPEED 0 under ADVANCED.
+            </>
+          )}
+          {!result.withinBudget && !needsMotionHint(result, config) && (
             <>
               <br />
               Over budget even at the smallest setting. Shorten the banner or make

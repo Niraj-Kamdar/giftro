@@ -182,7 +182,7 @@ export function BannerForm({
                   max={100}
                 />
               </Field>
-              <Field label="SPEED" hint="0 holds still">
+              <Field label="SPEED" hint="0 holds still, and exports small">
                 <Slider
                   value={config.background.speed}
                   onChange={(value) => updateBackground('speed', value)}
@@ -221,10 +221,21 @@ export function BannerForm({
               </Field>
 
               {config.gif.budget !== null ? (
-                <p className="font-data text-[10px] leading-relaxed text-white/35">
-                  Frames are drawn at {Math.min(config.gif.fps, 10)} fps and colours
-                  come down until the file fits. Export reports what it landed on.
-                </p>
+                <>
+                  <p className="font-data text-[10px] leading-relaxed text-white/35">
+                    Frames are drawn at {Math.min(config.gif.fps, 10)} fps and
+                    colours come down until the file fits. Export reports what it
+                    landed on.
+                  </p>
+                  {config.background.speed > 0 && (
+                    <p className="font-data text-[10px] leading-relaxed text-white/35">
+                      A moving background is most of the size: every frame differs
+                      everywhere, so none of it can be shared with the one before.
+                      SPEED 0 holds it still and typically exports a tenth as
+                      large, with the colours untouched.
+                    </p>
+                  )}
+                </>
               ) : (
                 <>
                   <p className="font-data text-[10px] leading-relaxed text-white/35">

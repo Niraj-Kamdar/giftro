@@ -7,7 +7,7 @@
 // only here: hiding the UI would leave the API just as open.
 
 import { useState } from 'react'
-import { ArrowLeft, Check, Hexagon, Loader2, Save, ScrollText, Sparkles, User } from 'lucide-react'
+import { ArrowLeft, Check, Hexagon, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'

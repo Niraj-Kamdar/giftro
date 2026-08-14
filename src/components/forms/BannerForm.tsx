@@ -16,7 +16,7 @@
 // every identity edit; this form only decides which of them the banner types.
 
 import { useState } from 'react'
-import { ChevronDown, Pause, Play } from 'lucide-react'
+import { ChevronDown, MarkIcon, Pause, Play } from '../icons'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import {
   COLOR_PRESETS,
@@ -24,8 +24,7 @@ import {
   type BackgroundType,
   type FontConfig,
 } from '../../lib/types'
-import { commIcon } from '../../lib/sheet/view'
-import { Icon } from '../sheet/ui'
+import { commMark } from '../../lib/comms'
 import {
   createUpdateBackground,
   createUpdateConfig,
@@ -197,8 +196,8 @@ export function BannerForm({
                         : 'border-white/10 bg-black/30 opacity-55'
                     }`}
                   >
-                    <Icon
-                      name={commIcon({ label: social.type })}
+                    <MarkIcon
+                      mark={commMark({ label: social.type })}
                       className={`h-3.5 w-3.5 shrink-0 ${
                         social.enabled ? 'text-aqua-500' : 'text-white/35'
                       }`}

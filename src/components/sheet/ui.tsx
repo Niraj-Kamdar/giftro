@@ -1,59 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  Award,
-  Boxes,
-  CalendarDays,
-  IdCard,
-  MapPin,
-  PenLine,
-  Rocket,
-  Trophy,
-  Users,
-  type LucideIcon,
-} from 'lucide-react'
 import QRCode from 'qrcode'
-import { MARKS } from './marks'
-
-/**
- * Icons referenced by string in the data files.
- *
- * Brand names resolve to the hand-drawn marks rather than lucide: lucide has
- * deprecated the three brand glyphs it had and never carried the rest, so
- * YouTube and LinkedIn were silently rendering as a globe.
- */
-const registry: Record<
-  string,
-  (p: { className?: string; style?: React.CSSProperties }) => React.ReactNode
-> = {
-  Award,
-  CalendarDays,
-  IdCard,
-  MapPin,
-  PenLine,
-  Rocket,
-  Trophy,
-  Users,
-  // Brand marks last, so a name they define wins over the lucide icon of the
-  // same name — `Globe` and `Mail` exist in both, and the canvas can only draw
-  // the brand-mark versions.
-  ...MARKS,
-} as Record<
-  string,
-  LucideIcon | ((p: { className?: string; style?: React.CSSProperties }) => React.ReactNode)
->
-
-export function Icon({
-  name,
-  className,
-  style,
-}: {
-  name: string
-  className?: string
-  style?: React.CSSProperties
-}) {
-  const Cmp = registry[name] ?? Boxes
-  return <Cmp className={className} style={style} />
-}
 
 /* ── Accents ────────────────────────────────────────────────────────────── */
 

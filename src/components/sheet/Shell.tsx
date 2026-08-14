@@ -10,7 +10,7 @@
 // link pasted into Discord is opened by first-time visitors. Removed.
 
 import { useRef, type ReactNode } from 'react'
-import { Hexagon, Pencil, Terminal } from 'lucide-react'
+import { Hexagon, Pencil, Terminal } from '../icons'
 
 export function Shell({
   subtitle,

@@ -2,13 +2,12 @@
 // disagree about what a profile is made of.
 
 import { useState } from 'react'
-import { Pencil, Plus, X } from 'lucide-react'
-import { COMM_PRESETS, commIcon } from '../../lib/sheet/view'
+import { MarkIcon, Pencil, Plus, X } from '../icons'
+import { COMMS, commMark } from '../../lib/comms'
 import type { IdentityDraft } from './draft'
-import { Icon } from '../sheet/ui'
 import { Field, TextArea, TextInput } from './controls'
 
-const PRESET_LABELS = new Set(COMM_PRESETS.map((preset) => preset.label))
+const PRESET_LABELS = new Set(COMMS.map((spec) => spec.label))
 
 export function IdentityForm({
   draft,
@@ -123,7 +122,7 @@ export function IdentityForm({
             you say no to it, so the default view has nothing to add or remove. */}
         <div className="space-y-1.5">
           {draft.comms.map((comm, index) => {
-            const preset = COMM_PRESETS.find((entry) => entry.label === comm.label)
+            const preset = COMMS.find((entry) => entry.label === comm.label)
             const active = comm.handle.trim().length > 0
             const named = PRESET_LABELS.has(comm.label)
             return (
@@ -146,8 +145,8 @@ export function IdentityForm({
                         : 'border-white/10 bg-black/30'
                     }`}
                   >
-                    <Icon
-                      name={commIcon(comm)}
+                    <MarkIcon
+                      mark={commMark(comm)}
                       className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/35'}`}
                     />
                     <span

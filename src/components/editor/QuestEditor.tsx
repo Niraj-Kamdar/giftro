@@ -12,7 +12,7 @@ import {
   Save,
   Trash2,
   X,
-} from 'lucide-react'
+} from '../icons'
 import { api } from '../../lib/api/client'
 import type { Quest } from '../../lib/db/quest'
 import { questXp, statusLabel } from '../../lib/sheet/view'

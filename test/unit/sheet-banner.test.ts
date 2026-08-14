@@ -5,7 +5,7 @@ import {
   starterBannerConfig,
   syncBannerToIdentity,
 } from '../../src/lib/sheet/banner'
-import { COMM_PRESETS } from '../../src/lib/sheet/view'
+import { COMMS } from '../../src/lib/comms'
 
 const defaults = getDefaultConfig()
 
@@ -204,7 +204,7 @@ describe('starterBannerConfig', () => {
 
   it('caps the list so a fully filled identity does not make an endless banner', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({
-      label: COMM_PRESETS[i].label,
+      label: COMMS[i].label,
       handle: `handle-${i}`,
     }))
 

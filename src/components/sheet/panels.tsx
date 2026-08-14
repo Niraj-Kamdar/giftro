@@ -11,7 +11,8 @@ import {
   Sparkles,
   TrendingUp,
   Zap,
-} from 'lucide-react'
+  Icon,
+} from '../icons'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import type { QuestStatus, QuestType } from '../../lib/validation/quest'
@@ -29,7 +30,6 @@ import {
   ACCENT,
   Chip,
   GhostButton,
-  Icon,
   Meter,
   Panel,
   PanelHead,

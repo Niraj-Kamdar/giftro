@@ -3,8 +3,7 @@ import {
   type AnimationStep,
   type FrameState,
 } from "./types";
-import { commIcon } from "./sheet/view";
-import { hasMark } from "./brand";
+import { commMark } from "./comms";
 
 // Timing constants (milliseconds)
 const MS_PER_CHAR_TYPE = 80; // Time to type one character
@@ -50,10 +49,10 @@ export function generateAnimationSteps(
 
     // The brand mark replaces the URL prefix that used to be typed out:
     // ` x.com/0xkniraj` becomes the X glyph followed by ` 0xkniraj`, which is
-    // both shorter to type and unambiguous. A label with no mark simply
-    // renders text, so nothing is lost when one is missing.
-    const markName = commIcon({ label: social.type });
-    const mark = hasMark(markName) ? markName : undefined;
+    // both shorter to type and unambiguous. The step carries the mark's *name*
+    // rather than its geometry because a step is plain data the renderer looks
+    // up; an unknown label resolves to the globe.
+    const mark = commMark({ label: social.type }).name;
     const displayText = ` ${social.handle}`;
     steps.push({ type: "type", text: displayText, mark });
     steps.push({ type: "pause", duration: 1, mark });

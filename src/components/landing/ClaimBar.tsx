@@ -3,7 +3,7 @@
 // lookup here would duplicate that logic to save one click.
 
 import { useState, type FormEvent } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight } from '../icons'
 import {
   HANDLE_MAX_LENGTH,
   HANDLE_MIN_LENGTH,

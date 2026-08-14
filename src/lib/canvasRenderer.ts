@@ -1,6 +1,6 @@
 import { type FontConfig, type FrameState, FONT_FAMILIES, hexToGlow } from './types'
 import { type BackgroundState, renderBackground } from './backgroundRenderer'
-import { BRAND_PATHS, MARK_STROKE, MARK_VIEWBOX } from './brand'
+import { MARKS, MARK_STROKE, MARK_VIEWBOX, type Mark } from './comms'
 
 const MIN_PADDING = 40
 const CURSOR_WIDTH = 2
@@ -17,16 +17,16 @@ const MARK_GAP = 0.34
  * Path2D does not exist in jsdom or node, so the cache is also the seam that
  * keeps this module importable in tests that never draw.
  */
-const pathCache = new Map<string, Path2D[] | null>()
+const pathCache = new Map<string, { mark: Mark; paths: Path2D[] } | null>()
 
-function markPaths(name: string): Path2D[] | null {
+function markPaths(name: string): { mark: Mark; paths: Path2D[] } | null {
   const cached = pathCache.get(name)
   if (cached !== undefined) return cached
 
-  const geometry = BRAND_PATHS[name]
-  let built: Path2D[] | null = null
-  if (geometry && typeof Path2D !== 'undefined') {
-    built = geometry.map((d) => new Path2D(d))
+  const mark = MARKS[name as keyof typeof MARKS] as Mark | undefined
+  let built: { mark: Mark; paths: Path2D[] } | null = null
+  if (mark && typeof Path2D !== 'undefined') {
+    built = { mark, paths: mark.paths.map((d) => new Path2D(d)) }
   }
 
   pathCache.set(name, built)
@@ -38,7 +38,7 @@ function markPaths(name: string): Path2D[] | null {
  * Returns the width consumed, or 0 when there is nothing to draw — the caller
  * uses that to decide whether to leave a gap.
  */
-function drawMark(
+export function drawMark(
   ctx: CanvasRenderingContext2D,
   name: string,
   x: number,
@@ -46,24 +46,29 @@ function drawMark(
   size: number,
   color: string,
 ): number {
-  const paths = markPaths(name)
-  if (!paths) return 0
+  const built = markPaths(name)
+  if (!built) return 0
 
   const scale = size / MARK_VIEWBOX
 
   ctx.save()
   ctx.translate(x, midY - size / 2)
   ctx.scale(scale, scale)
-  // No shadow: the text carries a glow, and letting it bleed onto a 1.75-unit
-  // stroke smears the whole mark. `save`/`restore` puts the glow back for the
-  // text that follows.
+  // No shadow: the text carries a glow, and letting it bleed onto a mark this
+  // small smears it. `save`/`restore` puts the glow back for the text after.
   ctx.shadowBlur = 0
-  ctx.strokeStyle = color
-  ctx.lineWidth = MARK_STROKE
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  for (const path of paths) {
-    ctx.stroke(path)
+  if (built.mark.mode === 'fill') {
+    // Nonzero winding, which is what the packaged logos are authored for — it
+    // is what knocks the bird out of the disc and the play arrow out of the
+    // YouTube body.
+    ctx.fillStyle = color
+    for (const path of built.paths) ctx.fill(path)
+  } else {
+    ctx.strokeStyle = color
+    ctx.lineWidth = MARK_STROKE
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    for (const path of built.paths) ctx.stroke(path)
   }
   ctx.restore()
 

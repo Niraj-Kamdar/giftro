@@ -1,21 +1,20 @@
 // Pieces that appear identically on both the individual and the org sheet.
 
 import { useState } from 'react'
-import { Copy, Pause, Pencil, Play, QrCode, Signal, Sparkles } from 'lucide-react'
+import { Copy, MarkIcon, Pause, Pencil, Play, QrCode, Signal, Sparkles } from '../icons'
 import {
   ACCENT,
   Brackets,
   FancyQR,
   GhostButton,
   GlyphArt,
-  Icon,
   Panel,
   PanelHead,
   type AccentName,
 } from './ui'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import type { AnimationConfig } from '../../lib/types'
-import { commHref, commIcon } from '../../lib/sheet/view'
+import { commHref, commMark } from '../../lib/comms'
 import type { Comm } from '../../lib/validation/profile'
 
 /* ── Banner — the actual Giftro animation, not a mock of one ────────────── */
@@ -179,8 +178,8 @@ export function CommsRail({ items }: { items: readonly Comm[] }) {
         const href = commHref(comm)
         const body = (
           <>
-            <Icon
-              name={commIcon(comm)}
+            <MarkIcon
+              mark={commMark(comm)}
               className="h-3.5 w-3.5 opacity-70 transition group-hover:opacity-100"
             />
             <span className="font-data text-[11px] transition group-hover:text-white">

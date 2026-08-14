@@ -10,7 +10,8 @@ import {
   Sparkles,
   Stamp,
   Users,
-} from 'lucide-react'
+  Icon,
+} from '../components/icons'
 import {
   awardsIssued,
   events,
@@ -35,7 +36,6 @@ import {
   Chip,
   GhostButton,
   GlyphArt,
-  Icon,
   Meter,
   Panel,
   PanelHead,

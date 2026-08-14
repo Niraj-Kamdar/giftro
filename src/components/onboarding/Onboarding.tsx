@@ -6,7 +6,7 @@
 // backing out costs nothing.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Hexagon, Loader2, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Hexagon, Loader2, Sparkles } from '../icons'
 import { api } from '../../lib/api/client'
 import { starterBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'

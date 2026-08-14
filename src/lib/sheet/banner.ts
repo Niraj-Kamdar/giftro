@@ -17,12 +17,12 @@ import type {
   PlaybackSpeed,
   Social,
 } from '../types'
-import { COMM_PRESETS } from './view'
+import { COMMS } from '../comms'
 import type { Comm } from '../validation/profile'
 
 const BACKGROUND_TYPES: readonly BackgroundType[] = ['particle', 'matrix', 'gameoflife', 'plain']
 const FONT_FAMILIES: readonly FontConfig['family'][] = ['mono', 'sans', 'serif']
-const SOCIAL_LABELS = new Set(COMM_PRESETS.map((preset) => preset.label))
+const SOCIAL_LABELS = new Set(COMMS.map((preset) => preset.label))
 const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 const OPTIMIZATION_LEVELS: readonly CompressionSettings['optimizationLevel'][] = [1, 2, 3]
 const MAX_SOCIALS = 8

@@ -4,7 +4,7 @@
 // columns behind them yet — so it keeps its own placeholder module.
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Building2, User } from 'lucide-react'
+import { Building2, User } from '../components/icons'
 import { Sheet } from '../components/sheet/Sheet'
 import { fixtureProfile, fixtureQuests } from './fixture'
 import { OrgSheet } from './OrgSheet'

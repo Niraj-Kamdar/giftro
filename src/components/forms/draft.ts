@@ -2,7 +2,7 @@
 // component file so the form stays exports-only-components and fast refresh
 // keeps working.
 
-import { COMM_PRESETS } from '../../lib/sheet/view'
+import { COMMS } from '../../lib/comms'
 import type { Comm } from '../../lib/validation/profile'
 
 export type IdentityDraft = {
@@ -28,13 +28,13 @@ export type IdentityDraft = {
 export function commRows(stored: readonly Comm[]): Comm[] {
   const byLabel = new Map(stored.map((comm) => [comm.label.trim().toUpperCase(), comm]))
 
-  const rows = COMM_PRESETS.map((preset) => ({
+  const rows = COMMS.map((preset) => ({
     label: preset.label,
     handle: byLabel.get(preset.label)?.handle ?? '',
     tone: preset.tone,
   }))
 
-  const known = new Set(COMM_PRESETS.map((preset) => preset.label))
+  const known = new Set(COMMS.map((preset) => preset.label))
   const extras = stored.filter((comm) => !known.has(comm.label.trim().toUpperCase()))
 
   return [...rows, ...extras]

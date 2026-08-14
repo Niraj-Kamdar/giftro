@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { commRows, commsForSave, identityForSave } from '../../src/components/forms/draft'
-import { COMM_PRESETS } from '../../src/lib/sheet/view'
+import { COMMS } from '../../src/lib/comms'
 
 describe('commRows', () => {
   it('offers every preset as a row, so nothing has to be added before it can be filled', () => {
-    expect(commRows([]).map((row) => row.label)).toEqual(COMM_PRESETS.map((preset) => preset.label))
+    expect(commRows([]).map((row) => row.label)).toEqual(COMMS.map((preset) => preset.label))
   })
 
   it('starts every row blank for a profile with no comms', () => {
@@ -46,7 +46,7 @@ describe('commRows', () => {
 
   it('stops writing a component name into the row', () => {
     // `icon` used to be persisted, which coupled a database row to a React
-    // module name. The label is enough — see commIcon.
+    // module name. The label is enough — see commMark.
     expect(commRows([]).every((row) => row.icon === undefined)).toBe(true)
   })
 })
@@ -65,7 +65,7 @@ describe('commsForSave', () => {
   it('never sends more than the preset list, so a full form still validates', () => {
     const filled = commRows([]).map((row) => ({ ...row, handle: 'someone' }))
 
-    expect(commsForSave(filled)).toHaveLength(COMM_PRESETS.length)
+    expect(commsForSave(filled)).toHaveLength(COMMS.length)
   })
 })
 

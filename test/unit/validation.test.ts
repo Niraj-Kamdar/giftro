@@ -113,7 +113,7 @@ describe('parseProfilePatch', () => {
 })
 
 describe('parseQuestCreate', () => {
-  const validQuest = { type: 'PROJECT', status: 'LIVE', title: 'GIFTRO' }
+  const validQuest = { type: 'PROJECT', status: 'SHIPPED', title: 'GIFTRO' }
 
   it('accepts a minimal quest', () => {
     expect(parseQuestCreate(validQuest)).toEqual({ ok: true, value: validQuest })

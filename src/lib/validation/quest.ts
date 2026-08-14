@@ -1,7 +1,11 @@
 import { assign, FieldReader, type FieldError, type Validated } from './field'
 
 export const QUEST_TYPES = ['PROJECT', 'CONTENT'] as const
-export const QUEST_STATUSES = ['LIVE', 'SHIPPED', 'IN_PROGRESS'] as const
+/**
+ * There used to be a third, LIVE, which nothing distinguished from SHIPPED —
+ * see migration 0002. A quest is either finished or it isn't.
+ */
+export const QUEST_STATUSES = ['IN_PROGRESS', 'SHIPPED'] as const
 
 export type QuestType = (typeof QUEST_TYPES)[number]
 /** Underscored, matching the column CHECK. `IN PROGRESS` is a rendering choice. */

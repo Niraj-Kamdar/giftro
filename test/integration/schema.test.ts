@@ -26,7 +26,7 @@ const quest = (id: string, profileId: string, pinned = 0, sort = 0) =>
   db()
     .prepare(
       `INSERT INTO quest (id, profile_id, type, status, title, pinned, sort, created_at, updated_at)
-       VALUES (?, ?, 'PROJECT', 'LIVE', 'GIFTRO', ?, ?, 'x', 'x')`,
+       VALUES (?, ?, 'PROJECT', 'SHIPPED', 'GIFTRO', ?, ?, 'x', 'x')`,
     )
     .bind(id, profileId, pinned, sort)
     .run()
@@ -67,7 +67,7 @@ describe('quest', () => {
     expect(
       await rejects(
         `INSERT INTO quest (id, profile_id, type, status, title, created_at, updated_at)
-         VALUES ('q1', 'u1', 'PODCAST', 'LIVE', 'X', 'x', 'x')`,
+         VALUES ('q1', 'u1', 'PODCAST', 'SHIPPED', 'X', 'x', 'x')`,
       ),
     ).toMatch(/CHECK/i)
 
@@ -79,10 +79,21 @@ describe('quest', () => {
     ).toMatch(/CHECK/i)
   })
 
+  it('no longer accepts LIVE, which migration 0002 folded into SHIPPED', async () => {
+    // The rebuild in 0002 is the only thing standing between a stored LIVE and
+    // a status the sheet has no colour for, so it is worth asserting the
+    // constraint actually came through the table swap.
+    const err = await rejects(
+      `INSERT INTO quest (id, profile_id, type, status, title, created_at, updated_at)
+       VALUES ('q4', 'u1', 'PROJECT', 'LIVE', 'X', 'x', 'x')`,
+    )
+    expect(err).toMatch(/CHECK/i)
+  })
+
   it('keeps pinned boolean', async () => {
     const err = await rejects(
       `INSERT INTO quest (id, profile_id, type, status, title, pinned, created_at, updated_at)
-       VALUES ('q3', 'u1', 'PROJECT', 'LIVE', 'X', 2, 'x', 'x')`,
+       VALUES ('q3', 'u1', 'PROJECT', 'SHIPPED', 'X', 2, 'x', 'x')`,
     )
     expect(err).toMatch(/CHECK/i)
   })

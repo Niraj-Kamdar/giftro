@@ -14,7 +14,7 @@ import { expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpe
 
 const db = () => env.DB
 
-const GIFTRO = { type: 'PROJECT', status: 'LIVE', title: 'GIFTRO' }
+const GIFTRO = { type: 'PROJECT', status: 'SHIPPED', title: 'GIFTRO' }
 
 const addQuest = (handle: string, body: unknown = GIFTRO) =>
   handleCreateQuest(db(), handle, post(body))
@@ -42,7 +42,7 @@ describe('POST /api/profile/:handle/quests', () => {
     expect(response.headers.get('location')).toBe(`/api/quest/${quest.id}`)
     expect(quest).toMatchObject({
       type: 'PROJECT',
-      status: 'LIVE',
+      status: 'SHIPPED',
       title: 'GIFTRO',
       stack: [],
       pinned: false,
@@ -56,7 +56,7 @@ describe('POST /api/profile/:handle/quests', () => {
 
   it('reports rejected fields', async () => {
     const body = await expectStatus<ApiErrorBody>(
-      await addQuest('niraj', { type: 'PODCAST', status: 'LIVE', title: 'X' }),
+      await addQuest('niraj', { type: 'PODCAST', status: 'SHIPPED', title: 'X' }),
       422,
     )
     expect(body.error.fields).toEqual([{ field: 'type', reason: 'NOT_ALLOWED' }])

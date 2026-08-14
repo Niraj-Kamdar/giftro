@@ -50,9 +50,8 @@ const QUEST_ACCENT: Record<QuestType, AccentName> = {
 }
 
 const STATUS_TONE: Record<QuestStatus, string> = {
-  LIVE: 'text-aqua-500',
-  SHIPPED: 'text-white/45',
   IN_PROGRESS: 'text-banana-500',
+  SHIPPED: 'text-white/45',
 }
 
 /* ── 01 · IDENTITY — who, how to reach them, and the code to share ──────── */

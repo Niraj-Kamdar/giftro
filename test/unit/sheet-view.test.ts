@@ -150,8 +150,7 @@ describe('statusLabel', () => {
     expect(statusLabel('IN_PROGRESS')).toBe('IN PROGRESS')
   })
 
-  it('leaves the single-word statuses alone', () => {
-    expect(statusLabel('LIVE')).toBe('LIVE')
+  it('leaves the single-word status alone', () => {
     expect(statusLabel('SHIPPED')).toBe('SHIPPED')
   })
 })

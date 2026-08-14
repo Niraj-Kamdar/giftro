@@ -4,6 +4,12 @@
 // against the server and is the one thing that cannot be changed afterwards —
 // it deserves its own moment. Nothing is written until the last step, so
 // backing out costs nothing.
+//
+// An organisation walks the same three steps and ends somewhere else: the last
+// button files a request instead of creating a sheet, because "SUPERTEAM
+// THAILAND" is a claim about someone else and only a person can check it. That
+// also makes a taken handle a legitimate thing to ask for here — it is how an
+// org reports an impersonator — where for a person it is simply unavailable.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Hexagon, Loader2, Sparkles } from '../icons'
@@ -16,9 +22,18 @@ import {
   normalizeHandle,
   validateHandle,
 } from '../../lib/validation/handle'
+import { MAX_CONTACT_LENGTH, MAX_NOTE_LENGTH } from '../../lib/validation/orgRequest'
 import { PROFILE_KINDS, type ProfileKind } from '../../lib/validation/profile'
 import { BannerForm } from '../forms/BannerForm'
-import { Choice, Field, FormError, PrimaryButton, SecondaryButton, TextInput } from '../forms/controls'
+import {
+  Choice,
+  Field,
+  FormError,
+  PrimaryButton,
+  SecondaryButton,
+  TextArea,
+  TextInput,
+} from '../forms/controls'
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 
@@ -66,6 +81,13 @@ export function Onboarding() {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  // Orgs only: how the admin reaches back, and the case for the listing.
+  const [contact, setContact] = useState('')
+  const [note, setNote] = useState('')
+  const [filed, setFiled] = useState(false)
+
+  const isOrg = kind === 'ORG'
 
   const check = useMemo(() => validateHandle(handle), [handle])
   const handleError = check.ok ? '' : (HANDLE_REASONS[check.reason] ?? 'Not a usable handle.')
@@ -127,14 +149,24 @@ export function Onboarding() {
     setFormError('')
     setFieldErrors({})
 
-    const result = await api.post<{ handle: string }>('/api/profile', {
-      handle,
-      kind,
-      ...identityForSave(identity),
-      bannerConfig: banner,
-    })
+    const draft = { handle, kind, ...identityForSave(identity), bannerConfig: banner }
+
+    // Same draft either way. An approved request replays it into a profile, so
+    // an org fills this in once rather than again after someone says yes.
+    const result = isOrg
+      ? await api.post<{ handle: string }>('/api/org-request', {
+          ...draft,
+          contact,
+          note: note.trim() || null,
+        })
+      : await api.post<{ handle: string }>('/api/profile', draft)
 
     if (result.ok) {
+      if (isOrg) {
+        setFiled(true)
+        setSubmitting(false)
+        return
+      }
       // Full navigation, not a router push: the sheet is server-rendered.
       window.location.href = `/${result.value.handle}`
       return
@@ -152,15 +184,19 @@ export function Onboarding() {
 
     // A rejected field could belong to any step; say so rather than showing an
     // error next to an input the person cannot currently see.
-    const identityFields = ['displayName', 'title', 'bio', 'joinedOn']
+    const identityFields = ['displayName', 'title', 'bio', 'joinedOn', 'contact', 'note']
     if (Object.keys(result.error.fields).some((field) => identityFields.includes(field))) {
       setStep(1)
     }
     setFormError(result.error.message)
-  }, [handle, kind, identity, banner])
+  }, [handle, kind, identity, banner, isOrg, contact, note])
 
-  const canLeaveHandle = check.ok && availability === 'free'
-  const canLeaveIdentity = identity.displayName.trim().length > 0
+  // A taken handle stops a person and does not stop an org: asking for one
+  // somebody else holds is exactly the report the queue exists to receive.
+  const canLeaveHandle =
+    check.ok && (availability === 'free' || (isOrg && availability === 'taken'))
+  const canLeaveIdentity =
+    identity.displayName.trim().length > 0 && (!isOrg || contact.trim().length > 0)
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -212,6 +248,7 @@ export function Onboarding() {
                   handle={handle}
                   valid={check.ok}
                   availability={availability}
+                  isOrg={isOrg}
                 />
 
                 <Field label="SHEET KIND">
@@ -245,8 +282,39 @@ export function Onboarding() {
                   draft={identity}
                   onChange={updateIdentity}
                   errors={fieldErrors}
-                  kindLabel={kind === 'ORG' ? 'this org' : 'you'}
+                  kindLabel={isOrg ? 'this org' : 'you'}
                 />
+
+                {isOrg && (
+                  <fieldset className="mt-6 space-y-4 border-t border-white/10 pt-6">
+                    <p className="font-data text-[11px] leading-relaxed text-white/45">
+                      An org listing is approved by hand. These two are for
+                      whoever reads it, and never appear on the sheet.
+                    </p>
+                    <Field
+                      label="CONTACT"
+                      hint="how we reach you back"
+                      error={fieldErrors.contact}
+                    >
+                      <TextInput
+                        value={contact}
+                        onChange={setContact}
+                        placeholder="you@org.com, or @you on X"
+                        maxLength={MAX_CONTACT_LENGTH}
+                      />
+                    </Field>
+                    <Field label="WHY" hint="optional" error={fieldErrors.note}>
+                      <TextArea
+                        value={note}
+                        onChange={setNote}
+                        placeholder="Who you are to this org, and anything that proves it."
+                        maxLength={MAX_NOTE_LENGTH}
+                        rows={3}
+                      />
+                    </Field>
+                  </fieldset>
+                )}
+
                 {formError && (
                   <div className="mt-5">
                     <FormError message={formError} />
@@ -261,7 +329,9 @@ export function Onboarding() {
             </Section>
           )}
 
-          {step === 2 && banner && (
+          {step === 2 && filed && <Filed handle={handle} />}
+
+          {step === 2 && !filed && banner && (
             <Section
               title="BUILD YOUR BANNER"
               blurb="The animation at the top of your sheet. Drop it in a README too."
@@ -279,11 +349,13 @@ export function Onboarding() {
                 <PrimaryButton onClick={submit} disabled={submitting}>
                   {submitting ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> FORGING
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />{' '}
+                      {isOrg ? 'SENDING' : 'FORGING'}
                     </>
                   ) : (
                     <>
-                      <Sparkles className="h-3.5 w-3.5" /> CREATE SHEET
+                      <Sparkles className="h-3.5 w-3.5" />{' '}
+                      {isOrg ? 'REQUEST LISTING' : 'CREATE SHEET'}
                     </>
                   )}
                 </PrimaryButton>
@@ -311,6 +383,37 @@ function Section({
       <p className="mt-2 mb-7 text-[14px] leading-relaxed text-white/55">{blurb}</p>
       {children}
     </section>
+  )
+}
+
+/**
+ * The end of the org path. Nothing to link to yet — the sheet does not exist
+ * until someone approves it — so this says what happens next instead of
+ * pretending there is somewhere to go.
+ */
+function Filed({ handle }: { handle: string }) {
+  return (
+    <Section
+      title="REQUEST FILED"
+      blurb="Everything you just wrote is saved with it, so an approved listing arrives finished."
+    >
+      <div className="cut-sm max-w-md border border-aqua-500/30 bg-aqua-500/5 p-4">
+        <p className="flex items-center gap-2 font-display text-[11px] tracking-[0.2em] text-aqua-500">
+          <Check className="h-3.5 w-3.5" /> giftro.dev/{handle}
+        </p>
+        <p className="mt-3 font-data text-[11px] leading-relaxed text-white/55">
+          A person reads this by hand and gets back to you on the contact you
+          left. If the handle is already someone else's, that is part of what
+          gets looked at.
+        </p>
+      </div>
+
+      <div className="mt-8">
+        <SecondaryButton onClick={() => (window.location.href = '/')}>
+          <ArrowLeft className="h-3.5 w-3.5" /> BACK TO GIFTRO
+        </SecondaryButton>
+      </div>
+    </Section>
   )
 }
 
@@ -346,10 +449,12 @@ function AvailabilityLine({
   handle,
   valid,
   availability,
+  isOrg,
 }: {
   handle: string
   valid: boolean
   availability: Availability
+  isOrg: boolean
 }) {
   if (!handle || !valid) {
     return (
@@ -368,7 +473,12 @@ function AvailabilityLine({
   }
 
   if (availability === 'taken') {
-    return (
+    return isOrg ? (
+      <p className="font-data text-[11px] leading-relaxed text-banana-500">
+        giftro.dev/{handle} is claimed by someone already. Ask for it anyway if it
+        is your org's name — that is a report, and a person reads every one.
+      </p>
+    ) : (
       <p className="font-data text-[11px] text-pink-500">
         giftro.dev/{handle} is already taken.
       </p>
@@ -378,7 +488,8 @@ function AvailabilityLine({
   if (availability === 'free') {
     return (
       <p className="flex items-center gap-1.5 font-data text-[11px] text-aqua-500">
-        <Check className="h-3 w-3" /> giftro.dev/{handle} is yours.
+        <Check className="h-3 w-3" />{' '}
+        {isOrg ? `giftro.dev/${handle} is free to ask for.` : `giftro.dev/${handle} is yours.`}
       </p>
     )
   }

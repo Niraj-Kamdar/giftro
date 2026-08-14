@@ -181,12 +181,23 @@ export function Editor({
         {tab === 'banner' && (
           <section>
             <Heading>BANNER</Heading>
-            <BannerForm config={banner} onChange={setBanner} />
-            <SaveRow
-              saving={saving}
-              saved={saved}
-              error={error}
-              onSave={() => saveProfile({ bannerConfig: banner })}
+            {/*
+              The banner's save goes inside the form, against the preview. The
+              options column runs past the fold, so a save row after the form
+              was below everything and easy to miss.
+            */}
+            <BannerForm
+              config={banner}
+              onChange={setBanner}
+              actions={
+                <SaveRow
+                  saving={saving}
+                  saved={saved}
+                  error={error}
+                  onSave={() => saveProfile({ bannerConfig: banner })}
+                  className="mt-3"
+                />
+              }
             />
           </section>
         )}
@@ -213,14 +224,16 @@ function SaveRow({
   saved,
   error,
   onSave,
+  className = 'mt-7',
 }: {
   saving: boolean
   saved: boolean
   error: string
   onSave: () => void
+  className?: string
 }) {
   return (
-    <div className="mt-7 space-y-3">
+    <div className={`${className} space-y-3`}>
       {error && <FormError message={error} />}
       <div className="flex items-center gap-3">
         <PrimaryButton onClick={onSave} disabled={saving}>

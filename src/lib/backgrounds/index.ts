@@ -5,10 +5,13 @@
 // allow-list and the renderer all read it, so none of them can fall out of step
 // with the others.
 
+import { grid } from './grid'
 import { life } from './life'
 import { matrix } from './matrix'
 import { particles } from './particles'
 import { plain } from './plain'
+import { starfield } from './starfield'
+import { waves } from './waves'
 import type { Options, Painter, Style } from './types'
 
 export type { Options, Painter, Style } from './types'
@@ -21,6 +24,9 @@ export const STYLES = {
   particle: particles,
   matrix,
   gameoflife: life,
+  starfield,
+  waves,
+  grid,
   plain,
 } as const satisfies Record<string, Style>
 

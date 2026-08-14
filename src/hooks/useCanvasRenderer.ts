@@ -1,13 +1,11 @@
 import { useRef, useCallback } from 'react'
 import { renderFrame, type RenderOptions } from '../lib/canvasRenderer'
-import { createBackgroundState, updateBackgroundState } from '../lib/backgroundRenderer'
-import { type FrameState, type BackgroundType } from '../lib/types'
+import { createPainter } from '../lib/backgrounds'
+import { type BackgroundConfig, type FrameState } from '../lib/types'
 
-export function useCanvasRenderer(options: RenderOptions & { backgroundType: BackgroundType }) {
+export function useCanvasRenderer(options: RenderOptions & { background: BackgroundConfig }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const backgroundStateRef = useRef(
-    createBackgroundState(options.backgroundType, options.width, options.height)
-  )
+  const backgroundRef = useRef(createPainter(options.background))
 
   const render = useCallback(
     (frameState: FrameState) => {
@@ -18,30 +16,22 @@ export function useCanvasRenderer(options: RenderOptions & { backgroundType: Bac
       if (!ctx) return
 
       // Update background state
-      backgroundStateRef.current = updateBackgroundState(
-        backgroundStateRef.current,
-        options.width,
-        options.height
-      )
+      backgroundRef.current.step()
 
       // Render the frame
-      renderFrame(ctx, frameState, backgroundStateRef.current, {
+      renderFrame(ctx, frameState, backgroundRef.current, {
         width: options.width,
         height: options.height,
         font: options.font,
-        backgroundColor: options.backgroundColor,
+        accent: options.accent,
       })
     },
-    [options.width, options.height, options.font, options.backgroundColor]
+    [options.width, options.height, options.font, options.accent]
   )
 
   const resetBackground = useCallback(() => {
-    backgroundStateRef.current = createBackgroundState(
-      options.backgroundType,
-      options.width,
-      options.height
-    )
-  }, [options.backgroundType, options.width, options.height])
+    backgroundRef.current = createPainter(options.background)
+  }, [options.background])
 
   const setCanvasRef = useCallback((canvas: HTMLCanvasElement | null) => {
     canvasRef.current = canvas

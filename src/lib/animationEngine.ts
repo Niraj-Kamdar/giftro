@@ -248,7 +248,13 @@ export function getDefaultConfig(): AnimationConfig {
     },
     background: {
       type: "particle",
-      color: "#9b5de5",
+      colors: ["#9b5de5"],
+      backdrop: "#0a0a0a",
+      // Mid-scale on every knob, so the first thing anyone sees is the middle
+      // of each range rather than an end of it.
+      density: 50,
+      speed: 50,
+      scale: 50,
       width: 600,
       height: 200,
     },

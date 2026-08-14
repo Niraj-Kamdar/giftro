@@ -25,7 +25,7 @@ describe("animationEngine", () => {
       expect(config.font.size).toBe(24);
       expect(config.font.color).toBe("#ffffff");
       expect(config.background.type).toBe("particle");
-      expect(config.background.color).toBe("#9b5de5");
+      expect(config.background.colors).toEqual(["#9b5de5"]);
       expect(config.gif.fps).toBe(12);
       expect(config.gif.playbackSpeed).toBe(1);
     });

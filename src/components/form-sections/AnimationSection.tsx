@@ -1,13 +1,11 @@
 import { SectionHeader } from "./SectionHeader";
 import { type FormSectionProps, createUpdateBackground } from "./types";
 import { type BackgroundType, COLOR_PRESETS } from "../../lib/types";
+import { STYLES } from "../../lib/backgrounds";
 
-const BACKGROUND_OPTIONS: { value: BackgroundType; label: string }[] = [
-  { value: "particle", label: "Particles" },
-  { value: "matrix", label: "Matrix" },
-  { value: "gameoflife", label: "Game of Life" },
-  { value: "plain", label: "Plain" },
-];
+const BACKGROUND_OPTIONS: { value: BackgroundType; label: string }[] = (
+  Object.entries(STYLES) as [BackgroundType, { label: string }][]
+).map(([value, style]) => ({ value, label: style.label }));
 
 export function AnimationSection({ config, onChange }: FormSectionProps) {
   const updateBackground = createUpdateBackground(config, onChange);
@@ -49,10 +47,10 @@ export function AnimationSection({ config, onChange }: FormSectionProps) {
               {COLOR_PRESETS.map((preset) => (
                 <button
                   key={preset.value}
-                  onClick={() => updateBackground("color", preset.value)}
+                  onClick={() => updateBackground("colors", [preset.value])}
                   title={preset.name}
                   className={`w-8 h-8 rounded-full border-2 transition-all ${
-                    config.background.color === preset.value
+                    config.background.colors[0] === preset.value
                       ? "border-white scale-110"
                       : "border-transparent hover:scale-105"
                   }`}
@@ -64,14 +62,14 @@ export function AnimationSection({ config, onChange }: FormSectionProps) {
             <div className="flex items-center gap-3">
               <input
                 type="color"
-                value={config.background.color}
-                onChange={(e) => updateBackground("color", e.target.value)}
+                value={config.background.colors[0]}
+                onChange={(e) => updateBackground("colors", [e.target.value])}
                 className="w-10 h-10 rounded-lg border border-white/10 bg-transparent cursor-pointer"
               />
               <input
                 type="text"
-                value={config.background.color}
-                onChange={(e) => updateBackground("color", e.target.value)}
+                value={config.background.colors[0]}
+                onChange={(e) => updateBackground("colors", [e.target.value])}
                 className="flex-1 px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm font-mono focus:outline-none focus:border-lavender-500"
                 placeholder="#9b5de5"
               />

@@ -5,23 +5,23 @@
 import { useEffect, useRef } from 'react'
 import { useAnimationFrames } from './useAnimationFrames'
 import { renderFrame } from '../lib/canvasRenderer'
-import {
-  createBackgroundState,
-  updateBackgroundState,
-  type BackgroundState,
-} from '../lib/backgroundRenderer'
+import { createPainter, type Painter } from '../lib/backgrounds'
 import type { AnimationConfig } from '../lib/types'
 
 export function useBannerCanvas(config: AnimationConfig) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const backgroundRef = useRef<BackgroundState | null>(null)
+  const backgroundRef = useRef<Painter | null>(null)
   const { frameState, isPlaying, play, pause, durationMs } = useAnimationFrames(config)
 
-  const { width, height } = config.background
+  const { background } = config
+  const { width, height } = background
 
+  // Rebuilt whenever any background option changes, not just the style: the
+  // particle count and the Life grid are fixed at construction, so dragging
+  // DENSITY has to start a new painter to be visible at all.
   useEffect(() => {
-    backgroundRef.current = createBackgroundState(config.background.type, width, height)
-  }, [config.background.type, width, height])
+    backgroundRef.current = createPainter(background)
+  }, [background])
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d')
@@ -34,17 +34,15 @@ export function useBannerCanvas(config: AnimationConfig) {
     ctx.globalCompositeOperation = 'source-over'
     ctx.shadowBlur = 0
 
-    if (backgroundRef.current) {
-      backgroundRef.current = updateBackgroundState(backgroundRef.current, width, height)
-    }
+    backgroundRef.current?.step()
 
     renderFrame(ctx, frameState, backgroundRef.current, {
       width,
       height,
       font: config.font,
-      backgroundColor: config.background.color,
+      accent: background.colors[0],
     })
-  }, [config, frameState, width, height])
+  }, [config, frameState, background, width, height])
 
   return { canvasRef, isPlaying, play, pause, durationMs, width, height }
 }

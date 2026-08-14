@@ -48,6 +48,59 @@ describe('resolveBannerConfig', () => {
     expect(config.background.type).toBe(defaults.background.type)
   })
 
+  it('migrates a v1 background, whose colour was a single hex', () => {
+    // Rows saved before styles took options have `color` and none of the knobs.
+    const config = resolveBannerConfig({
+      background: { type: 'gameoflife', color: '#00f5d4', width: 800, height: 200 },
+    })
+
+    expect(config.background.colors).toEqual(['#00f5d4'])
+    expect(config.background.type).toBe('gameoflife')
+    expect(config.background.backdrop).toBe(defaults.background.backdrop)
+    expect(config.background.density).toBe(defaults.background.density)
+  })
+
+  it('prefers a palette over the v1 colour when a row carries both', () => {
+    const config = resolveBannerConfig({
+      background: { color: '#00f5d4', colors: ['#ff0000', '#0000ff'] },
+    })
+
+    expect(config.background.colors).toEqual(['#ff0000', '#0000ff'])
+  })
+
+  it('never resolves an empty palette, which every style would index into', () => {
+    expect(resolveBannerConfig({ background: { colors: [] } }).background.colors).toEqual(
+      defaults.background.colors,
+    )
+    expect(
+      resolveBannerConfig({ background: { colors: ['red', 42, null] } }).background.colors,
+    ).toEqual(defaults.background.colors)
+  })
+
+  it('drops the malformed entries from a palette that is partly usable', () => {
+    const config = resolveBannerConfig({ background: { colors: ['#ff0000', 'blue', '#0000ff'] } })
+
+    expect(config.background.colors).toEqual(['#ff0000', '#0000ff'])
+  })
+
+  it('caps the palette rather than storing a gradient nobody can see', () => {
+    const config = resolveBannerConfig({
+      background: { colors: Array.from({ length: 40 }, () => '#ff0000') },
+    })
+
+    expect(config.background.colors).toHaveLength(5)
+  })
+
+  it('clamps the knobs, which are 0-100 everywhere they are read', () => {
+    const config = resolveBannerConfig({
+      background: { density: 900, speed: -30, scale: Number.NaN },
+    })
+
+    expect(config.background.density).toBe(100)
+    expect(config.background.speed).toBe(0)
+    expect(config.background.scale).toBe(defaults.background.scale)
+  })
+
   it('rejects a colour that is not a hex triplet', () => {
     // These reach a canvas fillStyle, where a bad value silently paints black.
     expect(resolveBannerConfig({ font: { color: 'red' } }).font.color).toBe(defaults.font.color)

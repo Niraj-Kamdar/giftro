@@ -1,5 +1,5 @@
 import { type FontConfig, type FrameState, FONT_FAMILIES, hexToGlow } from './types'
-import { type BackgroundState, renderBackground } from './backgroundRenderer'
+import { type Painter } from './backgrounds'
 import { MARKS, MARK_STROKE, MARK_VIEWBOX, type Mark } from './comms'
 
 const MIN_PADDING = 40
@@ -82,22 +82,25 @@ export interface RenderOptions {
   width: number
   height: number
   font: FontConfig
-  backgroundColor: string // hex color for background animation
+  /**
+   * The cursor's colour. The background's own colours travel with the painter,
+   * so this is the only one the text layer still needs.
+   */
+  accent: string
 }
 
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   frameState: FrameState,
-  backgroundState: BackgroundState | null,
+  background: Painter | null,
   options: RenderOptions
 ) {
-  const { width, height, font, backgroundColor } = options
+  const { width, height, font, accent } = options
 
-  // Render background
-  if (backgroundState) {
-    renderBackground(ctx, backgroundState, width, height, backgroundColor)
+  if (background) {
+    background.paint(ctx)
   } else {
-    // Fallback plain background
+    // Fallback for a frame drawn before the painter exists.
     ctx.fillStyle = '#0a0a0a'
     ctx.fillRect(0, 0, width, height)
   }
@@ -192,8 +195,8 @@ export function renderFrame(
 
   // Draw cursor
   if (frameState.cursorVisible) {
-    ctx.fillStyle = backgroundColor
-    ctx.shadowColor = backgroundColor
+    ctx.fillStyle = accent
+    ctx.shadowColor = accent
     ctx.shadowBlur = 4
     ctx.fillRect(
       cursorX + 4,
@@ -211,7 +214,7 @@ export function renderTextOnly(
   cursorVisible: boolean,
   options: RenderOptions
 ) {
-  const { width, height, font, backgroundColor } = options
+  const { width, height, font, accent } = options
   const fontFamily = FONT_FAMILIES[font.family]
 
   // Clear
@@ -238,7 +241,7 @@ export function renderTextOnly(
 
   // Draw cursor
   if (cursorVisible) {
-    ctx.fillStyle = backgroundColor
+    ctx.fillStyle = accent
     ctx.fillRect(
       cursorX + 4,
       textY - font.size * 0.5,

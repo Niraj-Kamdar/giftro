@@ -11,21 +11,23 @@ import { getDefaultConfig } from '../animationEngine'
 import { LEGACY_SOCIAL_TYPES } from '../types'
 import type {
   AnimationConfig,
-  BackgroundType,
+  BackgroundConfig,
   CompressionSettings,
   FontConfig,
   PlaybackSpeed,
   Social,
 } from '../types'
+import { isBackgroundType } from '../backgrounds'
 import { COMMS } from '../comms'
 import type { Comm } from '../validation/profile'
 
-const BACKGROUND_TYPES: readonly BackgroundType[] = ['particle', 'matrix', 'gameoflife', 'plain']
 const FONT_FAMILIES: readonly FontConfig['family'][] = ['mono', 'sans', 'serif']
 const SOCIAL_LABELS = new Set(COMMS.map((preset) => preset.label))
 const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 const OPTIMIZATION_LEVELS: readonly CompressionSettings['optimizationLevel'][] = [1, 2, 3]
 const MAX_SOCIALS = 8
+/** Enough for a gradient or a Life age ramp; past this it is just noise. */
+const MAX_PALETTE = 5
 const HEX = /^#[0-9a-f]{6}$/i
 
 function record(value: unknown): Record<string, unknown> {
@@ -101,6 +103,44 @@ function socials(value: unknown): Social[] {
   }, [])
 }
 
+/**
+ * The palette. One colour minimum, because every style indexes into it and an
+ * empty list would be a crash inside a draw call rather than a dull banner.
+ */
+function palette(value: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(value)) return fallback
+
+  const kept = value.filter((entry): entry is string => typeof entry === 'string' && HEX.test(entry))
+  return kept.length > 0 ? kept.slice(0, MAX_PALETTE) : fallback
+}
+
+/**
+ * The background, including the migration off the v1 shape.
+ *
+ * A row saved before the styles took options has a single `background.color`
+ * and none of the knobs. Its colour becomes a one-entry palette and the knobs
+ * take their defaults, which are the middle of each style's range — so an old
+ * banner re-renders close to how it looked, not identically. Exactly identical
+ * was not worth pinning every style's former constants into the defaults.
+ */
+function backgroundConfig(
+  source: Record<string, unknown>,
+  defaults: BackgroundConfig,
+): BackgroundConfig {
+  const legacy = typeof source.color === 'string' && HEX.test(source.color) ? [source.color] : null
+
+  return {
+    type: isBackgroundType(source.type) ? source.type : defaults.type,
+    colors: palette(source.colors, legacy ?? defaults.colors),
+    backdrop: hex(source, 'backdrop', defaults.backdrop),
+    density: num(source, 'density', defaults.density, 0, 100),
+    speed: num(source, 'speed', defaults.speed, 0, 100),
+    scale: num(source, 'scale', defaults.scale, 0, 100),
+    width: num(source, 'width', defaults.width, 200, 1200),
+    height: num(source, 'height', defaults.height, 80, 600),
+  }
+}
+
 /** Produces a renderable config from whatever happens to be in the column. */
 export function resolveBannerConfig(stored: unknown): AnimationConfig {
   const defaults = getDefaultConfig()
@@ -123,12 +163,7 @@ export function resolveBannerConfig(stored: unknown): AnimationConfig {
       bold: bool(font, 'bold', defaults.font.bold),
       italic: bool(font, 'italic', defaults.font.italic),
     },
-    background: {
-      type: literal(background.type, BACKGROUND_TYPES, defaults.background.type),
-      color: hex(background, 'color', defaults.background.color),
-      width: num(background, 'width', defaults.background.width, 200, 1200),
-      height: num(background, 'height', defaults.background.height, 80, 600),
-    },
+    background: backgroundConfig(background, defaults.background),
     gif: {
       fps: num(gif, 'fps', defaults.gif.fps, 4, 20),
       playbackSpeed: literal(gif.playbackSpeed, PLAYBACK_SPEEDS, defaults.gif.playbackSpeed),

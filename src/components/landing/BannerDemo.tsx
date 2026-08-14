@@ -18,7 +18,7 @@ export function BannerDemo() {
       name: 'Your Name',
       role: 'What You Do',
       socials: [{ type: 'github', handle: 'your-handle', enabled: true }],
-      background: { type: 'particle', color: '#9b5de5', width: 800, height: 200 },
+      background: { ...getDefaultConfig().background, width: 800, height: 200 },
     }),
     [],
   )

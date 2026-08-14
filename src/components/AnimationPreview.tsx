@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useAnimationFrames } from '../hooks/useAnimationFrames'
 import { renderFrame } from '../lib/canvasRenderer'
-import { createBackgroundState, updateBackgroundState, type BackgroundState } from '../lib/backgroundRenderer'
+import { createPainter, type Painter } from '../lib/backgrounds'
 import { type AnimationConfig } from '../lib/types'
 
 interface AnimationPreviewProps {
@@ -11,7 +11,7 @@ interface AnimationPreviewProps {
 
 export function AnimationPreview({ config }: AnimationPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const backgroundStateRef = useRef<BackgroundState | null>(null)
+  const backgroundRef = useRef<Painter | null>(null)
 
   const {
     currentFrame,
@@ -26,12 +26,8 @@ export function AnimationPreview({ config }: AnimationPreviewProps) {
 
   // Initialize background state
   useEffect(() => {
-    backgroundStateRef.current = createBackgroundState(
-      config.background.type,
-      config.background.width,
-      config.background.height
-    )
-  }, [config.background.type, config.background.width, config.background.height])
+    backgroundRef.current = createPainter(config.background)
+  }, [config.background])
 
   // Render frame
   useEffect(() => {
@@ -50,20 +46,14 @@ export function AnimationPreview({ config }: AnimationPreviewProps) {
     ctx.shadowOffsetY = 0
 
     // Update background state
-    if (backgroundStateRef.current) {
-      backgroundStateRef.current = updateBackgroundState(
-        backgroundStateRef.current,
-        config.background.width,
-        config.background.height
-      )
-    }
+    backgroundRef.current?.step()
 
     // Render
-    renderFrame(ctx, frameState, backgroundStateRef.current, {
+    renderFrame(ctx, frameState, backgroundRef.current, {
       width: config.background.width,
       height: config.background.height,
       font: config.font,
-      backgroundColor: config.background.color,
+      accent: config.background.colors[0],
     })
   }, [frameState, config.background, config.font])
 

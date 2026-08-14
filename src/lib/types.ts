@@ -1,4 +1,8 @@
-export type BackgroundType = 'particle' | 'matrix' | 'gameoflife' | 'plain'
+import type { Options } from './backgrounds/types'
+
+// The style registry defines what a background can be, so the union is derived
+// from it rather than written out here and kept in step by hand.
+export type { BackgroundType } from './backgrounds'
 
 /**
  * Which comm a banner line is for — a `COMM_PRESETS` label such as `X` or
@@ -26,11 +30,17 @@ export interface FontConfig {
   italic: boolean
 }
 
-export interface BackgroundConfig {
-  type: BackgroundType
-  color: string // hex color for animation
-  width: number
-  height: number
+/**
+ * A background is a style plus the options every style reads — see
+ * `backgrounds/types.ts` for what each one means.
+ *
+ * The v1 shape was `{ type, color, width, height }`: one colour, and everything
+ * else a constant inside the style's own file. A row saved under that shape is
+ * migrated on read in `sheet/banner.ts`, where its single `color` becomes a
+ * one-entry palette.
+ */
+export type BackgroundConfig = Options & {
+  type: import('./backgrounds').BackgroundType
 }
 
 export interface CompressionSettings {

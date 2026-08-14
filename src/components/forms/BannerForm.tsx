@@ -84,8 +84,8 @@ export function BannerForm({
           </Field>
           <Field label="COLOUR">
             <ColorField
-              value={config.background.color}
-              onChange={(value) => updateBackground('color', value)}
+              value={config.background.colors[0]}
+              onChange={(value) => updateBackground('colors', [value])}
               presets={COLOR_PRESETS}
             />
           </Field>
@@ -244,7 +244,7 @@ function BannerPreview({ config }: { config: AnimationConfig }) {
 
       <div
         className="cut-sm well relative w-full p-2"
-        style={{ '--accent': config.background.color } as React.CSSProperties}
+        style={{ '--accent': config.background.colors[0] } as React.CSSProperties}
       >
         <Brackets accent="lavender" />
         <canvas

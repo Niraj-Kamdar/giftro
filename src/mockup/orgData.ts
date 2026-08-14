@@ -244,8 +244,9 @@ export const orgBannerConfig: AnimationConfig = {
   name: 'Superteam Thailand',
   role: "Solana's Thai chapter",
   background: {
+    ...getDefaultConfig().background,
     type: 'matrix',
-    color: '#00f5d4',
+    colors: ['#00f5d4', '#9b5de5'],
     width: 800,
     height: 200,
   },

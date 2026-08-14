@@ -1,7 +1,7 @@
 import GIF from 'gif.js'
 import { generateAnimationSteps, calculateDurationMs, interpolateFrameAtTime } from './animationEngine'
 import { renderFrame, createOffscreenCanvas } from './canvasRenderer'
-import { createBackgroundState, updateBackgroundState } from './backgroundRenderer'
+import { createPainter } from './backgrounds'
 import { compressGif } from './gifCompressor'
 import { type AnimationConfig } from './types'
 
@@ -26,7 +26,7 @@ export async function generateGif(
   config: AnimationConfig,
   onProgress?: ProgressCallback
 ): Promise<GifResult> {
-  const { width, height, color, type: backgroundType } = config.background
+  const { width, height, colors } = config.background
   const { fps, playbackSpeed, compression } = config.gif
 
   // Generate animation data
@@ -56,7 +56,7 @@ export async function generateGif(
   })
 
   // Initialize background state
-  let backgroundState = createBackgroundState(backgroundType, width, height)
+  const background = createPainter(config.background)
 
   // Progress distribution:
   // - Rendering: 0-35%
@@ -70,17 +70,17 @@ export async function generateGif(
     const timeMs = (frame / fps) * 1000
 
     // Update background
-    backgroundState = updateBackgroundState(backgroundState, width, height)
+    background.step()
 
     // Get frame state at this time
     const frameState = interpolateFrameAtTime(steps, timeMs)
 
     // Render frame
-    renderFrame(ctx, frameState, backgroundState, {
+    renderFrame(ctx, frameState, background, {
       width,
       height,
       font: config.font,
-      backgroundColor: color,
+      accent: colors[0],
     })
 
     // Add frame to GIF with playback-speed-adjusted delay

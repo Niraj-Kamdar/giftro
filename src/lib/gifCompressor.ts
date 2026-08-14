@@ -69,8 +69,11 @@ export async function compressGif(
 export function getDefaultCompressionSettings(): CompressionSettings {
   return {
     enabled: true,
-    lossy: 50,
-    optimizationLevel: 2,
-    colors: null,
+    // Lossless, because -O3 over a single palette already does the work that
+    // --lossy used to be covering for, and --lossy is what visibly speckles a
+    // flat background. Reach for it once the palette is genuinely full.
+    lossy: 0,
+    optimizationLevel: 3,
+    colors: 256,
   }
 }

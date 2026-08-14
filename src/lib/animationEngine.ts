@@ -260,16 +260,18 @@ export function getDefaultConfig(): AnimationConfig {
       height: 200,
     },
     gif: {
-      fps: 12, // Middle ground (range: 4-20)
+      // Typing reads fine this slow — a character lands every frame or two —
+      // and frames are the one cost nothing downstream can claw back.
+      fps: 5,
       playbackSpeed: 1,
       budget: DEFAULT_BUDGET_BYTES,
       // Only read when the budget is off. These are a mild starting point for
       // hand-tuning, not what the budget path uses — it has its own ladder.
       compression: {
         enabled: true,
-        lossy: 50,
-        optimizationLevel: 2,
-        colors: null,
+        lossy: 0,
+        optimizationLevel: 3,
+        colors: 256,
       },
     },
   };

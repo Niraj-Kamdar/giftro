@@ -245,7 +245,8 @@ export function Avatar({
   level: number
   pct: number
   size?: string
-  label?: string
+  /** `null` drops the plate — at small sizes it is wider than the portrait. */
+  label?: string | null
   overlay?: React.ReactNode
 }) {
   const r = 54
@@ -291,11 +292,13 @@ export function Avatar({
         {overlay}
       </div>
 
-      <div className="absolute -bottom-1 left-1/2 -translate-x-1/2">
-        <div className="cut-sm border border-white/25 bg-[#06060d] px-2.5 py-0.5 font-display text-[11px] font-bold tracking-widest text-white">
-          {label ?? `LVL ${level}`}
+      {label !== null && (
+        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2">
+          <div className="cut-sm border border-white/25 bg-[#06060d] px-2.5 py-0.5 font-display text-[11px] font-bold tracking-widest text-white">
+            {label ?? `LVL ${level}`}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

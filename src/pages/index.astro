@@ -4,7 +4,7 @@
 // browser only.
 import Base from '../layouts/Base.astro'
 import { ClaimBar } from '../components/landing/ClaimBar'
-import { BannerDemo } from '../components/landing/BannerDemo'
+import { SheetPeek } from '../components/landing/SheetPeek'
 
 const SHEET_PARTS = [
   {
@@ -105,11 +105,11 @@ const ISSUED_XP = [
         <div class="lg:pl-4">
           <div class="mb-2 flex items-center justify-between">
             <span class="font-display text-[10px] tracking-[0.2em] text-white/40">
-              YOUR BANNER
+              YOUR SHEET
             </span>
-            <span class="font-data text-[10px] text-white/25">also a README GIF</span>
+            <span class="font-data text-[10px] text-white/25">this, at your handle</span>
           </div>
-          <BannerDemo client:visible />
+          <SheetPeek client:visible />
         </div>
       </section>
 

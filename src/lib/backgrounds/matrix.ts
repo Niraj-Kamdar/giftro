@@ -43,6 +43,11 @@ export const matrix: Style = {
 
     return {
       step() {
+        // A speed of zero is a frozen frame, not a slow one — the shimmer below
+        // would otherwise keep swapping glyphs on a rain that had stopped, and
+        // a background that changes at all costs an export every frame in full.
+        if (fall <= 0) return
+
         for (const column of columns) {
           column.y += column.speed
 

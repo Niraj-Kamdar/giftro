@@ -11,7 +11,17 @@ import { fade, knob, pick, type Options, type Painter, type Style } from './type
  * it looks exactly like the version that stored booleans.
  */
 /** How strongly a live cell is painted. See the draw call for why it is low. */
-const CELL_OPACITY = 0.42
+const CELL_OPACITY = 0.3
+
+/**
+ * Generations run before the first frame is shown.
+ *
+ * A random soup is at its densest at generation zero and thins out fast as the
+ * cells with too many neighbours die — so the one board nobody should ever see
+ * is the one Life starts from. Settling first means the banner opens on a board
+ * that is already mostly gliders and still lifes.
+ */
+const SETTLE = 12
 
 export const life: Style = {
   label: 'LIFE',
@@ -19,9 +29,16 @@ export const life: Style = {
   create(options: Options): Painter {
     const { width, height, colors, backdrop } = options
     const cell = Math.round(knob(options.scale, 3, 16))
-    const seed = knob(options.density, 0.05, 0.42)
+    // Kept well under the ~0.3 that reads as a solid sheet at a glance. Life
+    // thins itself out anyway; starting lower is what stops the opening frames
+    // from being a wall.
+    const seed = knob(options.density, 0.03, 0.22)
     // Generations per frame is inverted: a higher speed waits fewer frames.
-    const every = Math.max(1, Math.round(knob(100 - options.speed, 1, 14)))
+    // Zero means zero, as it does in every other style — a still background is
+    // what makes an export small (see `gifEncoder`), so it has to actually hold
+    // rather than merely crawl.
+    const every =
+      options.speed <= 0 ? 0 : Math.max(1, Math.round(knob(100 - options.speed, 1, 14)))
 
     const cols = Math.ceil(width / cell)
     const rows = Math.ceil(height / cell)
@@ -44,42 +61,48 @@ export const life: Style = {
       return count
     }
 
+    const generation = () => {
+      const next: number[][] = Array.from({ length: rows }, () =>
+        Array.from({ length: cols }, () => 0),
+      )
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const age = grid[y][x]
+          const live = neighbours(x, y)
+
+          if (age > 0 && (live === 2 || live === 3)) next[y][x] = age + 1
+          else if (age === 0 && live === 3) next[y][x] = 1
+        }
+      }
+
+      // Life on a small board reaches a still pattern and stops being an
+      // animation, so drop the occasional glider in to keep it moving.
+      if (Math.random() < 0.05) {
+        const x = 2 + Math.floor(Math.random() * Math.max(1, cols - 4))
+        const y = 2 + Math.floor(Math.random() * Math.max(1, rows - 4))
+        for (const [dx, dy] of [
+          [0, 0],
+          [1, 1],
+          [-1, 2],
+          [0, 2],
+          [1, 2],
+        ]) {
+          next[(y + dy) % rows][(x + dx + cols) % cols] = 1
+        }
+      }
+
+      grid = next
+    }
+
+    for (let i = 0; i < SETTLE; i++) generation()
+
     return {
       step() {
+        if (every === 0) return
         frame++
         if (frame % every !== 0) return
-
-        const next: number[][] = Array.from({ length: rows }, () =>
-          Array.from({ length: cols }, () => 0),
-        )
-
-        for (let y = 0; y < rows; y++) {
-          for (let x = 0; x < cols; x++) {
-            const age = grid[y][x]
-            const live = neighbours(x, y)
-
-            if (age > 0 && (live === 2 || live === 3)) next[y][x] = age + 1
-            else if (age === 0 && live === 3) next[y][x] = 1
-          }
-        }
-
-        // Life on a small board reaches a still pattern and stops being an
-        // animation, so drop the occasional glider in to keep it moving.
-        if (Math.random() < 0.05) {
-          const x = 2 + Math.floor(Math.random() * Math.max(1, cols - 4))
-          const y = 2 + Math.floor(Math.random() * Math.max(1, rows - 4))
-          for (const [dx, dy] of [
-            [0, 0],
-            [1, 1],
-            [-1, 2],
-            [0, 2],
-            [1, 2],
-          ]) {
-            next[(y + dy) % rows][(x + dx + cols) % cols] = 1
-          }
-        }
-
-        grid = next
+        generation()
       },
 
       paint(ctx) {

@@ -40,6 +40,34 @@ function stubContext(painted?: string[]) {
 }
 
 /**
+ * A context that records every drawing call and style assignment in order, so
+ * two frames can be compared for being the same picture rather than merely for
+ * using the same colours.
+ */
+function traceContext(log: string[]) {
+  const gradient = {
+    addColorStop: (stop: number, color: string) => log.push(`stop(${stop},${color})`),
+  }
+  return new Proxy({} as Record<string, unknown>, {
+    get: (_target, key) => {
+      const name = String(key)
+      if (name === 'measureText') return () => ({ width: 0 })
+      if (name === 'createLinearGradient' || name === 'createRadialGradient') {
+        return (...args: unknown[]) => {
+          log.push(`${name}(${args.join()})`)
+          return gradient
+        }
+      }
+      return (...args: unknown[]) => log.push(`${name}(${args.join()})`)
+    },
+    set: (_target, key, value) => {
+      log.push(`${String(key)}=${String(value)}`)
+      return true
+    },
+  }) as unknown as CanvasRenderingContext2D
+}
+
+/**
  * A seeded generator standing in for `Math.random`, so a style that seeds a
  * grid or scatters a field runs the same way on every test run.
  */
@@ -96,6 +124,31 @@ describe('STYLES', () => {
     }
   })
 
+  it('holds every style completely still at speed 0', () => {
+    // The export leans on this. gifsicle shrinks a frame to the rectangle that
+    // changed since the one before, so a background that moves *at all* leaves
+    // every frame a full keyframe and the file measured in megabytes. Still has
+    // to mean identical, not nearly identical — a matrix rain that has stopped
+    // falling but still swaps a glyph now and then is not still.
+    const random = seedRandom()
+
+    for (const type of BACKGROUND_TYPES) {
+      const painter = createPainter({ ...options({ speed: 0 }), type })
+
+      const first: string[] = []
+      painter.paint(traceContext(first))
+
+      for (let frame = 0; frame < 10; frame++) painter.step()
+
+      const later: string[] = []
+      painter.paint(traceContext(later))
+
+      expect(later, type).toEqual(first)
+    }
+
+    random.mockRestore()
+  })
+
   it('takes a palette of any length, since the editor lets you add and remove', () => {
     for (const type of BACKGROUND_TYPES) {
       for (const colors of [['#ffffff'], ['#ffffff', '#000000', '#ff0000', '#00ff00', '#0000ff']]) {
@@ -134,16 +187,28 @@ describe('the palette', () => {
   }
 
   it('colours Life by how long a cell has survived', () => {
-    // The whole reason the grid stores an age rather than a boolean. On the
-    // seeded board everything alive is newborn, so only the first colour is on
-    // it; once a generation has run, the cells that survived take the second.
+    // The whole reason the grid stores an age rather than a boolean: three
+    // distinct age bands are on the board at once. A boolean grid could only
+    // ever paint the first colour, whatever the palette.
     const random = seedRandom()
 
-    const seeded = painted('gameoflife', [RED, BLUE], 0)
-    expect(seeded).toContain(RED)
-    expect(seeded).not.toContain(BLUE)
+    const GREEN = '#00ff00'
+    const board = painted('gameoflife', [RED, BLUE, GREEN], 0)
 
-    expect(painted('gameoflife', [RED, BLUE], 1)).toContain(BLUE)
+    expect(board).toContain(RED)
+    expect(board).toContain(BLUE)
+    expect(board).toContain(GREEN)
+
+    random.mockRestore()
+  })
+
+  it('never opens Life on the soup it was seeded from', () => {
+    // Generation zero is the densest and least interesting board there is —
+    // a random field with no structure in it yet — so it is settled before
+    // anything is drawn. Survivors on the first painted frame are the proof.
+    const random = seedRandom()
+
+    expect(painted('gameoflife', [RED, BLUE], 0)).toContain(BLUE)
 
     random.mockRestore()
   })

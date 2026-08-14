@@ -13,7 +13,7 @@ export const grid: Style = {
     const { width, height, colors, backdrop } = options
     const rows = Math.round(knob(options.density, 6, 26))
     const columns = Math.round(knob(options.scale, 6, 30))
-    const flow = knob(options.speed, 0, 0.9)
+    const flow = knob(options.speed, 0, 1.3)
     // The horizon sits above centre so the text, which is vertically centred,
     // lands in the open sky rather than in the busiest part of the floor.
     const horizon = height * 0.42

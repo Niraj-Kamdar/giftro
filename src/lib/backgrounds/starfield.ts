@@ -21,7 +21,7 @@ export const starfield: Style = {
 
   create(options: Options): Painter {
     const { width, height, colors, backdrop } = options
-    const count = Math.round(knob(options.density, 30, 400))
+    const count = Math.round(knob(options.density, 60, 500))
     const warp = knob(options.speed, 0, 0.03)
     const size = knob(options.scale, 0.6, 3)
     const cx = width / 2

@@ -10,6 +10,9 @@ import { fade, knob, pick, type Options, type Painter, type Style } from './type
  * the still lifes it settles into read as another. With a single colour picked
  * it looks exactly like the version that stored booleans.
  */
+/** How strongly a live cell is painted. See the draw call for why it is low. */
+const CELL_OPACITY = 0.42
+
 export const life: Style = {
   label: 'LIFE',
 
@@ -92,9 +95,12 @@ export const life: Style = {
             // twenty generations should look the same as one that survived ten.
             const color = pick(colors, Math.min(age - 1, colors.length - 1))
 
+            // Held well back. A dense board is a lot of solid colour, and at
+            // full strength it competes with the text it sits behind — this is
+            // a background, and the line typing over it is the subject.
             ctx.shadowColor = color
-            ctx.shadowBlur = 4
-            ctx.fillStyle = color
+            ctx.shadowBlur = 2
+            ctx.fillStyle = fade(color, CELL_OPACITY)
             ctx.fillRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2)
           }
         }

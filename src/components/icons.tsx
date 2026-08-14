@@ -22,6 +22,7 @@ export {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   Hexagon,
   IdCard,
   ImagePlus,

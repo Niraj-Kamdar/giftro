@@ -55,8 +55,27 @@ export type PlaybackSpeed = 0.5 | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4
 export interface GifSettings {
   fps: number // 4-20, controls quality/smoothness (more frames = smoother)
   playbackSpeed: PlaybackSpeed // How fast the GIF plays
+  /**
+   * A size to come in under, in bytes, or `null` to use `compression` exactly
+   * as written.
+   *
+   * A budget is the useful default because nobody wants to discover the number
+   * that produces a small enough file by trying values — a README banner has to
+   * be small, and how it gets there is not interesting. Setting it to null is
+   * what "tune by hand" means.
+   */
+  budget: number | null
   compression: CompressionSettings
 }
+
+/** README banners live in a page people wait for. */
+export const DEFAULT_BUDGET_BYTES = 1024 * 1024
+
+export const BUDGET_CHOICES = [
+  { label: 'UNDER 1 MB', value: DEFAULT_BUDGET_BYTES },
+  { label: 'UNDER 2 MB', value: DEFAULT_BUDGET_BYTES * 2 },
+  { label: 'BY HAND', value: 0 },
+] as const
 
 export interface AnimationConfig {
   introText: string

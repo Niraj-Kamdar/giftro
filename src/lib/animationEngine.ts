@@ -1,4 +1,5 @@
 import {
+  DEFAULT_BUDGET_BYTES,
   type AnimationConfig,
   type AnimationStep,
   type FrameState,
@@ -261,6 +262,9 @@ export function getDefaultConfig(): AnimationConfig {
     gif: {
       fps: 12, // Middle ground (range: 4-20)
       playbackSpeed: 1,
+      budget: DEFAULT_BUDGET_BYTES,
+      // Only read when the budget is off. These are a mild starting point for
+      // hand-tuning, not what the budget path uses — it has its own ladder.
       compression: {
         enabled: true,
         lossy: 50,

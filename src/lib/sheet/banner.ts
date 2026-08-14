@@ -8,7 +8,7 @@
 // draw call.
 
 import { getDefaultConfig } from '../animationEngine'
-import { LEGACY_SOCIAL_TYPES } from '../types'
+import { DEFAULT_BUDGET_BYTES, LEGACY_SOCIAL_TYPES } from '../types'
 import type {
   AnimationConfig,
   BackgroundConfig,
@@ -167,6 +167,13 @@ export function resolveBannerConfig(stored: unknown): AnimationConfig {
     gif: {
       fps: num(gif, 'fps', defaults.gif.fps, 4, 20),
       playbackSpeed: literal(gif.playbackSpeed, PLAYBACK_SPEEDS, defaults.gif.playbackSpeed),
+      // `null` is meaningful — it is what hands control to `compression` — so
+      // it cannot be expressed as an out-of-range number. The floor is a size
+      // the encoder can plausibly reach rather than an arbitrary minimum.
+      budget:
+        gif.budget === null
+          ? null
+          : num(gif, 'budget', defaults.gif.budget ?? DEFAULT_BUDGET_BYTES, 64 * 1024, 32 * 1024 * 1024),
       compression: {
         enabled: bool(compression, 'enabled', defaults.gif.compression.enabled),
         lossy: num(compression, 'lossy', defaults.gif.compression.lossy, 0, 200),

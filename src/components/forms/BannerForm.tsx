@@ -8,26 +8,33 @@
 // already filled in, from the identity or from a default in the middle of each
 // range, so ADVANCED is somewhere to go rather than somewhere to start.
 //
-// What is in neither is the GIF export block — fps, playback speed, lossy
-// compression, colour reduction. Those settings only mean something when a .gif
-// file is being written, and nothing writes one yet (banner_url is still null
-// everywhere). They stay in the stored config, untouched by this form, so they
-// come back the moment export lands.
+// Export is a size, not a set of dials: the default is "under 1 MB" and the
+// encoder finds the settings that get there. The dials are still under it for
+// anyone who wants them, but choosing lossy levels by trial is not a thing to
+// put in front of someone whose actual question is "will this fit in a README".
 //
 // The socials are read-only here. They are the identity's comms, synced on
 // every identity edit; this form only decides which of them the banner types.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDown, MarkIcon, Pause, Play } from '../icons'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
-import { COLOR_PRESETS, type AnimationConfig, type FontConfig } from '../../lib/types'
+import {
+  BUDGET_CHOICES,
+  COLOR_PRESETS,
+  type AnimationConfig,
+  type FontConfig,
+} from '../../lib/types'
+import { BannerExport } from './BannerExport'
 import { STYLES, type BackgroundType } from '../../lib/backgrounds'
 import { commMark } from '../../lib/comms'
 import {
   createUpdateBackground,
+  createUpdateCompression,
   createUpdateConfig,
   createUpdateFont,
-} from '../form-sections/types'
+  createUpdateGif,
+} from './updaters'
 import { Brackets } from '../sheet/ui'
 import { Choice, ColorField, Field, PaletteField, Slider, TextInput, Toggle } from './controls'
 
@@ -55,15 +62,20 @@ const FONTS: readonly { value: FontConfig['family']; label: string }[] = [
 export function BannerForm({
   config,
   onChange,
+  actions,
 }: {
   config: AnimationConfig
   onChange: (config: AnimationConfig) => void
+  /** Save, rendered under the preview rather than below the whole form. */
+  actions?: ReactNode
 }) {
   const [advanced, setAdvanced] = useState(false)
 
   const updateConfig = createUpdateConfig(config, onChange)
   const updateFont = createUpdateFont(config, onChange)
   const updateBackground = createUpdateBackground(config, onChange)
+  const updateGif = createUpdateGif(config, onChange)
+  const updateCompression = createUpdateCompression(config, onChange)
 
   const toggleSocial = (type: string) =>
     updateConfig(
@@ -75,7 +87,7 @@ export function BannerForm({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <BannerPreview config={config} />
+      <BannerPreview config={config} actions={actions} />
 
       <div className="space-y-5">
         <fieldset className="space-y-3">
@@ -196,6 +208,69 @@ export function BannerForm({
             </fieldset>
 
             <fieldset className="space-y-3">
+              <Legend>EXPORT</Legend>
+              <Field label="SIZE">
+                <Choice
+                  options={BUDGET_CHOICES.map(({ label, value }) => ({ label, value }))}
+                  // 0 stands in for "no budget" so the control can stay a set of
+                  // numbers; null is not a value a radio group can carry.
+                  value={config.gif.budget ?? 0}
+                  onChange={(value) => updateGif('budget', value === 0 ? null : value)}
+                  columns={3}
+                />
+              </Field>
+
+              {config.gif.budget !== null ? (
+                <p className="font-data text-[10px] leading-relaxed text-white/35">
+                  Frames are drawn at {Math.min(config.gif.fps, 10)} fps and colours
+                  come down until the file fits. Export reports what it landed on.
+                </p>
+              ) : (
+                <>
+                  <p className="font-data text-[10px] leading-relaxed text-white/35">
+                    Nothing is capped. These go into the file exactly as set.
+                  </p>
+                  <Field label="FPS" hint="smoothness, and most of the size">
+                    <Slider
+                      value={config.gif.fps}
+                      onChange={(value) => updateGif('fps', value)}
+                      min={4}
+                      max={20}
+                    />
+                  </Field>
+                  <Field label="LOSSY" hint="0 is lossless">
+                    <Slider
+                      value={config.gif.compression.lossy}
+                      onChange={(value) => updateCompression('lossy', value)}
+                      min={0}
+                      max={200}
+                    />
+                  </Field>
+                  <Field label="COLOURS">
+                    <Slider
+                      value={config.gif.compression.colors ?? 256}
+                      onChange={(value) => updateCompression('colors', value)}
+                      min={2}
+                      max={256}
+                    />
+                  </Field>
+                  <Field label="OPTIMISE" hint="gifsicle -O, slower is smaller">
+                    <Choice
+                      options={[
+                        { value: 1 as const, label: '1' },
+                        { value: 2 as const, label: '2' },
+                        { value: 3 as const, label: '3' },
+                      ]}
+                      value={config.gif.compression.optimizationLevel}
+                      onChange={(value) => updateCompression('optimizationLevel', value)}
+                      columns={3}
+                    />
+                  </Field>
+                </>
+              )}
+            </fieldset>
+
+            <fieldset className="space-y-3">
               <Legend>WORDS</Legend>
               <Field label="INTRO">
                 <TextInput
@@ -277,7 +352,7 @@ function Legend({ children }: { children: string }) {
 }
 
 /** The same canvas the sheet draws, so what you tune is what ships. */
-function BannerPreview({ config }: { config: AnimationConfig }) {
+function BannerPreview({ config, actions }: { config: AnimationConfig; actions?: ReactNode }) {
   const { canvasRef, isPlaying, play, pause, durationMs, width, height } =
     useBannerCanvas(config)
 
@@ -304,14 +379,27 @@ function BannerPreview({ config }: { config: AnimationConfig }) {
         />
       </div>
 
-      <button
-        type="button"
-        onClick={isPlaying ? pause : play}
-        className="cut-sm slab mt-2 flex items-center gap-1.5 px-3 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
-      >
-        {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-        {isPlaying ? 'PAUSE' : 'PLAY'}
-      </button>
+      {/*
+        Save and export live against the canvas, not at the foot of the form.
+        The options column is taller than the screen, so anything below it was
+        somewhere you had to go looking — and this column is sticky, so from
+        here they stay in view however far down the options you are.
+      */}
+      {actions}
+
+      <BannerExport
+        config={config}
+        leading={
+          <button
+            type="button"
+            onClick={isPlaying ? pause : play}
+            className="cut-sm slab flex items-center gap-1.5 px-3 py-2 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
+          >
+            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            {isPlaying ? 'PAUSE' : 'PLAY'}
+          </button>
+        }
+      />
     </div>
   )
 }

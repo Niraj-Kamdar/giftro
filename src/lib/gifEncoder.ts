@@ -1,9 +1,14 @@
+// Exporting a banner is the one slow thing this app does: every frame is drawn
+// to an offscreen canvas, quantised by gif.js in a worker, then handed to
+// gifsicle. Rendering dominates, and it has to happen before anything can be
+// measured — which is what shapes the budget below.
+
 import GIF from 'gif.js'
 import { generateAnimationSteps, calculateDurationMs, interpolateFrameAtTime } from './animationEngine'
 import { renderFrame, createOffscreenCanvas } from './canvasRenderer'
 import { createPainter } from './backgrounds'
 import { compressGif } from './gifCompressor'
-import { type AnimationConfig } from './types'
+import { type AnimationConfig, type CompressionSettings } from './types'
 
 export interface EncoderProgress {
   phase: 'rendering' | 'encoding' | 'compressing' | 'complete'
@@ -18,16 +23,61 @@ export interface GifResult {
   blob: Blob
   originalSize: number
   compressedSize: number
+  /** The frame rate the file was actually written at. */
+  fps: number
+  /** What produced it, which is not what was asked for when a budget was set. */
+  settings: CompressionSettings | null
+  /** False when even the last rung of the ladder came in over budget. */
+  withinBudget: boolean
 }
 
 type ProgressCallback = (progress: EncoderProgress) => void
 
+/**
+ * Passes tried in order until one comes in under budget.
+ *
+ * They only get harsher — colours halve and lossy climbs — because each is a
+ * gifsicle run over the *same* encoded file. Re-rendering to drop frames would
+ * cost as much as the whole export again, so frame rate is settled up front by
+ * `budgetFps` and never revisited.
+ */
+const BUDGET_LADDER: readonly CompressionSettings[] = [
+  { enabled: true, lossy: 30, optimizationLevel: 3, colors: 256 },
+  { enabled: true, lossy: 60, optimizationLevel: 3, colors: 128 },
+  { enabled: true, lossy: 100, optimizationLevel: 3, colors: 64 },
+  { enabled: true, lossy: 150, optimizationLevel: 3, colors: 32 },
+]
+
+/**
+ * The frame rate a budgeted export renders at.
+ *
+ * Frame count is the one thing gifsicle cannot claw back, so the budget path
+ * spends its allowance on colour rather than smoothness — a typing animation
+ * reads fine at 10fps and roughly halves the file against 20.
+ */
+export function budgetFps(fps: number): number {
+  return Math.min(fps, 10)
+}
+
+export interface ExportOptions {
+  onProgress?: ProgressCallback
+  /**
+   * Overrides `config.gif.budget`. Mostly here so a caller can force the
+   * hand-tuned path without mutating the config it is previewing.
+   */
+  budgetBytes?: number | null
+}
+
 export async function generateGif(
   config: AnimationConfig,
-  onProgress?: ProgressCallback
+  { onProgress, budgetBytes }: ExportOptions = {}
 ): Promise<GifResult> {
+  const budget = budgetBytes === undefined ? config.gif.budget : budgetBytes
   const { width, height, colors } = config.background
-  const { fps, playbackSpeed, compression } = config.gif
+  const { playbackSpeed, compression } = config.gif
+  // A budget spends its allowance on colour rather than smoothness, so it caps
+  // the frame rate before a single frame is drawn.
+  const fps = budget === null ? config.gif.fps : budgetFps(config.gif.fps)
 
   // Generate animation data
   const steps = generateAnimationSteps(config)
@@ -116,57 +166,58 @@ export async function generateGif(
   })
 
   // Compression phase (60-95%)
-  if (compression.enabled) {
+  const done = (
+    blob: Blob,
+    settings: CompressionSettings | null,
+    withinBudget: boolean,
+  ): GifResult => {
     onProgress?.({
-      phase: 'compressing',
-      progress: 60,
+      phase: 'complete',
+      progress: 100,
+      originalSize: rawBlob.size,
+      compressedSize: blob.size,
     })
-
-    try {
-      const result = await compressGif(rawBlob, compression)
-
-      onProgress?.({
-        phase: 'complete',
-        progress: 100,
-        originalSize: result.originalSize,
-        compressedSize: result.compressedSize,
-      })
-
-      return {
-        blob: result.blob,
-        originalSize: result.originalSize,
-        compressedSize: result.compressedSize,
-      }
-    } catch (error) {
-      // If compression fails, return the raw blob
-      console.warn('Compression failed, using uncompressed GIF:', error)
-      onProgress?.({
-        phase: 'complete',
-        progress: 100,
-        originalSize: rawBlob.size,
-        compressedSize: rawBlob.size,
-      })
-
-      return {
-        blob: rawBlob,
-        originalSize: rawBlob.size,
-        compressedSize: rawBlob.size,
-      }
+    return {
+      blob,
+      originalSize: rawBlob.size,
+      compressedSize: blob.size,
+      fps,
+      settings,
+      withinBudget,
     }
   }
 
-  // No compression - return raw blob
-  onProgress?.({
-    phase: 'complete',
-    progress: 100,
-    originalSize: rawBlob.size,
-    compressedSize: rawBlob.size,
-  })
+  // Compressing at all is what makes a banner small enough to put in a README,
+  // but it is also the step most likely to fail — gifsicle runs in wasm. A
+  // failure returns the encoded file rather than nothing.
+  const compress = async (settings: CompressionSettings, progress: number) => {
+    onProgress?.({ phase: 'compressing', progress })
+    return compressGif(rawBlob, settings)
+  }
 
-  return {
-    blob: rawBlob,
-    originalSize: rawBlob.size,
-    compressedSize: rawBlob.size,
+  try {
+    if (budget === null) {
+      if (!compression.enabled) return done(rawBlob, null, true)
+      const result = await compress(compression, 60)
+      return done(result.blob, compression, result.compressedSize <= rawBlob.size)
+    }
+
+    // Walk the ladder, keeping the first pass that fits. Every rung is a fresh
+    // gifsicle run over the encoded file, so stopping early is the whole point.
+    let last: { blob: Blob; settings: CompressionSettings } | null = null
+
+    for (const [index, settings] of BUDGET_LADDER.entries()) {
+      const result = await compress(settings, 60 + Math.round((index / BUDGET_LADDER.length) * 35))
+      last = { blob: result.blob, settings }
+      if (result.compressedSize <= budget) return done(result.blob, settings, true)
+    }
+
+    // Every rung was too big. The smallest one is still the best answer — the
+    // caller says so rather than pretending it succeeded.
+    return last ? done(last.blob, last.settings, false) : done(rawBlob, null, false)
+  } catch (error) {
+    console.warn('Compression failed, using uncompressed GIF:', error)
+    return done(rawBlob, null, budget === null || rawBlob.size <= budget)
   }
 }
 

@@ -4,6 +4,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
+import { cardFromProfile } from '../../lib/card/render'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import { deriveProgression, pinnedQuests, profileUrl } from '../../lib/sheet/view'
 import { BadgeWall, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
@@ -25,6 +26,7 @@ export function Sheet({
 }) {
   const progression = useMemo(() => deriveProgression(quests), [quests])
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
+  const card = useMemo(() => cardFromProfile(profile, progression), [profile, progression])
 
   // The socials and the role line are derived from the identity here too, not
   // only in the editor. Deriving in one place and storing in the other meant a
@@ -74,7 +76,7 @@ export function Sheet({
         editHref={tabHref('quests')}
       />
       <BadgeWall />
-      <ShareStrip url={url} />
+      <ShareStrip url={url} card={card} />
     </Shell>
   )
 }

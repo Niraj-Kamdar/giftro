@@ -38,6 +38,8 @@ import {
   type AccentName,
 } from './ui'
 import { Avatar, CommsRail, QrPlate } from './shared'
+import { CardDownloadButton } from './CardExport'
+import type { CardData } from '../../lib/card/render'
 
 const QUEST_ICON: Record<QuestType, string> = {
   PROJECT: 'Rocket',
@@ -377,7 +379,7 @@ export function BadgeWall() {
 
 /* ── 05 · FOOTER STRIP ──────────────────────────────────────────────────── */
 
-export function ShareStrip({ url }: { url: string }) {
+export function ShareStrip({ url, card }: { url: string; card: CardData }) {
   return (
     <Panel className="lg:col-span-12" accent="sky" delay={380}>
       <div className="flex flex-col items-center justify-between gap-4 p-4 md:flex-row">
@@ -392,8 +394,10 @@ export function ShareStrip({ url }: { url: string }) {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           <ShareButton url={url} />
+          {/* The printable half of sharing: same link, on card stock. */}
+          <CardDownloadButton card={card} className="px-4 py-2 text-[11px]" />
           <button
             disabled
             title="Minting is not built yet"

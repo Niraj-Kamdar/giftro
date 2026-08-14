@@ -1,10 +1,10 @@
 // The v1 GIF generator's form, revived as the banner editor.
 //
-// Split in two on purpose. The default view is the three knobs worth playing
-// with — the background style, its colour, and the text colour — because that
-// is the whole of what most people want to decide before moving on. Everything
-// else the v1 form put on one wall (the words, the typeface, which socials to
-// include) is behind ADVANCED, still one click away.
+// Split in two on purpose. The default view is what the banner looks like —
+// the background and the type — because that is the whole of what most people
+// want to play with before moving on. What it says (the words, and which
+// socials to include) is behind ADVANCED, still one click away, because it
+// arrives already filled in from the identity.
 //
 // What is in neither is the GIF export block — fps, playback speed, lossy
 // compression, colour reduction. Those settings only mean something when a .gif
@@ -74,7 +74,7 @@ export function BannerForm({
 
       <div className="space-y-5">
         <fieldset className="space-y-3">
-          <Legend>LOOK</Legend>
+          <Legend>BACKGROUND</Legend>
           <Field label="STYLE">
             <Choice
               options={BACKGROUNDS}
@@ -83,14 +83,49 @@ export function BannerForm({
               columns={4}
             />
           </Field>
-          <Field label="BACKGROUND">
+          <Field label="COLOUR">
             <ColorField
               value={config.background.color}
               onChange={(value) => updateBackground('color', value)}
               presets={COLOR_PRESETS}
             />
           </Field>
-          <Field label="TEXT">
+        </fieldset>
+
+        <fieldset className="space-y-3">
+          <Legend>TEXT</Legend>
+          <Field label="FAMILY">
+            <Choice
+              options={FONTS}
+              value={config.font.family}
+              onChange={(value) => updateFont('family', value)}
+              columns={3}
+            />
+          </Field>
+          <Field label="WEIGHT">
+            <div className="flex gap-1.5">
+              <Toggle
+                label="BOLD"
+                active={config.font.bold}
+                onClick={() => updateFont('bold', !config.font.bold)}
+              />
+              <Toggle
+                label="ITALIC"
+                active={config.font.italic}
+                onClick={() => updateFont('italic', !config.font.italic)}
+              />
+            </div>
+          </Field>
+          <Field label="SIZE">
+            <Slider
+              value={config.font.size}
+              onChange={(value) => updateFont('size', value)}
+              min={16}
+              max={32}
+              suffix="px"
+            />
+          </Field>
+          <Field label="COLOUR">
             <ColorField
               value={config.font.color}
               onChange={(value) => updateFont('color', value)}
@@ -134,41 +169,6 @@ export function BannerForm({
               <p className="font-data text-[10px] leading-relaxed text-white/35">
                 The role line is your identity's title, so it is edited there.
               </p>
-            </fieldset>
-
-            <fieldset className="space-y-3">
-              <Legend>TYPE</Legend>
-              <Field label="FAMILY">
-                <Choice
-                  options={FONTS}
-                  value={config.font.family}
-                  onChange={(value) => updateFont('family', value)}
-                  columns={3}
-                />
-              </Field>
-              <Field label="WEIGHT">
-                <div className="flex gap-1.5">
-                  <Toggle
-                    label="BOLD"
-                    active={config.font.bold}
-                    onClick={() => updateFont('bold', !config.font.bold)}
-                  />
-                  <Toggle
-                    label="ITALIC"
-                    active={config.font.italic}
-                    onClick={() => updateFont('italic', !config.font.italic)}
-                  />
-                </div>
-              </Field>
-              <Field label="SIZE">
-                <Slider
-                  value={config.font.size}
-                  onChange={(value) => updateFont('size', value)}
-                  min={16}
-                  max={32}
-                  suffix="px"
-                />
-              </Field>
             </fieldset>
 
             <fieldset className="space-y-3">

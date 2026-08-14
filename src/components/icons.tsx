@@ -10,6 +10,7 @@
 // canvas draws the same geometry on its way to becoming a GIF.
 
 export {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,

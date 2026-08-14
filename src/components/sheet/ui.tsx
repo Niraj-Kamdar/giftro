@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import QRCode from 'qrcode'
+import { ART_GRID, glyphArt } from '../../lib/sheet/art'
+import { qrLayout, QR_EYE } from '../../lib/sheet/qr'
 
 /* ── Accents ────────────────────────────────────────────────────────────── */
 
@@ -260,29 +261,7 @@ export function Scramble({
  * eyes as rounded squares, which is what makes the "designer QR" read.
  */
 export function FancyQR({ text, className = '' }: { text: string; className?: string }) {
-  const { count, dots } = useMemo(() => {
-    const qr = QRCode.create(text, { errorCorrectionLevel: 'H' })
-    const size = qr.modules.size
-    const data = qr.modules.data
-
-    // Modules covered by the three finder eyes, which we redraw by hand.
-    const inEye = (r: number, c: number) =>
-      (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7)
-
-    // Punched-out centre for the mark. ECC-H tolerates the loss.
-    const mid = (size - 1) / 2
-    const hole = Math.max(2, Math.round(size * 0.11))
-    const inHole = (r: number, c: number) =>
-      Math.abs(r - mid) <= hole && Math.abs(c - mid) <= hole
-
-    const out: [number, number][] = []
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (data[r * size + c] && !inEye(r, c) && !inHole(r, c)) out.push([r, c])
-      }
-    }
-    return { count: size, dots: out }
-  }, [text])
+  const { count, dots } = useMemo(() => qrLayout(text), [text])
 
   const eye = (r: number, c: number) => (
     <g key={`${r}-${c}`}>
@@ -314,8 +293,8 @@ export function FancyQR({ text, className = '' }: { text: string; className?: st
         <circle key={`${r}-${c}`} cx={c + 0.5} cy={r + 0.5} r={0.42} fill="url(#qrGrad)" />
       ))}
       {eye(0, 0)}
-      {eye(0, count - 7)}
-      {eye(count - 7, 0)}
+      {eye(0, count - QR_EYE)}
+      {eye(count - QR_EYE, 0)}
       {/* mark sitting in the punched-out centre */}
       <g transform={`translate(${count / 2}, ${count / 2})`}>
         <path
@@ -335,19 +314,7 @@ export function FancyQR({ text, className = '' }: { text: string; className?: st
 
 /* ── Procedural art (stands in for the user's NFT / uploaded picture) ───── */
 
-function rng(seed: number) {
-  let a = seed + 0x9e3779b9
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-const ART_PALETTE = ['#00f5d4', '#00bbf9', '#9b5de5', '#f15bb5', '#fee440']
-
+/** The SVG half of `lib/sheet/art.ts`. The card draws the same spec on canvas. */
 export function GlyphArt({
   seed,
   className = '',
@@ -357,57 +324,23 @@ export function GlyphArt({
   className?: string
   shapes?: number
 }) {
-  const r = rng(seed)
-  const bg = ART_PALETTE[(r() * ART_PALETTE.length) | 0]
-  const parts = Array.from({ length: shapes }, (_, i) => {
-    const kind = r()
-    const c = ART_PALETTE[(r() * ART_PALETTE.length) | 0]
-    const x = 12 + r() * 76
-    const y = 12 + r() * 76
-    const s = 8 + r() * 30
-    const o = 0.25 + r() * 0.55
-    if (kind < 0.34)
-      return <circle key={i} cx={x} cy={y} r={s / 2} fill={c} opacity={o} />
-    if (kind < 0.67)
-      return (
-        <rect
-          key={i}
-          x={x - s / 2}
-          y={y - s / 2}
-          width={s}
-          height={s}
-          fill="none"
-          stroke={c}
-          strokeWidth={1.5}
-          opacity={o}
-          transform={`rotate(${r() * 90} ${x} ${y})`}
-        />
-      )
-    return (
-      <path
-        key={i}
-        d={`M${x} ${y - s / 2}L${x + s / 2} ${y + s / 2}L${x - s / 2} ${y + s / 2}Z`}
-        fill={c}
-        opacity={o * 0.8}
-      />
-    )
-  })
+  const art = useMemo(() => glyphArt(seed, shapes), [seed, shapes])
 
   return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+    <svg viewBox={`0 0 ${ART_GRID} ${ART_GRID}`} className={className} aria-hidden>
       <defs>
         <radialGradient id={`g${seed}`} cx="35%" cy="25%">
-          <stop offset="0%" stopColor={bg} stopOpacity="0.42" />
+          <stop offset="0%" stopColor={art.background} stopOpacity="0.42" />
           <stop offset="100%" stopColor="#07060c" stopOpacity="1" />
         </radialGradient>
       </defs>
-      <rect width="100" height="100" fill={`url(#g${seed})`} />
+      <rect width={ART_GRID} height={ART_GRID} fill={`url(#g${seed})`} />
       <g>
         {Array.from({ length: 10 }, (_, i) => (
           <line
             key={`h${i}`}
             x1="0"
-            x2="100"
+            x2={ART_GRID}
             y1={i * 10}
             y2={i * 10}
             stroke="#ffffff"
@@ -415,7 +348,46 @@ export function GlyphArt({
           />
         ))}
       </g>
-      {parts}
+      {art.shapes.map((shape, i) => {
+        if (shape.kind === 'circle') {
+          return (
+            <circle
+              key={i}
+              cx={shape.x}
+              cy={shape.y}
+              r={shape.size / 2}
+              fill={shape.color}
+              opacity={shape.opacity}
+            />
+          )
+        }
+        if (shape.kind === 'square') {
+          return (
+            <rect
+              key={i}
+              x={shape.x - shape.size / 2}
+              y={shape.y - shape.size / 2}
+              width={shape.size}
+              height={shape.size}
+              fill="none"
+              stroke={shape.color}
+              strokeWidth={1.5}
+              opacity={shape.opacity}
+              transform={`rotate(${shape.rotation} ${shape.x} ${shape.y})`}
+            />
+          )
+        }
+        return (
+          <path
+            key={i}
+            d={`M${shape.x} ${shape.y - shape.size / 2}L${shape.x + shape.size / 2} ${
+              shape.y + shape.size / 2
+            }L${shape.x - shape.size / 2} ${shape.y + shape.size / 2}Z`}
+            fill={shape.color}
+            opacity={shape.opacity}
+          />
+        )
+      })}
     </svg>
   )
 }

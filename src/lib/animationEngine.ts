@@ -260,9 +260,12 @@ export function getDefaultConfig(): AnimationConfig {
       height: 200,
     },
     gif: {
-      // Typing reads fine this slow — a character lands every frame or two —
-      // and frames are the one cost nothing downstream can claw back.
-      fps: 5,
+      // Frames are the one cost nothing downstream can claw back, so this wants
+      // to be as low as it can be — but 5 was below the floor. A background is
+      // sampled at the frame rate, and at 5fps there is no sampling of drifting
+      // motion that does not either crawl or strobe. 12 is where motion holds
+      // together; below it, the size saved comes straight out of the animation.
+      fps: 12,
       playbackSpeed: 1,
       budget: DEFAULT_BUDGET_BYTES,
       // Only read when the budget is off. These are a mild starting point for

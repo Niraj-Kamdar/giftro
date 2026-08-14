@@ -13,7 +13,6 @@ import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
-import { deriveProgression } from '../../lib/sheet/view'
 import { CardPreview } from '../sheet/CardExport'
 import type { AnimationConfig } from '../../lib/types'
 import { BannerForm } from '../forms/BannerForm'
@@ -79,17 +78,14 @@ export function Editor({
   // the edit you are making and not the one you last pressed SAVE on.
   const card = useMemo(
     () =>
-      cardFromProfile(
-        {
-          ...profile,
-          displayName: identity.displayName,
-          title: identity.title,
-          bio: identity.bio,
-          comms: identity.comms,
-        },
-        deriveProgression(quests),
-      ),
-    [profile, identity, quests],
+      cardFromProfile({
+        ...profile,
+        displayName: identity.displayName,
+        title: identity.title,
+        bio: identity.bio,
+        comms: identity.comms,
+      }),
+    [profile, identity],
   )
 
   const openTab = (next: Tab) => {

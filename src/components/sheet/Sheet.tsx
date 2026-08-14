@@ -26,7 +26,7 @@ export function Sheet({
 }) {
   const progression = useMemo(() => deriveProgression(quests), [quests])
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
-  const card = useMemo(() => cardFromProfile(profile, progression), [profile, progression])
+  const card = useMemo(() => cardFromProfile(profile), [profile])
 
   // The socials and the role line are derived from the identity here too, not
   // only in the editor. Deriving in one place and storing in the other meant a

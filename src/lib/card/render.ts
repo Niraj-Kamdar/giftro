@@ -1,4 +1,4 @@
-// The visiting card, drawn.
+// The ID card, drawn.
 //
 // One routine paints both the on-screen preview and the page that goes into the
 // PDF, so what you download is what you approved. Everything is laid out in
@@ -6,17 +6,17 @@
 // resolution, which is why the numbers below look like millimetres rather than
 // pixels — they are the real card.
 //
-// The two faces divide the way a printed card does: the front is who you are,
-// the back is how to get to the sheet. The back's QR is the exception to the
-// palette — it is drawn dark on a light plate, because a printed code exists to
-// be scanned and inverted codes are what cheap readers fail on.
+// The two faces divide the way a printed card does: the front is who you are
+// and how to reach you, the back is how to get to the sheet. Nothing that moves
+// is printed on it — no level, no XP — because a card is stamped once and the
+// numbers on a sheet change every time a quest lands.
 
 import { drawMark } from '../canvasRenderer'
-import { commMark } from '../comms'
+import { commMark, commSpec } from '../comms'
 import type { Profile } from '../db/profile'
 import { ART_GRID, glyphArt } from '../sheet/art'
 import { qrLayout, QR_EYE } from '../sheet/qr'
-import { avatarSeed, profileUrl, type Progression } from '../sheet/view'
+import { avatarSeed, pinnedComms, profileUrl } from '../sheet/view'
 
 /** 3.5in × 2in in points — the size every print shop cuts to. */
 export const CARD = { width: 252, height: 144 } as const
@@ -29,7 +29,12 @@ export const CARD_PX = {
   height: Math.round((CARD.height * CARD_DPI) / 72),
 } as const
 
+/** Quiet edge. Print shops cut to within a point or so of it. */
+const MARGIN = 16
+
 export type CardFace = 'front' | 'back'
+
+export type CardCommRow = { label: string; handle: string }
 
 export type CardData = {
   displayName: string
@@ -38,10 +43,15 @@ export type CardData = {
   handle: string
   /** `giftro.dev/handle` — what the QR encodes, with the scheme added. */
   url: string
-  level: number
-  totalXp: number
   seed: number
-  comms: readonly { label: string; handle: string }[]
+  /**
+   * Lifted out of `comms` and given the header's full width. An address is the
+   * one handle on a card that is routinely longer than half of it, and in the
+   * two-column grid below it was the one that got cut.
+   */
+  email: string
+  /** Already narrowed to what the owner pinned; see `pinnedComms`. */
+  comms: readonly CardCommRow[]
 }
 
 const INK = '#05050b'
@@ -54,36 +64,57 @@ const PINK = '#f15bb5'
 const DISPLAY = 'Chakra Petch'
 const DATA = 'JetBrains Mono'
 
-/** Handles beyond this do not fit the front, and the QR carries all of them. */
-const CARD_COMMS = 4
+/** The original Giftro mark, drawn from the same file the favicon uses. */
+const LOGO_SRC = '/vp.svg'
+
+let logo: HTMLImageElement | null = null
 
 /**
  * Canvas text falls back to the system sans the instant a face is not resolved
- * yet, and there is no repaint when it arrives — so both faces are loaded
- * before the first draw rather than after it.
+ * yet, and an SVG drawn before it has loaded is drawn as nothing — neither
+ * repaints on arrival. So both are awaited before the first draw rather than
+ * after it, and the preview redraws once this resolves.
  */
-export async function loadCardFonts(): Promise<void> {
-  if (typeof document === 'undefined' || !document.fonts) return
+export async function loadCardAssets(): Promise<void> {
+  if (typeof document === 'undefined') return
+
   await Promise.all([
-    document.fonts.load(`700 15px "${DISPLAY}"`),
-    document.fonts.load(`500 15px "${DISPLAY}"`),
-    document.fonts.load(`400 7px "${DATA}"`),
+    document.fonts?.load(`700 15px "${DISPLAY}"`),
+    document.fonts?.load(`500 15px "${DISPLAY}"`),
+    document.fonts?.load(`400 7px "${DATA}"`),
+    loadLogo(),
   ])
 }
 
-export function cardFromProfile(profile: Profile, progression: Progression): CardData {
+async function loadLogo(): Promise<void> {
+  if (logo || typeof Image === 'undefined') return
+
+  const image = new Image()
+  image.src = LOGO_SRC
+  // A missing logo must not take the card down with it — everything else on
+  // the face is drawn from data this module already holds.
+  await image.decode().catch(() => undefined)
+  if (image.naturalWidth > 0) logo = image
+}
+
+export function cardFromProfile(profile: Profile): CardData {
+  const mail = profile.comms.find(
+    (comm) => commSpec(comm.label)?.label === 'MAIL' && comm.handle.trim(),
+  )
+
   return {
     displayName: profile.displayName,
     title: profile.title ?? '',
     bio: profile.bio ?? '',
     handle: profile.handle,
     url: profileUrl(profile.handle),
-    level: progression.level,
-    totalXp: progression.totalXp,
     // The same fallback the portrait on the sheet uses, so the card wears the
     // face the profile already has rather than a second one.
     seed: avatarSeed(profile),
-    comms: profile.comms,
+    email: mail?.handle.trim() ?? '',
+    // The address has its own line above; leaving it in the grid as well would
+    // spend a column on a repeat.
+    comms: pinnedComms(profile.comms).filter((comm) => comm !== mail),
   }
 }
 
@@ -101,6 +132,28 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): str
     cut = cut.slice(0, -1)
   }
   return `${cut.trimEnd()}…`
+}
+
+/**
+ * Sets the largest of `sizes` that fits, and returns the text — ellipsised only
+ * if even the smallest one does not.
+ *
+ * Handles are up to 64 characters, so the URL under the scan code is the one
+ * string on the card that has to shrink rather than truncate: half of a URL
+ * printed on paper is no URL at all.
+ */
+function fitFont(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  font: (size: number) => string,
+  sizes: readonly number[],
+): string {
+  for (const size of sizes) {
+    ctx.font = font(size)
+    if (ctx.measureText(text).width <= maxWidth) return text
+  }
+  return fit(ctx, text, maxWidth)
 }
 
 /** Greedy wrap. The last line is truncated rather than dropped mid-sentence. */
@@ -196,14 +249,6 @@ function drawGround(ctx: CanvasRenderingContext2D) {
   }
   ctx.stroke()
 
-  // Left edge: the level gradient, as the sheet wears it.
-  const edge = ctx.createLinearGradient(0, 0, 0, CARD.height)
-  edge.addColorStop(0, AQUA)
-  edge.addColorStop(0.55, SKY)
-  edge.addColorStop(1, LAVENDER)
-  ctx.fillStyle = edge
-  ctx.fillRect(0, 0, 2.5, CARD.height)
-
   ctx.strokeStyle = 'rgba(255,255,255,0.22)'
   ctx.lineWidth = 0.7
   const tick = 6
@@ -288,63 +333,64 @@ function drawPortrait(ctx: CanvasRenderingContext2D, seed: number, x: number, y:
   ctx.stroke()
 }
 
-/** The wordmark row both faces open with. */
+/**
+ * The wordmark row both faces open with: the logo, GIFTRO, and one line of
+ * whatever that face wants on the right.
+ *
+ * Returns nothing — the right-hand text is measured against the space the
+ * wordmark actually took, so a long address shortens instead of running into it.
+ */
 function drawHeader(ctx: CanvasRenderingContext2D, right: string) {
+  const baseline = 21
+  const mark = 9
+
+  if (logo) ctx.drawImage(logo, MARGIN, baseline - mark + 1, mark, mark)
+
+  const textX = logo ? MARGIN + mark + 4 : MARGIN
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
   ctx.font = display(6.5, 700)
   ctx.fillStyle = LAVENDER
   ctx.letterSpacing = '2px'
-  ctx.fillText('GIFTRO', 14, 21)
+  ctx.fillText('GIFTRO', textX, baseline)
+  const wordmark = ctx.measureText('GIFTRO').width
   ctx.letterSpacing = '0px'
 
-  ctx.textAlign = 'right'
-  ctx.font = data(6.5)
-  ctx.fillStyle = 'rgba(255,255,255,0.5)'
-  ctx.fillText(right, CARD.width - 14, 21)
-  ctx.textAlign = 'left'
+  if (right) {
+    ctx.textAlign = 'right'
+    ctx.font = data(6.5)
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'
+    ctx.fillText(
+      fit(ctx, right, CARD.width - MARGIN - (textX + wordmark + 10)),
+      CARD.width - MARGIN,
+      baseline,
+    )
+    ctx.textAlign = 'left'
+  }
 }
 
 function drawFront(ctx: CanvasRenderingContext2D, card: CardData) {
   drawGround(ctx)
-  drawHeader(ctx, card.url)
+  // The address goes up here, where it has the width it needs. With no address
+  // to print, the URL takes the slot rather than leaving the row half empty.
+  drawHeader(ctx, card.email || card.url)
 
-  const portraitSize = 52
-  const portraitX = 16
-  const portraitY = 44
-  drawPortrait(ctx, card.seed, portraitX, portraitY, portraitSize)
+  const portraitSize = 54
+  drawPortrait(ctx, card.seed, MARGIN, 30, portraitSize)
 
-  // LVL plate, under the portrait, exactly where the avatar wears it.
-  const plateW = 40
-  const plateX = portraitX + (portraitSize - plateW) / 2
-  const plateY = portraitY + portraitSize + 2
-  notched(ctx, plateX, plateY, plateW, 11, 3)
-  ctx.fillStyle = 'rgba(255,255,255,0.06)'
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)'
-  ctx.lineWidth = 0.5
-  ctx.stroke()
-  ctx.font = display(7, 700)
-  ctx.fillStyle = '#ffffff'
-  ctx.textAlign = 'center'
-  ctx.letterSpacing = '1px'
-  ctx.fillText(`LVL ${card.level}`, plateX + plateW / 2, plateY + 7.8)
-  ctx.letterSpacing = '0px'
-  ctx.textAlign = 'left'
-
-  const textX = 84
-  const textW = CARD.width - textX - 14
+  const textX = MARGIN + portraitSize + 14
+  const textW = CARD.width - MARGIN - textX
 
   ctx.font = display(15, 700)
   ctx.fillStyle = '#ffffff'
-  ctx.fillText(fit(ctx, card.displayName.toUpperCase(), textW), textX, 60)
+  ctx.fillText(fit(ctx, card.displayName.toUpperCase(), textW), textX, 48)
 
-  let cursor = 60
+  let cursor = 48
   if (card.title) {
     ctx.font = data(6.6, 500)
     ctx.fillStyle = AQUA
     ctx.letterSpacing = '1.2px'
-    cursor += 13
+    cursor += 12
     ctx.fillText(fit(ctx, card.title.toUpperCase(), textW), textX, cursor)
     ctx.letterSpacing = '0px'
   }
@@ -358,87 +404,115 @@ function drawFront(ctx: CanvasRenderingContext2D, card: CardData) {
     }
   }
 
-  const comms = card.comms.filter((comm) => comm.handle.trim()).slice(0, CARD_COMMS)
-  if (comms.length > 0) {
-    const ruleY = 106
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)'
-    ctx.lineWidth = 0.5
-    ctx.beginPath()
-    ctx.moveTo(textX, ruleY)
-    ctx.lineTo(CARD.width - 14, ruleY)
-    ctx.stroke()
+  if (card.comms.length === 0) return
 
-    const columnW = textW / 2
-    const tones = [AQUA, SKY, LAVENDER, PINK]
-    comms.forEach((comm, index) => {
-      const x = textX + (index % 2) * columnW
-      const y = ruleY + 14 + Math.floor(index / 2) * 12
-      const mark = commMark(comm)
-      drawMark(ctx, mark.name, x, y - 2.2, 7, tones[index % tones.length])
-      ctx.font = data(6.2)
-      ctx.fillStyle = 'rgba(255,255,255,0.72)'
-      ctx.fillText(fit(ctx, comm.handle.trim(), columnW - 13), x + 9.5, y)
-    })
-  }
+  // The comms band runs the full width, starting under the portrait rather than
+  // under the name: indenting it to the text column halved every handle, which
+  // is what was cutting them off. Bottom-anchored, so two handles sit at the
+  // foot of the card instead of leaving a hole beneath them.
+  const rows = Math.ceil(card.comms.length / 2)
+  const columnW = (CARD.width - MARGIN * 2) / 2
+  const lastRow = CARD.height - 12
+  const firstRow = lastRow - (rows - 1) * 12
+  const ruleY = firstRow - 12
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+  ctx.lineWidth = 0.5
+  ctx.beginPath()
+  ctx.moveTo(MARGIN, ruleY)
+  ctx.lineTo(CARD.width - MARGIN, ruleY)
+  ctx.stroke()
+
+  const tones = [AQUA, SKY, LAVENDER, PINK]
+  card.comms.forEach((comm, index) => {
+    const x = MARGIN + (index % 2) * columnW
+    const y = firstRow + Math.floor(index / 2) * 12
+    drawMark(ctx, commMark(comm).name, x, y - 2.2, 7, tones[index % tones.length])
+    ctx.font = data(6.2)
+    ctx.fillStyle = 'rgba(255,255,255,0.72)'
+    ctx.fillText(fit(ctx, comm.handle.trim(), columnW - 16), x + 9.5, y)
+  })
 }
 
 /**
- * The QR, dark on a light plate. Everything else on the card is neon on black;
- * this is not, because a printed code is read by whatever phone is nearest and
- * an inverted one is a coin flip on older readers.
+ * Print-safe versions of the sheet's QR gradient.
+ *
+ * The screen draws the code in the palette at full strength on black. On paper
+ * it is dark modules on a light plate, because that is the polarity every
+ * scanner agrees on — so the same four stops are taken down to where each one
+ * clears 5:1 against the plate. It reads as the sheet's code, and it scans off
+ * a cheap phone camera under bad light, which is the only place it will ever be.
  */
+const QR_STOPS = ['#00806b', '#005f9e', '#5b32a0', '#a92f7f'] as const
+
 function drawQr(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
   const { count, dots } = qrLayout(text)
   const unit = size / count
   const dot = unit * 0.44
 
-  ctx.fillStyle = INK
+  const ink = ctx.createLinearGradient(x, y, x + size, y + size)
+  QR_STOPS.forEach((stop, index) => ink.addColorStop(index / (QR_STOPS.length - 1), stop))
+
+  ctx.fillStyle = ink
   for (const [row, column] of dots) {
     ctx.beginPath()
     ctx.arc(x + (column + 0.5) * unit, y + (row + 0.5) * unit, dot, 0, Math.PI * 2)
     ctx.fill()
   }
 
+  // Rounded eyes, as on the sheet. The corner radius is well inside what the
+  // spec's tolerance for a finder pattern allows.
   const eye = (row: number, column: number) => {
-    const ex = x + column * unit
-    const ey = y + row * unit
-    ctx.strokeStyle = INK
+    const ex = x + column * unit + unit * 0.5
+    const ey = y + row * unit + unit * 0.5
+    ctx.strokeStyle = ink
     ctx.lineWidth = unit
-    ctx.strokeRect(ex + unit * 0.5, ey + unit * 0.5, unit * 6, unit * 6)
-    ctx.fillStyle = INK
-    ctx.fillRect(ex + unit * 2, ey + unit * 2, unit * 3, unit * 3)
+    ctx.beginPath()
+    ctx.roundRect(ex, ey, unit * 6, unit * 6, unit * 2)
+    ctx.stroke()
+    ctx.fillStyle = ink
+    ctx.beginPath()
+    ctx.roundRect(ex + unit * 1.5, ey + unit * 1.5, unit * 3, unit * 3, unit)
+    ctx.fill()
   }
   eye(0, 0)
   eye(0, count - QR_EYE)
   eye(count - QR_EYE, 0)
 
-  // The hex mark in the punched-out centre, which ECC-H pays for.
+  // The mark in the punched-out centre, which ECC-H pays for.
   const mid = { x: x + size / 2, y: y + size / 2 }
-  const r = unit * 3.2
-  const hex: [number, number][] = [
-    [0, -r],
-    [r * 0.87, -r * 0.5],
-    [r * 0.87, r * 0.5],
-    [0, r],
-    [-r * 0.87, r * 0.5],
-    [-r * 0.87, -r * 0.5],
-  ]
-  ctx.beginPath()
-  hex.forEach(([hx, hy], index) => {
-    if (index === 0) ctx.moveTo(mid.x + hx, mid.y + hy)
-    else ctx.lineTo(mid.x + hx, mid.y + hy)
-  })
-  ctx.closePath()
-  ctx.fillStyle = INK
+  const hex = (r: number) => {
+    const points: [number, number][] = [
+      [0, -r],
+      [r * 0.87, -r * 0.5],
+      [r * 0.87, r * 0.5],
+      [0, r],
+      [-r * 0.87, r * 0.5],
+      [-r * 0.87, -r * 0.5],
+    ]
+    ctx.beginPath()
+    points.forEach(([hx, hy], index) => {
+      if (index === 0) ctx.moveTo(mid.x + hx, mid.y + hy)
+      else ctx.lineTo(mid.x + hx, mid.y + hy)
+    })
+    ctx.closePath()
+  }
+
+  hex(unit * 3.4)
+  ctx.fillStyle = PAPER
   ctx.fill()
-  ctx.strokeStyle = LAVENDER
-  ctx.lineWidth = unit * 0.5
+  ctx.strokeStyle = ink
+  ctx.lineWidth = unit * 0.55
   ctx.stroke()
+
+  hex(unit * 1.9)
+  ctx.fillStyle = ink
+  ctx.fill()
 }
 
 function drawBack(ctx: CanvasRenderingContext2D, card: CardData) {
   drawGround(ctx)
-  drawHeader(ctx, `LVL ${card.level} · ${card.totalXp.toLocaleString()} XP`)
+  drawHeader(ctx, card.displayName.toUpperCase())
 
   const plate = 84
   const plateX = (CARD.width - plate) / 2
@@ -451,14 +525,14 @@ function drawBack(ctx: CanvasRenderingContext2D, card: CardData) {
   drawQr(ctx, `https://${card.url}`, plateX + 7, plateY + 7, plate - 14)
 
   ctx.textAlign = 'center'
-  ctx.font = display(9, 700)
   ctx.fillStyle = '#ffffff'
-  ctx.fillText(card.url, CARD.width / 2, plateY + plate + 16)
+  const url = fitFont(ctx, card.url, CARD.width - MARGIN * 2, (size) => display(size, 700), [9, 8, 7])
+  ctx.fillText(url, CARD.width / 2, plateY + plate + 16)
 
   ctx.font = data(5.4)
   ctx.fillStyle = 'rgba(255,255,255,0.42)'
   ctx.letterSpacing = '1.6px'
-  ctx.fillText('SCAN TO OPEN THE SHEET', CARD.width / 2, plateY + plate + 27)
+  ctx.fillText('SCAN TO VISIT THE PROFILE', CARD.width / 2, plateY + plate + 27)
   ctx.letterSpacing = '0px'
   ctx.textAlign = 'left'
 }

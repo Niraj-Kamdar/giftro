@@ -1,7 +1,7 @@
-// Both faces, off-screen, into one PDF.
+// Both faces of the ID card, off-screen, into one PDF.
 
 import { buildPdf, deflate, toRgb, type PdfPage } from './pdf'
-import { CARD, CARD_PX, loadCardFonts, renderCard, type CardData, type CardFace } from './render'
+import { CARD, CARD_PX, loadCardAssets, renderCard, type CardData, type CardFace } from './render'
 
 const FACES: readonly CardFace[] = ['front', 'back']
 
@@ -20,15 +20,15 @@ async function page(card: CardData, face: CardFace): Promise<PdfPage> {
 }
 
 export async function cardPdf(card: CardData): Promise<Blob> {
-  await loadCardFonts()
+  await loadCardAssets()
   const pages = await Promise.all(FACES.map((face) => page(card, face)))
   return new Blob([buildPdf(pages, CARD)], { type: 'application/pdf' })
 }
 
-/** `niraj` → `niraj-giftro-card.pdf`, so a downloads folder stays legible. */
+/** `niraj` → `niraj-giftro-id-card.pdf`, so a downloads folder stays legible. */
 export function cardFilename(card: CardData): string {
   const stem = card.handle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  return `${stem || 'giftro'}-giftro-card.pdf`
+  return `${stem || 'giftro'}-giftro-id-card.pdf`
 }
 
 export async function downloadCardPdf(card: CardData): Promise<void> {

@@ -99,14 +99,30 @@ export function BannerPanel({
 
 /* ── Scan code ──────────────────────────────────────────────────────────── */
 
-/** Compact QR plate — sits in the identity block, top right. */
-export function QrPlate({ url, size = 'h-28 w-28' }: { url: string; size?: string }) {
+/**
+ * Compact QR plate — sits in the identity block, top right.
+ *
+ * Deliberately smaller on a phone, where it shares the first row with the
+ * avatar rather than taking a band of its own: the plate is the least urgent
+ * thing above the fold, and a full-width one pushed the name off the screen.
+ * The label and the button's own label go with it — the share strip copies the
+ * same link, so what is left is the icon and the code itself.
+ */
+export function QrPlate({
+  url,
+  size = 'h-20 w-20 md:h-28 md:w-28',
+  className = '',
+}: {
+  url: string
+  size?: string
+  className?: string
+}) {
   const [copied, setCopied] = useState(false)
 
   return (
-    <div className="flex shrink-0 flex-col items-center gap-2">
+    <div className={`flex shrink-0 flex-col items-center gap-2 ${className}`}>
       <div className="cut edge p-px" style={{ '--accent': ACCENT.aqua } as React.CSSProperties}>
-        <div className="cut well p-3">
+        <div className="cut well p-2 md:p-3">
           <FancyQR text={`https://${url}`} className={size} />
         </div>
       </div>
@@ -123,10 +139,13 @@ export function QrPlate({ url, size = 'h-28 w-28' }: { url: string; size?: strin
             setTimeout(() => setCopied(false), 1400)
           }}
         >
-          <Copy className="h-3 w-3" /> {copied ? 'COPIED' : 'COPY LINK'}
+          <Copy className="h-3 w-3" />
+          <span className="hidden md:inline">{copied ? 'COPIED' : 'COPY LINK'}</span>
         </GhostButton>
       </div>
-      <span className="font-data text-[9px] tracking-wide text-white/30">SCAN TO OPEN</span>
+      <span className="hidden font-data text-[9px] tracking-wide text-white/30 md:inline">
+        SCAN TO OPEN
+      </span>
     </div>
   )
 }

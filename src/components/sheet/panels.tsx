@@ -74,10 +74,17 @@ export function IdentityBlock({
       bodyClass="relative overflow-hidden"
       delay={60}
     >
-      <div className="relative grid gap-6 p-5 md:grid-cols-[auto_1fr_auto] md:items-center md:p-6">
+      {/*
+        Three cells, placed rather than flowed, because the phone order is not
+        the desktop order: on a phone the avatar and the scan plate share the
+        first row and the name runs full width underneath, and from md the three
+        sit side by side. Explicit placement is what lets the name stay ahead of
+        the plate in the DOM in both.
+      */}
+      <div className="relative grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-5 p-5 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-6 md:p-6">
         <Avatar seed={avatarSeed(profile)} level={progression.level} pct={progression.fraction} />
 
-        <div className="min-w-0">
+        <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {profile.title && <Chip accent="aqua">{profile.title}</Chip>}
             <Chip accent="lavender">LVL {progression.level}</Chip>
@@ -94,7 +101,10 @@ export function IdentityBlock({
         </div>
 
         {/* the shareable code lives here — top right, above the fold */}
-        <QrPlate url={url} />
+        <QrPlate
+          url={url}
+          className="col-start-2 row-start-1 justify-self-end md:col-start-3 md:row-start-1"
+        />
       </div>
 
       <CommsRail items={profile.comms} />

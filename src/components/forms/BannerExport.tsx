@@ -1,15 +1,23 @@
-// The export button, under the preview it exports.
+// The export control, under the preview it exports.
 //
-// Everything about this is shaped by the encoder being slow and heavy. gif.js
-// and gifsicle-wasm are megabytes that only matter to someone who presses the
-// button, so they are behind a dynamic import rather than in the editor's
-// bundle — which is also why the progress readout is worth having at all.
+// Two paths, and the quick one is the default: press EXPORT GIF and the encoder
+// works out the settings that fit the size. Everything that shapes the *file*
+// rather than the banner — the size to hit, and the dials to hit it by hand —
+// is behind ADVANCED here, next to the button, rather than in the options
+// column. Those settings are answers to "will this fit in a README", which is a
+// question you ask at the moment you export, not while you are picking colours.
+//
+// Everything else about this is shaped by the encoder being slow and heavy.
+// gif.js and gifsicle-wasm are megabytes that only matter to someone who
+// presses the button, so they are behind a dynamic import rather than in the
+// editor's bundle — which is also why the progress readout is worth having.
 
 import { useState, type ReactNode } from 'react'
-import { Download, Loader2 } from '../icons'
+import { ChevronDown, Download, Loader2 } from '../icons'
 import type { EncoderProgress, GifResult } from '../../lib/gifEncoder'
-import type { AnimationConfig } from '../../lib/types'
-import { SecondaryButton } from './controls'
+import { BUDGET_CHOICES, type AnimationConfig } from '../../lib/types'
+import { Choice, Field, SecondaryButton, Slider } from './controls'
+import { createUpdateCompression, createUpdateGif } from './updaters'
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -44,15 +52,21 @@ function filename(config: AnimationConfig): string {
 
 export function BannerExport({
   config,
+  onChange,
   leading,
 }: {
   config: AnimationConfig
+  onChange: (config: AnimationConfig) => void
   /** Play/pause, so the two things you do to a preview share a row. */
   leading?: ReactNode
 }) {
+  const [advanced, setAdvanced] = useState(false)
   const [progress, setProgress] = useState<EncoderProgress | null>(null)
   const [result, setResult] = useState<GifResult | null>(null)
   const [error, setError] = useState('')
+
+  const updateGif = createUpdateGif(config, onChange)
+  const updateCompression = createUpdateCompression(config, onChange)
 
   const running = progress !== null && progress.phase !== 'complete'
 
@@ -91,7 +105,90 @@ export function BannerExport({
             </>
           )}
         </SecondaryButton>
+        <button
+          type="button"
+          onClick={() => setAdvanced(!advanced)}
+          aria-expanded={advanced}
+          className="cut-sm slab flex items-center gap-1.5 px-3 py-2 font-display text-[10px] tracking-[0.2em] text-white/45 transition hover:text-white/75"
+        >
+          <ChevronDown className={`h-3 w-3 transition-transform ${advanced ? 'rotate-180' : ''}`} />
+          ADVANCED
+        </button>
       </div>
+
+      {advanced && (
+        <fieldset className="cut-sm space-y-3 border border-white/10 bg-black/30 p-3">
+          <Field label="SIZE">
+            <Choice
+              options={BUDGET_CHOICES.map(({ label, value }) => ({ label, value }))}
+              // 0 stands in for "no budget" so the control can stay a set of
+              // numbers; null is not a value a radio group can carry.
+              value={config.gif.budget ?? 0}
+              onChange={(value) => updateGif('budget', value === 0 ? null : value)}
+              columns={3}
+            />
+          </Field>
+
+          {config.gif.budget !== null ? (
+            <>
+              <p className="font-data text-[10px] leading-relaxed text-white/35">
+                Frames are drawn at {Math.min(config.gif.fps, 10)} fps and colours
+                come down until the file fits. Export reports what it landed on.
+              </p>
+              {config.background.speed > 0 && (
+                <p className="font-data text-[10px] leading-relaxed text-white/35">
+                  A moving background is most of the size: every frame differs
+                  everywhere, so none of it can be shared with the one before.
+                  SPEED 0 holds it still and typically exports a tenth as large,
+                  with the colours untouched.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="font-data text-[10px] leading-relaxed text-white/35">
+                Nothing is capped. These go into the file exactly as set.
+              </p>
+              <Field label="FPS" hint="smoothness, and most of the size">
+                <Slider
+                  value={config.gif.fps}
+                  onChange={(value) => updateGif('fps', value)}
+                  min={4}
+                  max={20}
+                />
+              </Field>
+              <Field label="LOSSY" hint="0 is lossless">
+                <Slider
+                  value={config.gif.compression.lossy}
+                  onChange={(value) => updateCompression('lossy', value)}
+                  min={0}
+                  max={200}
+                />
+              </Field>
+              <Field label="COLOURS">
+                <Slider
+                  value={config.gif.compression.colors ?? 256}
+                  onChange={(value) => updateCompression('colors', value)}
+                  min={2}
+                  max={256}
+                />
+              </Field>
+              <Field label="OPTIMISE" hint="gifsicle -O, slower is smaller">
+                <Choice
+                  options={[
+                    { value: 1 as const, label: '1' },
+                    { value: 2 as const, label: '2' },
+                    { value: 3 as const, label: '3' },
+                  ]}
+                  value={config.gif.compression.optimizationLevel}
+                  onChange={(value) => updateCompression('optimizationLevel', value)}
+                  columns={3}
+                />
+              </Field>
+            </>
+          )}
+        </fieldset>
+      )}
 
       {running && (
         <div className="space-y-1">

@@ -12,7 +12,8 @@
 // org reports an impersonator — where for a person it is simply unavailable.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Hexagon, Loader2, Sparkles } from '../icons'
+import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles } from '../icons'
+import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
 import { starterBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
@@ -208,9 +209,8 @@ export function Onboarding() {
 
       <header className="relative z-10 border-b border-white/8">
         <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3">
-          <a href="/" className="flex items-center gap-2.5">
-            <Hexagon className="h-5 w-5 text-aqua-500 drop-shadow-[0_0_8px_rgba(0,245,212,0.6)]" />
-            <span className="font-display text-sm font-bold tracking-[0.32em]">GIFTRO</span>
+          <a href="/">
+            <Wordmark />
           </a>
           <span className="hidden h-4 w-px bg-white/15 sm:block" />
           <span className="hidden font-data text-[10px] tracking-[0.24em] text-white/40 sm:block">

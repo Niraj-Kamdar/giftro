@@ -3,6 +3,7 @@
 // case where the visitor is already looking at a URL they might want, so it
 // offers the handle rather than just apologising.
 import { validateHandle } from '../lib/validation/handle'
+import { Wordmark } from './Wordmark'
 
 interface Props {
   handle: string
@@ -23,11 +24,8 @@ const claimable = validateHandle(handle).ok
   </div>
 
   <div class="relative z-10 w-full max-w-lg text-center">
-    <a
-      href="/"
-      class="font-display text-sm font-bold tracking-[0.32em] text-white/70 transition hover:text-white"
-    >
-      GIFTRO
+    <a href="/" class="group inline-flex">
+      <Wordmark muted />
     </a>
 
     <div class="mt-8 font-data text-[11px] leading-relaxed text-aqua-500">

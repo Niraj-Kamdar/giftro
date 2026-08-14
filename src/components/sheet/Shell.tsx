@@ -10,7 +10,8 @@
 // link pasted into Discord is opened by first-time visitors. Removed.
 
 import { useRef, type ReactNode } from 'react'
-import { Hexagon, Pencil, Terminal } from '../icons'
+import { Pencil, Terminal } from '../icons'
+import { Wordmark } from '../Wordmark'
 
 export function Shell({
   subtitle,
@@ -53,11 +54,8 @@ export function Shell({
 
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-4 py-3">
-          <a href="/" className="flex items-center gap-2.5">
-            <Hexagon className="h-5 w-5 text-aqua-500 drop-shadow-[0_0_8px_rgba(0,245,212,0.6)]" />
-            <span className="font-display text-sm font-bold tracking-[0.32em] text-white">
-              GIFTRO
-            </span>
+          <a href="/">
+            <Wordmark />
           </a>
           <span className="hidden h-4 w-px bg-white/15 sm:block" />
           <span className="hidden font-data text-[10px] tracking-[0.24em] text-white/40 sm:block">

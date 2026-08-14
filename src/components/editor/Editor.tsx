@@ -7,7 +7,8 @@
 // only here: hiding the UI would leave the API just as open.
 
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Check, Hexagon, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
+import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
+import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
 import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
@@ -133,9 +134,8 @@ export function Editor({
 
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
-          <a href="/" className="flex items-center gap-2.5">
-            <Hexagon className="h-5 w-5 text-aqua-500 drop-shadow-[0_0_8px_rgba(0,245,212,0.6)]" />
-            <span className="font-display text-sm font-bold tracking-[0.32em]">GIFTRO</span>
+          <a href="/">
+            <Wordmark />
           </a>
           <span className="hidden h-4 w-px bg-white/15 sm:block" />
           <span className="font-data text-[10px] tracking-[0.24em] text-white/40">

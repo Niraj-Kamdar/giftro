@@ -26,7 +26,12 @@ const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : u
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {/* The PNGs shipped with the logo and nothing pointed at them: Safari and
+        the Android home screen both ignore an SVG icon. */}
     <link rel="icon" type="image/svg+xml" href="/vp.svg" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/vp16.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/vp64.png" />
+    <link rel="apple-touch-icon" href="/vp128.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     {/*

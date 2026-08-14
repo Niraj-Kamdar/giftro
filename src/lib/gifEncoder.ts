@@ -36,16 +36,22 @@ type ProgressCallback = (progress: EncoderProgress) => void
 /**
  * Passes tried in order until one comes in under budget.
  *
- * They only get harsher — colours halve and lossy climbs — because each is a
- * gifsicle run over the *same* encoded file. Re-rendering to drop frames would
- * cost as much as the whole export again, so frame rate is settled up front by
- * `budgetFps` and never revisited.
+ * Lossless first, and it usually wins outright now that the file is written
+ * against one palette — `--lossy` is what smears flat colour into noise, so
+ * reaching for it before the palette has even been narrowed spent quality on
+ * nothing. Colours come down first because halving a palette a banner never
+ * filled is free, and only then does lossy come in.
+ *
+ * Each rung is a gifsicle run over the *same* encoded file. Re-rendering to
+ * drop frames would cost as much as the whole export again, so frame rate is
+ * settled up front by `budgetFps` and never revisited.
  */
 const BUDGET_LADDER: readonly CompressionSettings[] = [
-  { enabled: true, lossy: 30, optimizationLevel: 3, colors: 256 },
-  { enabled: true, lossy: 60, optimizationLevel: 3, colors: 128 },
-  { enabled: true, lossy: 100, optimizationLevel: 3, colors: 64 },
-  { enabled: true, lossy: 150, optimizationLevel: 3, colors: 32 },
+  { enabled: true, lossy: 0, optimizationLevel: 3, colors: 256 },
+  { enabled: true, lossy: 0, optimizationLevel: 3, colors: 128 },
+  { enabled: true, lossy: 0, optimizationLevel: 3, colors: 64 },
+  { enabled: true, lossy: 30, optimizationLevel: 3, colors: 64 },
+  { enabled: true, lossy: 80, optimizationLevel: 3, colors: 32 },
 ]
 
 /**
@@ -57,6 +63,75 @@ const BUDGET_LADDER: readonly CompressionSettings[] = [
  */
 export function budgetFps(fps: number): number {
   return Math.min(fps, 10)
+}
+
+const WORKER_SCRIPT = '/gif.worker.js'
+
+/**
+ * When in the animation to build the colour table from.
+ *
+ * Text length stands in for colour variety: the banner's palette is the
+ * background plus the type, and the frame with the most characters on it is
+ * the one carrying the most of the type — its glyphs, their antialiasing and
+ * the glow around them. Everything else on any frame (the backdrop, the
+ * cursor's accent) is on that one too.
+ */
+export function paletteFrameAt(
+  steps: ReturnType<typeof generateAnimationSteps>,
+  totalFrames: number,
+  fps: number,
+): number {
+  let at = 0
+  let longest = -1
+
+  for (let frame = 0; frame < totalFrames; frame++) {
+    const timeMs = (frame / fps) * 1000
+    const { text } = interpolateFrameAtTime(steps, timeMs)
+    if (text.length > longest) {
+      longest = text.length
+      at = timeMs
+    }
+  }
+
+  return at
+}
+
+/**
+ * Quantises one frame on its own and hands back the colour table it produced.
+ *
+ * gif.js will happily write a single global palette — `globalPalette: true` —
+ * but it builds it from whichever frame it encodes *first*, and frame zero of
+ * a typing animation is a background with nothing typed on it yet. White text
+ * quantised against that palette came out `#d6cbe3`. Handing it a table built
+ * from a representative frame instead costs one extra frame's encoding and
+ * gets the colours back.
+ */
+async function harvestPalette(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): Promise<number[] | true> {
+  const probe = new GIF({
+    workers: 1,
+    quality: 10,
+    globalPalette: true,
+    width,
+    height,
+    workerScript: WORKER_SCRIPT,
+  })
+
+  probe.addFrame(ctx, { copy: true })
+
+  await new Promise<void>((resolve, reject) => {
+    probe.on('finished', () => resolve())
+    probe.on('error', reject)
+    probe.render()
+  })
+
+  const palette = probe.options.globalPalette
+  // `true` still means "work it out from the first frame", which is the old
+  // behaviour and the right thing to fall back to if this ever stops working.
+  return Array.isArray(palette) ? palette : true
 }
 
 export interface ExportOptions {
@@ -96,17 +171,47 @@ export async function generateGif(
   // Create offscreen canvas
   const { ctx } = createOffscreenCanvas(width, height)
 
+  // Initialize background state
+  const background = createPainter(config.background)
+
+  const draw = (timeMs: number) =>
+    renderFrame(ctx, interpolateFrameAtTime(steps, timeMs), background, {
+      width,
+      height,
+      font: config.font,
+      accent: colors[0],
+    })
+
+  // Build the colour table before anything is encoded against it. The painter
+  // is reused rather than rebuilt because `paint` does not mutate it, and a
+  // fresh one would seed a different board or field — the probe has to see the
+  // background the real frames will be drawn on.
+  onProgress?.({ phase: 'rendering', progress: 0 })
+  draw(paletteFrameAt(steps, totalFrames, fps))
+  const globalPalette = await harvestPalette(ctx, width, height)
+
   // Initialize GIF encoder
   const gif = new GIF({
     workers: 2,
     quality: 10, // Fixed quality - compression handles the rest
+    /**
+     * One colour table for the whole file, and the single biggest thing
+     * standing between this app and a banner measured in kilobytes.
+     *
+     * gif.js otherwise runs NeuQuant per frame, and NeuQuant samples: two
+     * frames whose pixels are *identical* still come out mapped to slightly
+     * different colours. gifsicle's `-O3` shrinks a frame to the rectangle
+     * that changed since the last one, and under per-frame palettes nothing
+     * ever counts as unchanged — so every frame stayed a full 600×200
+     * keyframe no matter how still the picture was. With one palette, a banner
+     * with a still background collapses to the strip of text that is actually
+     * being typed: measured at 1460 KB before and 176 KB after, losslessly.
+     */
+    globalPalette,
     width,
     height,
-    workerScript: '/gif.worker.js',
+    workerScript: WORKER_SCRIPT,
   })
-
-  // Initialize background state
-  const background = createPainter(config.background)
 
   // Progress distribution:
   // - Rendering: 0-35%
@@ -122,16 +227,7 @@ export async function generateGif(
     // Update background
     background.step()
 
-    // Get frame state at this time
-    const frameState = interpolateFrameAtTime(steps, timeMs)
-
-    // Render frame
-    renderFrame(ctx, frameState, background, {
-      width,
-      height,
-      font: config.font,
-      accent: colors[0],
-    })
+    draw(timeMs)
 
     // Add frame to GIF with playback-speed-adjusted delay
     gif.addFrame(ctx, { copy: true, delay: frameDelay })

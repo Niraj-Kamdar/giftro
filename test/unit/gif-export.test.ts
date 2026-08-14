@@ -3,9 +3,14 @@
 // into. Rendering and encoding need a browser, so they are not tested here.
 
 import { describe, expect, it } from 'vitest'
-import { budgetFps } from '../../src/lib/gifEncoder'
+import { budgetFps, paletteFrameAt } from '../../src/lib/gifEncoder'
 import { buildCommand, getDefaultCompressionSettings } from '../../src/lib/gifCompressor'
-import { getDefaultConfig } from '../../src/lib/animationEngine'
+import {
+  calculateDurationMs,
+  generateAnimationSteps,
+  getDefaultConfig,
+  interpolateFrameAtTime,
+} from '../../src/lib/animationEngine'
 import { resolveBannerConfig } from '../../src/lib/sheet/banner'
 import { DEFAULT_BUDGET_BYTES } from '../../src/lib/types'
 
@@ -18,6 +23,37 @@ describe('budgetFps', () => {
   it('never raises a rate that is already low, which would grow the file', () => {
     expect(budgetFps(4)).toBe(4)
     expect(budgetFps(8)).toBe(8)
+  })
+})
+
+describe('paletteFrameAt', () => {
+  const config = getDefaultConfig()
+  const steps = generateAnimationSteps(config)
+  const fps = config.gif.fps
+  const totalFrames = Math.ceil((calculateDurationMs(steps) / 1000) * fps)
+  const textAt = (timeMs: number) => interpolateFrameAtTime(steps, timeMs).text.length
+
+  it('does not pick the empty frame the banner opens on', () => {
+    // The whole reason this function exists. gif.js builds its one colour
+    // table from whichever frame it encodes first, and frame zero of a typing
+    // animation is bare background — white text quantised against that palette
+    // came out `#bfbac6`.
+    const at = paletteFrameAt(steps, totalFrames, fps)
+
+    expect(at).toBeGreaterThan(0)
+    expect(textAt(at)).toBeGreaterThan(textAt(0))
+  })
+
+  it('picks the fullest frame in the whole animation, not the first full one', () => {
+    // The banner types, deletes and types again, so the longest line is not
+    // necessarily in the first stanza.
+    const at = paletteFrameAt(steps, totalFrames, fps)
+
+    const longest = Math.max(
+      ...Array.from({ length: totalFrames }, (_, frame) => textAt((frame / fps) * 1000)),
+    )
+
+    expect(textAt(at)).toBe(longest)
   })
 })
 

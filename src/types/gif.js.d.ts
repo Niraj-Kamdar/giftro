@@ -9,6 +9,12 @@ declare module 'gif.js' {
     background?: string
     transparent?: string | null
     dither?: boolean | string
+    /**
+     * `true` quantises the first frame and reuses its palette for the rest;
+     * an array supplies one outright. Off, every frame carries a local colour
+     * table of its own.
+     */
+    globalPalette?: boolean | number[]
   }
 
   interface AddFrameOptions {
@@ -19,6 +25,12 @@ declare module 'gif.js' {
 
   class GIF {
     constructor(options: GIFOptions)
+    /**
+     * Live options. `globalPalette: true` is replaced by the colour table
+     * itself once the first frame has been encoded, which is the only way to
+     * get a palette back out for reuse in a second render.
+     */
+    options: GIFOptions
     addFrame(
       element: HTMLCanvasElement | CanvasRenderingContext2D | ImageData,
       options?: AddFrameOptions

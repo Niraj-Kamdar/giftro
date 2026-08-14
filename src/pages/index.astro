@@ -8,26 +8,44 @@ import { BannerDemo } from '../components/landing/BannerDemo'
 
 const SHEET_PARTS = [
   {
+    accent: '#00bbf9',
+    title: 'IDENTITY',
+    body: 'Your name, your role, a line about yourself, and every handle you own — X, GitHub, Telegram, your site — as icons instead of pasted URLs. The link-in-bio part, done properly.',
+  },
+  {
     accent: '#f15bb5',
     title: 'QUEST LOG',
-    body: 'Post what you shipped — projects and writing. Each one is worth flat XP, and XP is what levels you. No modifiers, no curve to reverse-engineer.',
+    body: 'Post the projects and writing you want seen, and pin the few that should land first. Pinning is curation — the rest still counts toward your XP.',
+  },
+  {
+    accent: '#fee440',
+    title: 'BADGES',
+    body: 'The part you do not write yourself. The communities you belong to issue memberships, attendance and awards; you wear them, and they carry XP. Issuance not built yet.',
   },
   {
     accent: '#9b5de5',
     title: 'ANIMATED BANNER',
     body: 'The typing intro Giftro started as, still here. It sits at the top of your sheet, and it drops into a GitHub README as a GIF.',
   },
-  {
-    accent: '#fee440',
-    title: 'BADGES',
-    body: 'The part you do not write yourself. Organisations issue memberships, attendance and awards; you claim them and choose which to wear. Not built yet.',
-  },
+]
+
+// Both halves of the XP model. Badge values are the design, not live numbers —
+// nothing issues badges yet, so no sheet scores any of these.
+const POSTED_XP = [
+  { label: 'PROJECT', value: '500', accent: '#00f5d4' },
+  { label: 'CONTENT', value: '300', accent: '#f15bb5' },
+]
+
+const ISSUED_XP = [
+  { label: 'AWARD', value: '500', accent: '#fee440' },
+  { label: 'MEMBERSHIP', value: '250', accent: '#00bbf9' },
+  { label: 'ATTENDANCE', value: '100', accent: '#9b5de5' },
 ]
 ---
 
 <Base
-  title="Giftro — a character sheet for what you've shipped"
-  description="Post your work, level up, and share one page. Free, no wallet required."
+  title="Giftro — gamify your web3 identity"
+  description="Your intro, your links, the work you pin and the badges your communities issue — one page. Free to list, no wallet required."
   canonical="/"
 >
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -64,20 +82,19 @@ const SHEET_PARTS = [
           <span
             class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500"
           >
-            FREE · NO WALLET REQUIRED
+            FREE TO LIST · NO WALLET REQUIRED
           </span>
 
           <h1
             class="mt-5 font-display text-4xl leading-[1.05] font-bold tracking-tight md:text-6xl"
           >
-            A character sheet<br />for what you've <span
-              class="text-lavender-500">shipped</span
-            >.
+            Gamify your<br /><span class="text-lavender-500">web3</span> identity.
           </h1>
 
           <p class="mt-5 max-w-md text-[16px] leading-relaxed text-white/60">
-            Post your projects and writing, watch the bar fill, and share one page that
-            actually says what you do. Everything on it is yours to edit.
+            Your intro, your links, the work you pin, and the badges your communities
+            issue you — one page, styled as a character sheet instead of a list of URLs.
+            Level up as it fills.
           </p>
 
           <div class="mt-8">
@@ -102,10 +119,10 @@ const SHEET_PARTS = [
           What's on a sheet
         </h2>
         <p class="mt-2 max-w-lg text-[15px] leading-relaxed text-white/55">
-          Three things. Two of them you write yourself.
+          Four things. Three of them you write yourself.
         </p>
 
-        <div class="mt-8 grid gap-3 md:grid-cols-3">
+        <div class="mt-8 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           {
             SHEET_PARTS.map((part) => (
               <article
@@ -128,33 +145,149 @@ const SHEET_PARTS = [
 
       <!-- how levelling works -->
       <section class="border-t border-white/8 py-14 md:py-20">
-        <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+        <div class="max-w-lg">
+          <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
+            Two ways to earn XP
+          </h2>
+          <p class="mt-3 text-[15px] leading-relaxed text-white/60">
+            What you post, and what a community issues you. Both count, because an award
+            someone else handed you is more proof of work than a line you typed — not
+            less. A thousand XP is a level.
+          </p>
+        </div>
+
+        <div class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
+          <div>
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">
+              YOU POST
+            </h3>
+            <dl class="mt-2 grid grid-cols-2 gap-2">
+              {
+                POSTED_XP.map((row) => (
+                  <div class="slab cut-sm p-4 text-center">
+                    <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">
+                      {row.label}
+                    </dt>
+                    <dd
+                      class="mt-1 font-display text-2xl font-bold"
+                      style={`color: ${row.accent}`}
+                    >
+                      {row.value}
+                    </dd>
+                  </div>
+                ))
+              }
+            </dl>
+          </div>
+
+          <div>
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">
+              AN ORG ISSUES
+            </h3>
+            <dl class="mt-2 grid grid-cols-3 gap-2">
+              {
+                ISSUED_XP.map((row) => (
+                  <div class="slab cut-sm p-4 text-center">
+                    <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">
+                      {row.label}
+                    </dt>
+                    <dd
+                      class="mt-1 font-display text-2xl font-bold"
+                      style={`color: ${row.accent}`}
+                    >
+                      {row.value}
+                    </dd>
+                  </div>
+                ))
+              }
+            </dl>
+          </div>
+
+          <div class="lg:w-32">
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">A LEVEL</h3>
+            <div class="slab cut-sm mt-2 p-4 text-center">
+              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">XP</dt>
+              <dd class="mt-1 font-display text-2xl font-bold text-lavender-500">1k</dd>
+            </div>
+          </div>
+        </div>
+
+        <p class="mt-5 max-w-2xl font-data text-[11px] leading-relaxed text-white/35">
+          Pinning is curation, so hiding a quest doesn't deflate your level either.
+          Badge XP lands with issuance — nothing issues badges yet.
+        </p>
+      </section>
+
+      <!-- the network it becomes -->
+      <section class="border-t border-white/8 py-14 md:py-20">
+        <div class="grid gap-8 lg:grid-cols-2 lg:items-center">
           <div>
             <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-              Posting is the only lever
+              A dictionary of people in web3
             </h2>
             <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
-              A project is 500 XP, a piece of writing is 300, and a thousand XP is a level.
-              That is the whole system. Badges are worn, not scored — no organisation can
-              inflate your level, and pinning a quest is curation, so hiding one doesn't
-              deflate it either.
+              One sheet is a better link-in-bio. All of them together are an index of who
+              is actually in this space and which communities they belong to — because a
+              badge is a claim someone else backed, not one you wrote about yourself.
             </p>
           </div>
 
-          <dl class="grid grid-cols-3 gap-2 lg:w-80">
-            <div class="slab cut-sm p-4 text-center">
-              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">PROJECT</dt>
-              <dd class="mt-1 font-display text-2xl font-bold text-aqua-500">500</dd>
+          <ul class="grid gap-2">
+            <li class="slab cut-sm flex items-baseline gap-3 p-4">
+              <span class="font-data text-[10px] tracking-[0.18em] text-aqua-500">01</span>
+              <span class="text-[14px] leading-relaxed text-white/60">
+                Communities award badges to the people who showed up, built, or won.
+              </span>
+            </li>
+            <li class="slab cut-sm flex items-baseline gap-3 p-4">
+              <span class="font-data text-[10px] tracking-[0.18em] text-sky-500">02</span>
+              <span class="text-[14px] leading-relaxed text-white/60">
+                Search finds people by the orgs they belong to, and orgs by the people
+                wearing them. <span class="text-white/35">Coming later.</span>
+              </span>
+            </li>
+            <li class="slab cut-sm flex items-baseline gap-3 p-4">
+              <span class="font-data text-[10px] tracking-[0.18em] text-lavender-500">
+                03
+              </span>
+              <span class="text-[14px] leading-relaxed text-white/60">
+                Connecting with someone stops being a cold DM into the void.
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- minting -->
+      <section class="border-t border-white/8 py-14 md:py-20">
+        <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <div>
+            <span
+              class="cut-sm inline-flex items-center gap-1.5 border border-banana-500/35 bg-banana-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-banana-500"
+            >
+              OPTIONAL · THE ONLY PAID PART
+            </span>
+            <h2 class="mt-5 font-display text-2xl font-bold tracking-tight md:text-3xl">
+              Etch it into Solana
+            </h2>
+            <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
+              Listing is free forever. The one thing you pay for is minting: generate the
+              NFT and your sheet is written on-chain and bound to your account — aura
+              farming, except the receipts are permanent. Skip it and nothing on your page
+              stops working.
+            </p>
+          </div>
+
+          <div class="slab cut-sm p-5 lg:w-64">
+            <div class="font-data text-[10px] tracking-[0.2em] text-white/35">PRICING</div>
+            <div class="mt-3 flex items-baseline gap-2">
+              <span class="font-display text-3xl font-bold text-aqua-500">FREE</span>
+              <span class="font-data text-[11px] text-white/45">to list</span>
             </div>
-            <div class="slab cut-sm p-4 text-center">
-              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">CONTENT</dt>
-              <dd class="mt-1 font-display text-2xl font-bold text-pink-500">300</dd>
+            <div class="mt-3 border-t border-white/8 pt-3 font-data text-[11px] leading-relaxed text-white/45">
+              Pay only when you mint. Not built yet.
             </div>
-            <div class="slab cut-sm p-4 text-center">
-              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">LEVEL</dt>
-              <dd class="mt-1 font-display text-2xl font-bold text-lavender-500">1k</dd>
-            </div>
-          </dl>
+          </div>
         </div>
       </section>
 
@@ -176,7 +309,7 @@ const SHEET_PARTS = [
       <div
         class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-6 font-data text-[10px] tracking-[0.2em] text-white/25 md:px-6"
       >
-        <span>FORGED WITH GIFTRO</span>
+        <span>BUILT BY METASQUARE LABS</span>
         <span class="flex-1"></span>
         <a href="/preview" class="transition hover:text-white/50">EXAMPLE SHEET</a>
         <a href="/new" class="transition hover:text-white/50">NEW SHEET</a>

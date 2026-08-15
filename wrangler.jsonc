@@ -19,19 +19,17 @@
   // way round to be wrong while Access is not set up.
   // The Privy app that verifies wallet identity for profile/quest ownership.
   //
-  // Both are public identifiers rather than secrets: the app id is meant to be
-  // embedded in client code, and the verification key is a public key — it
-  // verifies signatures, it cannot produce them. PRIVY_VERIFICATION_KEY is the
-  // ES256 (P-256) public key from Configuration > App settings, as a JSON Web
-  // Key, stored here as its JSON-stringified form.
+  // A public identifier rather than a secret — meant to be embedded in client
+  // code too. Verification itself fetches Privy's published keys from
+  // `https://auth.privy.io/api/v1/apps/<PRIVY_APP_ID>/jwks.json`, the same
+  // shape as the Access verifier above, so there is no separate key to store.
   //
   // Empty means every request is unauthenticated, which fails toward "nobody
   // can edit anything" rather than toward "anybody can."
   "vars": {
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
-    "PRIVY_APP_ID": "",
-    "PRIVY_VERIFICATION_KEY": ""
+    "PRIVY_APP_ID": "cmstnjcsk00830cjr72b9bciz"
   },
 
   "d1_databases": [

@@ -1,7 +1,8 @@
 /**
  * Privy identity tokens, verified here rather than trusted — same reasoning as
  * `access.ts`: presence of the header proves nothing, only a valid signature
- * does.
+ * does. The shape mirrors `access.ts` closely: a cached JWKS fetch, an
+ * injectable fetcher and clock, `alg` pinned rather than read.
  *
  * This verifies the *identity* token, not the *access* token. The access
  * token's payload carries only the user's Privy DID (`sub`); the identity
@@ -9,21 +10,20 @@
  * Solana wallet address actually lives. Verifying the identity token means
  * ownership checks never need a second network call to Privy's server API
  * just to learn which wallet a request is from.
- *
- * Unlike Access, Privy documents no live JWKS endpoint for this — the
- * verification key is a single ES256 (P-256) public key, copied once from
- * the Privy Dashboard (Configuration > App settings) into `PrivyConfig`.
- * That makes this verifier fully synchronous: no key fetch, no cache, no
- * `JwksFetcher` to inject — only the clock needs to be injectable for tests.
  */
 
 import { decodeBase64Url, decodeJson } from './jwt'
 
 export type PrivyConfig = {
-  /** The Privy app id — checked against the token's `aud`. */
+  /** The Privy app id — both the JWKS URL and the token's `aud` are keyed on this. */
   appId: string
-  /** The ES256 (P-256) public key from Configuration > App settings, as a JWK. */
-  verificationKey: JsonWebKey
+  /**
+   * Overrides the JWKS fetch. Bundled into the config rather than threaded as
+   * its own parameter, so every handler between a route file and this
+   * verifier — there are several — stays untouched; only test call sites ever
+   * set it.
+   */
+  jwks?: PrivyJwksFetcher
 }
 
 export type PrivyIdentity = {
@@ -33,19 +33,44 @@ export type PrivyIdentity = {
   walletAddress: string
 }
 
+type Jwks = { keys: JsonWebKey[] }
+
+/** Injectable so the verifier is testable without a network or a real app. */
+export type PrivyJwksFetcher = (appId: string) => Promise<Jwks>
+
+const CACHE_TTL_MS = 60 * 60 * 1000
+let cached: { appId: string; jwks: Jwks; at: number } | null = null
+
+const fetchJwks: PrivyJwksFetcher = async (appId) => {
+  if (cached && cached.appId === appId && Date.now() - cached.at < CACHE_TTL_MS) {
+    return cached.jwks
+  }
+
+  const response = await fetch(`https://auth.privy.io/api/v1/apps/${appId}/jwks.json`)
+  if (!response.ok) throw new Error(`Privy JWKS returned ${response.status}`)
+
+  const jwks = (await response.json()) as Jwks
+  cached = { appId, jwks, at: Date.now() }
+  return jwks
+}
+
 const CLOCK_SKEW_SECONDS = 60
 
 /**
  * Returns the identity the token proves, or `null` for anything else — an
- * invalid signature, a wallet-less account, an expired token. Never throws:
- * there is no network call in here to fail with anything other than a
- * rejection.
+ * invalid signature, a wallet-less account, an expired token. Only throws for
+ * a broken key fetch, which is an outage rather than a rejection.
  */
 export async function verifyPrivyIdentityToken(
   token: string,
   config: PrivyConfig,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<PrivyIdentity | null> {
+  // An unconfigured deployment (empty PRIVY_APP_ID) has no app to check a
+  // token against — reject up front rather than fetching a malformed JWKS
+  // URL on every request.
+  if (!config.appId) return null
+
   const parts = token.split('.')
   if (parts.length !== 3) return null
 
@@ -55,20 +80,17 @@ export async function verifyPrivyIdentityToken(
   if (!header || !payload) return null
 
   // Pinned, not read — same reasoning as access.ts's `alg` check.
-  if (header.alg !== 'ES256') return null
+  if (header.alg !== 'ES256' || typeof header.kid !== 'string') return null
 
-  // An unconfigured deployment (empty PRIVY_VERIFICATION_KEY) has nothing
-  // valid to import — that must reject every token, not throw a 500 on the
-  // first authenticated request.
+  const { keys } = await (config.jwks ?? fetchJwks)(config.appId)
+  const jwk = keys.find((key) => (key as { kid?: string }).kid === header.kid)
+  if (!jwk) return null
+
   let key: CryptoKey
   try {
-    key = await crypto.subtle.importKey(
-      'jwk',
-      config.verificationKey,
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['verify'],
-    )
+    key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'verify',
+    ])
   } catch {
     return null
   }
@@ -131,20 +153,10 @@ function extractSolanaWalletAddress(rawLinkedAccounts: unknown): string | null {
 /**
  * Every mutating profile/quest/org-request route needs a `PrivyConfig`, so
  * this is the one place that turns the raw `vars` (typed as the literal `""`
- * they hold until the Privy app is configured — see `wrangler.jsonc`) into
- * one. `verificationKey` is stored JSON-stringified because `vars` values are
- * plain strings.
+ * it holds until the Privy app is configured — see `wrangler.jsonc`) into one.
  */
-export function privyConfigFromEnv(env: {
-  PRIVY_APP_ID: string
-  PRIVY_VERIFICATION_KEY: string
-}): PrivyConfig {
-  return {
-    appId: env.PRIVY_APP_ID,
-    verificationKey: env.PRIVY_VERIFICATION_KEY
-      ? (JSON.parse(env.PRIVY_VERIFICATION_KEY) as JsonWebKey)
-      : ({} as JsonWebKey),
-  }
+export function privyConfigFromEnv(env: { PRIVY_APP_ID: string }): PrivyConfig {
+  return { appId: env.PRIVY_APP_ID }
 }
 
 /**

@@ -16,11 +16,12 @@ import {
 
 const APP_ID = 'clx00000000000000000000'
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
+const KID = 'test-key'
 const NOW = 1_800_000_000
 
 let keys: CryptoKeyPair
 let other: CryptoKeyPair
-let verificationKey: JsonWebKey
+let jwks: (kid?: string) => Promise<{ keys: JsonWebKey[] }>
 
 const validPayload = {
   iss: 'privy.io',
@@ -37,12 +38,16 @@ const validPayload = {
 beforeAll(async () => {
   keys = await generatePrivyKeyPair()
   other = await generatePrivyKeyPair()
-  verificationKey = await exportPrivyVerificationKey(keys.publicKey)
+
+  const jwk = await exportPrivyVerificationKey(keys.publicKey)
+  jwks = async (kid = KID) => ({ keys: [{ ...jwk, kid, alg: 'ES256', use: 'sig' }] })
 })
 
-const config = () => ({ appId: APP_ID, verificationKey })
-const mint = (payload: Record<string, unknown>, key: CryptoKey = keys.privateKey) =>
-  mintPrivyToken(payload, { key })
+const config = () => ({ appId: APP_ID, jwks: () => jwks() })
+const mint = (
+  payload: Record<string, unknown>,
+  options: { header?: Record<string, unknown>; key?: CryptoKey } = {},
+) => mintPrivyToken(payload, { key: keys.privateKey, ...options })
 const verify = (token: string) => verifyPrivyIdentityToken(token, config(), NOW)
 
 describe('verifyPrivyIdentityToken', () => {
@@ -56,7 +61,11 @@ describe('verifyPrivyIdentityToken', () => {
   })
 
   it('rejects a token signed by another key', async () => {
-    expect(await verify(await mint(validPayload, other.privateKey))).toBeNull()
+    expect(await verify(await mint(validPayload, { key: other.privateKey }))).toBeNull()
+  })
+
+  it('rejects a token whose kid names no published key', async () => {
+    expect(await verify(await mint(validPayload, { header: { kid: 'not-ours' } }))).toBeNull()
   })
 
   it('rejects a token from another issuer', async () => {
@@ -73,7 +82,7 @@ describe('verifyPrivyIdentityToken', () => {
     const [, payload, signature] = token.split('.')
 
     for (const alg of ['none', 'HS256']) {
-      const header = encode({ alg, typ: 'JWT' })
+      const header = encode({ alg, kid: KID, typ: 'JWT' })
       expect(await verify(`${header}.${payload}.${signature}`)).toBeNull()
     }
   })
@@ -100,6 +109,11 @@ describe('verifyPrivyIdentityToken', () => {
     for (const token of ['', 'not.a.token', 'only-one-part', 'a.b.c.d']) {
       expect(await verify(token)).toBeNull()
     }
+  })
+
+  it('rejects every token when the app id is not configured', async () => {
+    const token = await mint(validPayload)
+    expect(await verifyPrivyIdentityToken(token, { appId: '', jwks: () => jwks() }, NOW)).toBeNull()
   })
 })
 

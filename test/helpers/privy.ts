@@ -24,11 +24,13 @@ export function walletLinkedAccount(address: string): Record<string, unknown> {
   return { type: 'wallet', chain_type: 'solana', address }
 }
 
+const KID = 'test-key'
+
 export async function mintPrivyToken(
   payload: Record<string, unknown>,
   options: { header?: Record<string, unknown>; key: CryptoKey },
 ): Promise<string> {
-  const header = { alg: 'ES256', typ: 'JWT', ...options.header }
+  const header = { alg: 'ES256', typ: 'JWT', kid: KID, ...options.header }
   const body = `${encode(header)}.${encode(payload)}`
 
   const signature = await crypto.subtle.sign(
@@ -51,11 +53,20 @@ const APP_ID = 'test-app'
  * One throwaway signing key + `PrivyConfig` per test file, with a
  * `walletToken` shorthand for "an identity token proving this wallet" — every
  * ownership-gate integration test needs exactly this, so it is built once
- * here rather than repeated per file.
+ * here rather than repeated per file. The config's `jwks` is the real Privy
+ * app's own throwaway-key stand-in: no test ever calls the live
+ * `auth.privy.io` endpoint or needs Privy's actual private key.
  */
 export async function createPrivyFixture() {
   const keys = await generatePrivyKeyPair()
-  const config = { appId: APP_ID, verificationKey: await exportPrivyVerificationKey(keys.publicKey) }
+  const jwk = await exportPrivyVerificationKey(keys.publicKey)
+  const config = {
+    appId: APP_ID,
+    jwks: async (appId: string) => {
+      if (appId !== APP_ID) return { keys: [] }
+      return { keys: [{ ...jwk, kid: KID, alg: 'ES256', use: 'sig' }] }
+    },
+  }
 
   const walletToken = (walletAddress: string, overrides: Record<string, unknown> = {}) => {
     const now = Math.floor(Date.now() / 1000)

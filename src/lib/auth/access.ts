@@ -15,6 +15,8 @@
  * serves many requests, and Access rotates keys on the order of weeks.
  */
 
+import { decodeBase64Url, decodeJson } from './jwt'
+
 export type AccessConfig = {
   /** e.g. `giftro.cloudflareaccess.com` — the team domain, no scheme. */
   teamDomain: string
@@ -47,25 +49,6 @@ const fetchJwks: JwksFetcher = async (teamDomain) => {
   const jwks = (await response.json()) as Jwks
   cached = { teamDomain, jwks, at: Date.now() }
   return jwks
-}
-
-function decodeBase64Url(part: string): ArrayBuffer {
-  const padded = part.replace(/-/g, '+').replace(/_/g, '/')
-  const binary = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, '='))
-
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes.buffer
-}
-
-function decodeJson(part: string): Record<string, unknown> | null {
-  try {
-    return JSON.parse(new TextDecoder().decode(decodeBase64Url(part))) as Record<string, unknown>
-  } catch {
-    return null
-  }
 }
 
 /** Tokens are minted and consumed by the same edge, so the allowance is small. */

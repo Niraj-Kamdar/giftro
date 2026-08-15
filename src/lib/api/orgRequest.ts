@@ -7,6 +7,8 @@
  * the Worker where every admin route passes through it — see `src/middleware.ts`.
  */
 
+import type { PrivyConfig } from '../auth/privy'
+import { resolveAuthenticatedWallet } from '../auth/ownership'
 import {
   approveOrgRequest,
   findOrgRequestById,
@@ -23,14 +25,20 @@ const STATUSES: readonly OrgRequestStatus[] = ['PENDING', 'APPROVED', 'REJECTED'
 export async function handleCreateOrgRequest(
   db: D1Database,
   request: Request,
+  config: PrivyConfig,
 ): Promise<Response> {
+  // The requester's wallet becomes the org's admin if this is later approved,
+  // so filing needs a connected wallet even though the decision itself does not.
+  const auth = await resolveAuthenticatedWallet(request, config)
+  if (!auth.ok) return auth.response
+
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
 
   const parsed = parseOrgRequestCreate(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const created = await insertOrgRequest(db, parsed.value)
+  const created = await insertOrgRequest(db, parsed.value, auth.wallet.walletAddress)
   return json(created, 201, { location: `/api/admin/org-request/${created.id}` })
 }
 

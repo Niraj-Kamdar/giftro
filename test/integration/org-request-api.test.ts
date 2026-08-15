@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { handleCreateProfile, handleGetProfile } from '../../src/lib/api/profile'
 import {
   handleCreateOrgRequest,
@@ -9,6 +9,7 @@ import {
 import type { OrgRequest } from '../../src/lib/db/orgRequest'
 import type { Profile } from '../../src/lib/db/profile'
 import { expectStatus, post, truncate, type ApiErrorBody } from '../helpers/api'
+import { authHeaders, createPrivyFixture } from '../helpers/privy'
 
 const db = () => env.DB
 
@@ -21,13 +22,31 @@ const REQUEST = {
   note: 'Regional guild. Happy to verify from the org X account.',
 }
 
-const file = (body: unknown = REQUEST) => handleCreateOrgRequest(db(), post(body))
+const ORG_FILER_WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
+
+let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+
+beforeAll(async () => {
+  privy = await createPrivyFixture()
+})
+
+const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+
+const file = async (body: unknown = REQUEST, wallet = ORG_FILER_WALLET) =>
+  handleCreateOrgRequest(db(), post(body, await headersFor(wallet)), privy.config)
 const list = (query = '') =>
   handleListOrgRequests(db(), new URL(`https://giftro.dev/api/admin/org-requests${query}`))
 const decide = (id: string, body: unknown) => handleDecideOrgRequest(db(), id, post(body))
 
-const claim = (handle: string, displayName = 'SOMEONE') =>
-  handleCreateProfile(db(), post({ handle, kind: 'USER', displayName, joinedOn: '2021-03-01' }))
+// Each call defaults to its own fresh wallet — these exist to set up an
+// incumbent profile to test against, not to test ownership themselves, and a
+// test that claims two different handles needs two different wallets anyway.
+const claim = async (handle: string, displayName = 'SOMEONE', wallet = crypto.randomUUID()) =>
+  handleCreateProfile(
+    db(),
+    post({ handle, kind: 'USER', displayName, joinedOn: '2021-03-01' }, await headersFor(wallet)),
+    privy.config,
+  )
 
 beforeEach(() => truncate(db()))
 
@@ -43,6 +62,12 @@ describe('POST /api/org-request', () => {
       claimedBy: null,
     })
     expect(created.profile).toMatchObject({ handle: 'superteam-th', kind: 'ORG' })
+  })
+
+  it('rejects a request with no wallet at all', async () => {
+    const response = await handleCreateOrgRequest(db(), post(REQUEST), privy.config)
+    const body = await expectStatus<ApiErrorBody>(response, 401)
+    expect(body.error.code).toBe('UNAUTHORIZED')
   })
 
   // The whole reason the queue exists: an org whose name is already somebody
@@ -125,6 +150,7 @@ describe('POST /api/admin/org-request/:id', () => {
       displayName: 'SUPERTEAM THAILAND',
       bio: 'Builders in Bangkok.',
       title: 'REGIONAL GUILD',
+      ownerId: ORG_FILER_WALLET,
     })
 
     const sheet = await expectStatus<Profile>(await handleGetProfile(db(), 'superteam-th'), 200)

@@ -13,6 +13,8 @@ export type Profile = {
   bannerConfig: Record<string, unknown> | null
   bannerUrl: string | null
   ogUrl: string | null
+  /** The wallet address that can edit this profile. `null` until claimed. */
+  ownerId: string | null
   /** Bumped by every write that changes what this profile renders, quests included. */
   rev: number
   createdAt: string
@@ -32,6 +34,7 @@ export type ProfileRow = {
   banner_config: string | null
   banner_url: string | null
   og_url: string | null
+  owner_id: string | null
   rev: number
   created_at: string
   updated_at: string
@@ -83,6 +86,7 @@ export function toProfile(row: ProfileRow): Profile {
     bannerConfig: decodeJson<Record<string, unknown> | null>(row.banner_config, null),
     bannerUrl: row.banner_url,
     ogUrl: row.og_url,
+    ownerId: row.owner_id,
     rev: row.rev,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -105,6 +109,48 @@ export async function findProfileByHandle(
   return row ? toProfile(row) : null
 }
 
+export async function findProfileById(db: D1Database, id: string): Promise<Profile | null> {
+  const row = await db.prepare('SELECT * FROM profile WHERE id = ?').bind(id).first<ProfileRow>()
+  return row ? toProfile(row) : null
+}
+
+/** The sign-in lookup: does this wallet already own a profile? */
+export async function findProfileByOwnerId(
+  db: D1Database,
+  ownerId: string,
+): Promise<Profile | null> {
+  const row = await db
+    .prepare('SELECT * FROM profile WHERE owner_id = ?')
+    .bind(ownerId)
+    .first<ProfileRow>()
+
+  return row ? toProfile(row) : null
+}
+
+/**
+ * Claims an ownerless profile for a wallet — the first authenticated write
+ * against a pre-auth row wins it. The `WHERE owner_id IS NULL` makes this
+ * race-safe: two wallets claiming the same profile at once still commit to
+ * exactly one owner, because only the first `UPDATE` matches any rows.
+ */
+export async function claimProfileOwner(
+  db: D1Database,
+  id: string,
+  ownerId: string,
+  now = new Date().toISOString(),
+): Promise<Profile | null> {
+  const row = await db
+    .prepare(
+      `UPDATE profile SET owner_id = ?, updated_at = ?
+        WHERE id = ? AND owner_id IS NULL
+        RETURNING *`,
+    )
+    .bind(ownerId, now, id)
+    .first<ProfileRow>()
+
+  return row ? toProfile(row) : null
+}
+
 export type InsertProfileResult =
   | { ok: true; profile: Profile }
   | { ok: false; reason: 'HANDLE_TAKEN' }
@@ -121,13 +167,17 @@ export function insertProfileStatement(
   input: ProfileCreate,
   id: string,
   now: string,
+  // `ownerId` is a separate parameter rather than a `ProfileCreate` field on
+  // purpose: `ProfileCreate` is parsed straight from a request body, and
+  // ownership must only ever come from a verified wallet, never the client.
+  ownerId: string | null,
 ): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO profile (
          id, handle, kind, display_name, title, bio, seed, joined_on,
-         comms, banner_config, banner_url, og_url, rev, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         comms, banner_config, banner_url, og_url, owner_id, rev, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
        RETURNING *`,
     )
     .bind(
@@ -143,6 +193,7 @@ export function insertProfileStatement(
       input.bannerConfig ? JSON.stringify(input.bannerConfig) : null,
       input.bannerUrl ?? null,
       input.ogUrl ?? null,
+      ownerId,
       now,
       now,
     )
@@ -151,10 +202,11 @@ export function insertProfileStatement(
 export async function insertProfile(
   db: D1Database,
   input: ProfileCreate,
+  ownerId: string | null,
   now = new Date().toISOString(),
 ): Promise<InsertProfileResult> {
   try {
-    const row = await insertProfileStatement(db, input, crypto.randomUUID(), now)
+    const row = await insertProfileStatement(db, input, crypto.randomUUID(), now, ownerId)
       .first<ProfileRow>()
 
     // RETURNING on a successful INSERT always yields the row.

@@ -148,6 +148,7 @@ export const fixtureProfile: Profile = {
   } as unknown as Record<string, unknown>,
   bannerUrl: null,
   ogUrl: null,
+  ownerId: null,
   rev: 1,
   createdAt: FIXED,
   updatedAt: FIXED,

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { handleCreateProfile, handleGetProfile } from '../../src/lib/api/profile'
 import {
   handleCreateQuest,
@@ -10,14 +10,32 @@ import {
 } from '../../src/lib/api/quest'
 import type { Profile } from '../../src/lib/db/profile'
 import type { Quest } from '../../src/lib/db/quest'
-import { expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
+import { del, expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
+import { authHeaders, createPrivyFixture } from '../helpers/privy'
 
 const db = () => env.DB
 
 const GIFTRO = { type: 'PROJECT', status: 'SHIPPED', title: 'GIFTRO' }
 
-const addQuest = (handle: string, body: unknown = GIFTRO) =>
-  handleCreateQuest(db(), handle, post(body))
+const NIRAJ_WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
+const ORG_WALLET = 'H8UekPGwePSmQ3ttuYGPU1szyFfjZR4N53WYubBmABct'
+
+let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+
+beforeAll(async () => {
+  privy = await createPrivyFixture()
+})
+
+const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+
+const addQuest = async (handle: string, body: unknown = GIFTRO, wallet = NIRAJ_WALLET) =>
+  handleCreateQuest(db(), handle, post(body, await headersFor(wallet)), privy.config)
+
+const patchQuest = async (id: string, body: unknown, wallet = NIRAJ_WALLET) =>
+  handlePatchQuest(db(), id, patch(body, await headersFor(wallet)), privy.config)
+
+const deleteQuest = async (id: string, wallet = NIRAJ_WALLET) =>
+  handleDeleteQuest(db(), id, del(await headersFor(wallet)), privy.config)
 
 const rev = async (handle: string) =>
   (await expectStatus<Profile>(await handleGetProfile(db(), handle), 200)).rev
@@ -26,11 +44,19 @@ beforeEach(async () => {
   await truncate(db())
   await handleCreateProfile(
     db(),
-    post({ handle: 'niraj', kind: 'USER', displayName: 'NIRAJ KAMDAR', joinedOn: '2021-03-01' }),
+    post(
+      { handle: 'niraj', kind: 'USER', displayName: 'NIRAJ KAMDAR', joinedOn: '2021-03-01' },
+      await headersFor(NIRAJ_WALLET),
+    ),
+    privy.config,
   )
   await handleCreateProfile(
     db(),
-    post({ handle: 'superteam-th', kind: 'ORG', displayName: 'SUPERTEAM TH', joinedOn: '2025-02-01' }),
+    post(
+      { handle: 'superteam-th', kind: 'ORG', displayName: 'SUPERTEAM TH', joinedOn: '2025-02-01' },
+      await headersFor(ORG_WALLET),
+    ),
+    privy.config,
   )
 })
 
@@ -52,6 +78,12 @@ describe('POST /api/profile/:handle/quests', () => {
 
   it('404s before validating when the profile does not exist', async () => {
     expect((await addQuest('ghost')).status).toBe(404)
+  })
+
+  it('rejects a wallet that does not own the profile', async () => {
+    const response = await addQuest('niraj', GIFTRO, ORG_WALLET)
+    const body = await expectStatus<ApiErrorBody>(response, 403)
+    expect(body.error.code).toBe('FORBIDDEN')
   })
 
   it('reports rejected fields', async () => {
@@ -88,10 +120,10 @@ describe('profile rev', () => {
     const quest = await expectStatus<Quest>(await addQuest('niraj'), 201)
     expect(await rev('niraj')).toBe(2)
 
-    await handlePatchQuest(db(), quest.id, patch({ status: 'SHIPPED' }))
+    await patchQuest(quest.id, { status: 'SHIPPED' })
     expect(await rev('niraj')).toBe(3)
 
-    await handleDeleteQuest(db(), quest.id)
+    await deleteQuest(quest.id)
     expect(await rev('niraj')).toBe(4)
   })
 
@@ -101,14 +133,14 @@ describe('profile rev', () => {
   })
 
   it('stays put when a quest write hits nothing', async () => {
-    await handlePatchQuest(db(), 'missing-id', patch({ title: 'X' }))
-    await handleDeleteQuest(db(), 'missing-id')
+    await patchQuest('missing-id', { title: 'X' })
+    await deleteQuest('missing-id')
     expect(await rev('niraj')).toBe(1)
   })
 
   it('stays put for an empty quest patch', async () => {
     const quest = await expectStatus<Quest>(await addQuest('niraj'), 201)
-    await handlePatchQuest(db(), quest.id, patch({}))
+    await patchQuest(quest.id, {})
     expect(await rev('niraj')).toBe(2)
   })
 })
@@ -125,7 +157,7 @@ describe('GET /api/profile/:handle/quests', () => {
 
   it('does not leak quests between profiles', async () => {
     await addQuest('niraj', { ...GIFTRO, title: 'MINE' })
-    await addQuest('superteam-th', { ...GIFTRO, title: 'THEIRS' })
+    await addQuest('superteam-th', { ...GIFTRO, title: 'THEIRS' }, ORG_WALLET)
 
     const quests = await expectStatus<Quest[]>(await handleListQuests(db(), 'niraj'), 200)
     expect(quests.map((q) => q.title)).toEqual(['MINE'])
@@ -148,7 +180,7 @@ describe('PATCH /api/quest/:id', () => {
     )
 
     const updated = await expectStatus<Quest>(
-      await handlePatchQuest(db(), quest.id, patch({ status: 'SHIPPED', pinned: true })),
+      await patchQuest(quest.id, { status: 'SHIPPED', pinned: true }),
       200,
     )
 
@@ -160,10 +192,17 @@ describe('PATCH /api/quest/:id', () => {
     })
   })
 
+  it('rejects a wallet that does not own the quest', async () => {
+    const quest = await expectStatus<Quest>(await addQuest('niraj'), 201)
+    const response = await patchQuest(quest.id, { title: 'X' }, ORG_WALLET)
+    const body = await expectStatus<ApiErrorBody>(response, 403)
+    expect(body.error.code).toBe('FORBIDDEN')
+  })
+
   it('round-trips the stack array and a null date', async () => {
     const quest = await expectStatus<Quest>(await addQuest('niraj'), 201)
     const updated = await expectStatus<Quest>(
-      await handlePatchQuest(db(), quest.id, patch({ stack: ['Rust', 'WASM'], datedOn: null })),
+      await patchQuest(quest.id, { stack: ['Rust', 'WASM'], datedOn: null }),
       200,
     )
 
@@ -175,7 +214,7 @@ describe('PATCH /api/quest/:id', () => {
   })
 
   it('404s for an unknown id', async () => {
-    expect((await handlePatchQuest(db(), 'missing-id', patch({ title: 'X' }))).status).toBe(404)
+    expect((await patchQuest('missing-id', { title: 'X' })).status).toBe(404)
   })
 })
 
@@ -183,8 +222,8 @@ describe('DELETE /api/quest/:id', () => {
   it('removes the quest once, then reports it gone', async () => {
     const quest = await expectStatus<Quest>(await addQuest('niraj'), 201)
 
-    expect((await handleDeleteQuest(db(), quest.id)).status).toBe(204)
-    expect((await handleDeleteQuest(db(), quest.id)).status).toBe(404)
+    expect((await deleteQuest(quest.id)).status).toBe(204)
+    expect((await deleteQuest(quest.id)).status).toBe(404)
     expect((await handleGetQuest(db(), quest.id)).status).toBe(404)
   })
 })

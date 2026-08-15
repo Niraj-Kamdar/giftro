@@ -25,6 +25,8 @@ export type OrgRequest = {
   note: string | null
   /** The profile this becomes on approval. */
   profile: ProfileCreate
+  /** The wallet that filed this — becomes the created profile's owner_id. */
+  ownerId: string | null
   status: OrgRequestStatus
   decidedAt: string | null
   decisionNote: string | null
@@ -44,6 +46,7 @@ type OrgRequestRow = {
   contact: string
   note: string | null
   payload: string
+  owner_id: string | null
   status: OrgRequestStatus
   decided_at: string | null
   decision_note: string | null
@@ -74,6 +77,7 @@ function toOrgRequest(row: OrgRequestRow): OrgRequest {
     // Written by this module from a validated value, so a parse failure is a
     // bug rather than input. An empty draft still renders; it does not throw.
     profile: parsePayload(row.payload, row.handle),
+    ownerId: row.owner_id,
     status: row.status,
     decidedAt: row.decided_at,
     decisionNote: row.decision_note,
@@ -102,6 +106,7 @@ function parsePayload(raw: string, handle: string): ProfileCreate {
 export async function insertOrgRequest(
   db: D1Database,
   input: OrgRequestCreate,
+  ownerId: string,
   now = new Date().toISOString(),
 ): Promise<OrgRequest> {
   const id = crypto.randomUUID()
@@ -109,10 +114,19 @@ export async function insertOrgRequest(
   await db
     .prepare(
       `INSERT INTO org_request (
-         id, handle, contact, note, payload, status, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+         id, handle, contact, note, payload, owner_id, status, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
     )
-    .bind(id, input.profile.handle, input.contact, input.note, JSON.stringify(input.profile), now, now)
+    .bind(
+      id,
+      input.profile.handle,
+      input.contact,
+      input.note,
+      JSON.stringify(input.profile),
+      ownerId,
+      now,
+      now,
+    )
     .run()
 
   // Re-read rather than RETURNING: the join is what makes the record complete.
@@ -219,7 +233,13 @@ export async function approveOrgRequest(
 
   const profileId = crypto.randomUUID()
   statements.push(
-    insertProfileStatement(db, { ...request.profile, handle: request.handle, kind: 'ORG' }, profileId, now),
+    insertProfileStatement(
+      db,
+      { ...request.profile, handle: request.handle, kind: 'ORG' },
+      profileId,
+      now,
+      request.ownerId,
+    ),
     decide(db, id, 'APPROVED', note, profileId, now),
   )
 

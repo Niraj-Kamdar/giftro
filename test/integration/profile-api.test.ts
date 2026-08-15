@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   handleCreateProfile,
   handleDeleteProfile,
@@ -7,7 +7,8 @@ import {
   handlePatchProfile,
 } from '../../src/lib/api/profile'
 import type { Profile } from '../../src/lib/db/profile'
-import { expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
+import { del, expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
+import { authHeaders, createPrivyFixture } from '../helpers/privy'
 
 const db = () => env.DB
 
@@ -18,7 +19,19 @@ const NIRAJ = {
   joinedOn: '2021-03-01',
 }
 
-const create = (body: unknown = NIRAJ) => handleCreateProfile(db(), post(body))
+const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
+const OTHER_WALLET = 'H8UekPGwePSmQ3ttuYGPU1szyFfjZR4N53WYubBmABct'
+
+let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+
+beforeAll(async () => {
+  privy = await createPrivyFixture()
+})
+
+const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+
+const create = async (body: unknown = NIRAJ, wallet = WALLET) =>
+  handleCreateProfile(db(), post(body, await headersFor(wallet)), privy.config)
 
 beforeEach(() => truncate(db()))
 
@@ -34,9 +47,24 @@ describe('POST /api/profile', () => {
       displayName: 'NIRAJ KAMDAR',
       title: null,
       comms: [],
+      ownerId: WALLET,
       rev: 1,
     })
     expect(profile.id).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('rejects a request from no wallet at all', async () => {
+    const response = await handleCreateProfile(db(), post(NIRAJ), privy.config)
+    const body = await expectStatus<ApiErrorBody>(response, 401)
+    expect(body.error.code).toBe('UNAUTHORIZED')
+  })
+
+  it('refuses a second profile for a wallet that already owns one', async () => {
+    await expectStatus(await create(), 201)
+
+    const conflict = await create({ ...NIRAJ, handle: 'someone-else' })
+    const body = await expectStatus<ApiErrorBody>(conflict, 409)
+    expect(body.error.code).toBe('ALREADY_HAS_PROFILE')
   })
 
   // The schema stores handles case-sensitively on purpose; this is the seam
@@ -44,7 +72,7 @@ describe('POST /api/profile', () => {
   it('stores the normalised handle, so casing cannot fork an identity', async () => {
     await expectStatus(await create({ ...NIRAJ, handle: 'NiRaJ' }), 201)
 
-    const conflict = await create({ ...NIRAJ, handle: 'niraj' })
+    const conflict = await create({ ...NIRAJ, handle: 'niraj' }, OTHER_WALLET)
     const body = await expectStatus<ApiErrorBody>(conflict, 409)
     expect(body.error.code).toBe('HANDLE_TAKEN')
   })
@@ -52,12 +80,19 @@ describe('POST /api/profile', () => {
   it('shares one handle namespace with organisations', async () => {
     await expectStatus(await create(), 201)
 
-    const conflict = await create({ ...NIRAJ, kind: 'ORG', displayName: 'IMPOSTOR' })
+    const conflict = await create(
+      { ...NIRAJ, kind: 'ORG', displayName: 'IMPOSTOR' },
+      OTHER_WALLET,
+    )
     expect(conflict.status).toBe(409)
   })
 
   it('rejects a malformed body before it reaches the database', async () => {
-    const response = await handleCreateProfile(db(), post('{not json'))
+    const response = await handleCreateProfile(
+      db(),
+      post('{not json', await headersFor(WALLET)),
+      privy.config,
+    )
     const body = await expectStatus<ApiErrorBody>(response, 400)
     expect(body.error.code).toBe('INVALID_JSON')
   })
@@ -98,7 +133,7 @@ describe('GET /api/profile/:handle', () => {
     await create()
   })
 
-  it('resolves regardless of the casing in the URL', async () => {
+  it('resolves regardless of the casing in the URL, with no auth needed', async () => {
     const profile = await expectStatus<Profile>(await handleGetProfile(db(), 'NIRAJ'), 200)
     expect(profile.handle).toBe('niraj')
   })
@@ -117,9 +152,12 @@ describe('PATCH /api/profile/:handle', () => {
     await create()
   })
 
+  const patchAs = async (wallet: string, body: unknown) =>
+    handlePatchProfile(db(), 'niraj', patch(body, await headersFor(wallet)), privy.config)
+
   it('updates only the supplied fields and bumps rev', async () => {
     const updated = await expectStatus<Profile>(
-      await handlePatchProfile(db(), 'niraj', patch({ bio: 'Small sharp tools.' })),
+      await patchAs(WALLET, { bio: 'Small sharp tools.' }),
       200,
     )
 
@@ -130,28 +168,34 @@ describe('PATCH /api/profile/:handle', () => {
     })
   })
 
+  it('rejects a patch with no wallet at all', async () => {
+    const response = await handlePatchProfile(db(), 'niraj', patch({ bio: 'hi' }), privy.config)
+    const body = await expectStatus<ApiErrorBody>(response, 401)
+    expect(body.error.code).toBe('UNAUTHORIZED')
+  })
+
+  it('rejects a patch from a wallet that does not own this profile', async () => {
+    const response = await patchAs(OTHER_WALLET, { bio: 'hi' })
+    const body = await expectStatus<ApiErrorBody>(response, 403)
+    expect(body.error.code).toBe('FORBIDDEN')
+  })
+
   it('clears a column when the field is null', async () => {
-    await handlePatchProfile(db(), 'niraj', patch({ title: 'BUILDER' }))
-    const cleared = await expectStatus<Profile>(
-      await handlePatchProfile(db(), 'niraj', patch({ title: null })),
-      200,
-    )
+    await patchAs(WALLET, { title: 'BUILDER' })
+    const cleared = await expectStatus<Profile>(await patchAs(WALLET, { title: null }), 200)
     expect(cleared.title).toBeNull()
   })
 
   // rev drives every downstream cache key, so an edit that changed nothing must
   // not invalidate anything.
   it('leaves rev alone for an empty patch', async () => {
-    const unchanged = await expectStatus<Profile>(
-      await handlePatchProfile(db(), 'niraj', patch({})),
-      200,
-    )
+    const unchanged = await expectStatus<Profile>(await patchAs(WALLET, {}), 200)
     expect(unchanged.rev).toBe(1)
   })
 
   it('refuses to move a profile to another handle or kind', async () => {
     const updated = await expectStatus<Profile>(
-      await handlePatchProfile(db(), 'niraj', patch({ handle: 'someone-else', kind: 'ORG' })),
+      await patchAs(WALLET, { handle: 'someone-else', kind: 'ORG' }),
       200,
     )
 
@@ -160,7 +204,12 @@ describe('PATCH /api/profile/:handle', () => {
   })
 
   it('404s for an unknown handle', async () => {
-    const response = await handlePatchProfile(db(), 'ghost', patch({ bio: 'hi' }))
+    const response = await handlePatchProfile(
+      db(),
+      'ghost',
+      patch({ bio: 'hi' }, await headersFor(WALLET)),
+      privy.config,
+    )
     expect(response.status).toBe(404)
   })
 })
@@ -169,8 +218,25 @@ describe('DELETE /api/profile/:handle', () => {
   it('removes the profile once, then reports it gone', async () => {
     await create()
 
-    expect((await handleDeleteProfile(db(), 'NIRAJ')).status).toBe(204)
-    expect((await handleDeleteProfile(db(), 'niraj')).status).toBe(404)
+    expect(
+      (await handleDeleteProfile(db(), 'NIRAJ', del(await headersFor(WALLET)), privy.config)).status,
+    ).toBe(204)
+    expect(
+      (await handleDeleteProfile(db(), 'niraj', del(await headersFor(WALLET)), privy.config)).status,
+    ).toBe(404)
     expect((await handleGetProfile(db(), 'niraj')).status).toBe(404)
+  })
+
+  it('refuses to delete a profile the wallet does not own', async () => {
+    await create()
+
+    const response = await handleDeleteProfile(
+      db(),
+      'niraj',
+      del(await headersFor(OTHER_WALLET)),
+      privy.config,
+    )
+    const body = await expectStatus<ApiErrorBody>(response, 403)
+    expect(body.error.code).toBe('FORBIDDEN')
   })
 })

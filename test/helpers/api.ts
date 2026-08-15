@@ -2,15 +2,18 @@
 
 const ORIGIN = 'https://giftro.dev'
 
-export const jsonRequest = (method: string, body: unknown): Request =>
+export const jsonRequest = (method: string, body: unknown, headers: HeadersInit = {}): Request =>
   new Request(`${ORIGIN}/api`, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   })
 
-export const post = (body: unknown) => jsonRequest('POST', body)
-export const patch = (body: unknown) => jsonRequest('PATCH', body)
+export const post = (body: unknown, headers?: HeadersInit) => jsonRequest('POST', body, headers)
+export const patch = (body: unknown, headers?: HeadersInit) => jsonRequest('PATCH', body, headers)
+
+/** DELETE carries no body, only (maybe) an identity token. */
+export const del = (headers: HeadersInit = {}) => new Request(`${ORIGIN}/api`, { method: 'DELETE', headers })
 
 /** Reads a JSON response, failing loudly with the body when the status is wrong. */
 export async function expectStatus<T>(response: Response, status: number): Promise<T> {

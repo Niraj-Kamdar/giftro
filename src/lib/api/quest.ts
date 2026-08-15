@@ -1,4 +1,6 @@
-import { findProfileByHandle } from '../db/profile'
+import type { PrivyConfig } from '../auth/privy'
+import { requireProfileOwner } from '../auth/ownership'
+import { findProfileByHandle, findProfileById } from '../db/profile'
 import {
   deleteQuestById,
   findQuestById,
@@ -28,9 +30,13 @@ export async function handleCreateQuest(
   db: D1Database,
   handle: string,
   request: Request,
+  config: PrivyConfig,
 ): Promise<Response> {
   const profile = await findProfileByHandle(db, normalizeHandle(handle))
   if (!profile) return notFound('profile')
+
+  const owned = await requireProfileOwner(db, profile, request, config)
+  if (!owned.ok) return owned.response
 
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
@@ -38,7 +44,7 @@ export async function handleCreateQuest(
   const parsed = parseQuestCreate(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const quest = await insertQuest(db, profile.id, parsed.value)
+  const quest = await insertQuest(db, owned.profile.id, parsed.value)
   return json(quest, 201, { location: `/api/quest/${quest.id}` })
 }
 
@@ -47,11 +53,31 @@ export async function handleGetQuest(db: D1Database, id: string): Promise<Respon
   return quest ? json(quest) : notFound('quest')
 }
 
+/** Looks up the profile a quest belongs to, for the ownership check. */
+async function requireQuestOwner(
+  db: D1Database,
+  questId: string,
+  request: Request,
+  config: PrivyConfig,
+) {
+  const quest = await findQuestById(db, questId)
+  if (!quest) return { ok: false as const, response: notFound('quest') }
+
+  // quest.profile_id is a FK with ON DELETE CASCADE, so a quest existing
+  // guarantees its profile still does too.
+  const profile = await findProfileById(db, quest.profileId)
+  return requireProfileOwner(db, profile!, request, config)
+}
+
 export async function handlePatchQuest(
   db: D1Database,
   id: string,
   request: Request,
+  config: PrivyConfig,
 ): Promise<Response> {
+  const owned = await requireQuestOwner(db, id, request, config)
+  if (!owned.ok) return owned.response
+
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
 
@@ -62,6 +88,14 @@ export async function handlePatchQuest(
   return quest ? json(quest) : notFound('quest')
 }
 
-export async function handleDeleteQuest(db: D1Database, id: string): Promise<Response> {
+export async function handleDeleteQuest(
+  db: D1Database,
+  id: string,
+  request: Request,
+  config: PrivyConfig,
+): Promise<Response> {
+  const owned = await requireQuestOwner(db, id, request, config)
+  if (!owned.ok) return owned.response
+
   return (await deleteQuestById(db, id)) ? noContent() : notFound('quest')
 }

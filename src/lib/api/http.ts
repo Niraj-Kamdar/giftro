@@ -15,6 +15,10 @@ export type ApiErrorCode =
   | 'RELEASE_TAKEN'
   | 'ALREADY_DECIDED'
   | 'FORBIDDEN'
+  /** No valid wallet identity on the request at all. */
+  | 'UNAUTHORIZED'
+  /** The connected wallet already owns a profile — one per wallet. */
+  | 'ALREADY_HAS_PROFILE'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 

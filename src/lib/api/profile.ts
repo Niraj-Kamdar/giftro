@@ -1,6 +1,9 @@
+import type { PrivyConfig } from '../auth/privy'
+import { requireProfileOwner, resolveAuthenticatedWallet } from '../auth/ownership'
 import {
   deleteProfileByHandle,
   findProfileByHandle,
+  findProfileByOwnerId,
   insertProfile,
   updateProfileByHandle,
 } from '../db/profile'
@@ -18,14 +21,27 @@ import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from '
  * a charset-invalid or reserved handle should 404 like any other miss, not 400.
  */
 
-export async function handleCreateProfile(db: D1Database, request: Request): Promise<Response> {
+export async function handleCreateProfile(
+  db: D1Database,
+  request: Request,
+  config: PrivyConfig,
+): Promise<Response> {
+  const auth = await resolveAuthenticatedWallet(request, config)
+  if (!auth.ok) return auth.response
+
+  // One profile per wallet — a second POST from the same wallet is a mistake
+  // to report, not a second sheet to create.
+  if (await findProfileByOwnerId(db, auth.wallet.walletAddress)) {
+    return apiError(409, 'ALREADY_HAS_PROFILE', 'This wallet already owns a profile.')
+  }
+
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
 
   const parsed = parseProfileCreate(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const result = await insertProfile(db, parsed.value)
+  const result = await insertProfile(db, parsed.value, auth.wallet.walletAddress)
   if (!result.ok) {
     return apiError(409, 'HANDLE_TAKEN', `The handle "${parsed.value.handle}" is already taken.`)
   }
@@ -44,18 +60,36 @@ export async function handlePatchProfile(
   db: D1Database,
   handle: string,
   request: Request,
+  config: PrivyConfig,
 ): Promise<Response> {
+  const existing = await findProfileByHandle(db, normalizeHandle(handle))
+  if (!existing) return notFound('profile')
+
+  const owned = await requireProfileOwner(db, existing, request, config)
+  if (!owned.ok) return owned.response
+
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
 
   const parsed = parseProfilePatch(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const profile = await updateProfileByHandle(db, normalizeHandle(handle), parsed.value)
+  const profile = await updateProfileByHandle(db, owned.profile.handle, parsed.value)
   return profile ? json(profile) : notFound('profile')
 }
 
-export async function handleDeleteProfile(db: D1Database, handle: string): Promise<Response> {
-  const deleted = await deleteProfileByHandle(db, normalizeHandle(handle))
+export async function handleDeleteProfile(
+  db: D1Database,
+  handle: string,
+  request: Request,
+  config: PrivyConfig,
+): Promise<Response> {
+  const existing = await findProfileByHandle(db, normalizeHandle(handle))
+  if (!existing) return notFound('profile')
+
+  const owned = await requireProfileOwner(db, existing, request, config)
+  if (!owned.ok) return owned.response
+
+  const deleted = await deleteProfileByHandle(db, owned.profile.handle)
   return deleted ? noContent() : notFound('profile')
 }

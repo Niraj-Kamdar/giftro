@@ -1,13 +1,17 @@
 // The edit surface for a sheet: identity, banner and quests on one page.
 //
-// UNGATED. Anyone who knows the URL can edit this profile. That is a deliberate
-// call while there is no auth — `owner_id` is reserved in the schema for it —
-// but it means this page must not ship to a public deployment as-is. The gate
-// belongs at the top of this component and in the PATCH/DELETE handlers, not
-// only here: hiding the UI would leave the API just as open.
+// Gated by a connected wallet matching `profile.owner_id` — enforced for real
+// in the PATCH/DELETE handlers (an ownerless profile is claimed by whoever
+// saves first), this component only mirrors that check so a wallet that
+// cannot save is told so up front instead of filling out a form that fails
+// at the last step.
 
 import { useMemo, useState } from 'react'
+import { useLogin, usePrivy } from '@privy-io/react-auth'
+import { WalletGateConnect, WalletGateLoading, WalletGateMismatch } from '../auth/WalletGate'
 import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
+import { useWalletSession } from '../../hooks/useWalletSession'
+import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
 import { cardFromProfile } from '../../lib/card/render'
@@ -41,13 +45,17 @@ function tabFromHash(): Tab {
   return TABS.some((entry) => entry.id === hash) ? (hash as Tab) : 'identity'
 }
 
-export function Editor({
+function EditorForm({
   profile: initialProfile,
   quests: initialQuests,
 }: {
   profile: Profile
   quests: Quest[]
 }) {
+  const { ready, authenticated } = usePrivy()
+  const { login } = useLogin()
+  const { walletAddress } = useWalletSession()
+
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [profile, setProfile] = useState(initialProfile)
   const [quests, setQuests] = useState(initialQuests)
@@ -122,6 +130,26 @@ export function Editor({
     setProfile(result.value)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
+  }
+
+  if (!ready) return <WalletGateLoading />
+  if (!authenticated) {
+    return (
+      <WalletGateConnect
+        message={`Connect the wallet that owns giftro.dev/${profile.handle} to edit it.`}
+        onConnect={() => login()}
+      />
+    )
+  }
+  // An ownerless profile (never saved to since the gate went live) is fair
+  // game — the first save claims it. Only a profile someone else already
+  // claimed is off limits.
+  if (profile.ownerId && profile.ownerId !== walletAddress) {
+    return (
+      <WalletGateMismatch
+        message={`The connected wallet doesn't own giftro.dev/${profile.handle}.`}
+      />
+    )
   }
 
   return (
@@ -240,6 +268,14 @@ export function Editor({
         )}
       </main>
     </div>
+  )
+}
+
+export function Editor(props: { profile: Profile; quests: Quest[] }) {
+  return (
+    <WalletProvider>
+      <EditorForm {...props} />
+    </WalletProvider>
   )
 }
 

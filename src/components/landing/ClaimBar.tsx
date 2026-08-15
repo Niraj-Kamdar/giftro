@@ -1,9 +1,15 @@
-// The landing page's one job. Validates locally and hands the handle to /new,
-// which is where availability is actually checked — putting a second debounced
-// lookup here would duplicate that logic to save one click.
+// The landing page's one job, now wallet-first: connecting a wallet either
+// signs up (no profile yet — the typed handle carries into /new) or signs in
+// (the wallet already owns a profile — straight to editing it, the typed
+// handle ignored). Validates the handle locally; availability is still
+// checked on /new, so a second debounced lookup here would just duplicate it.
 
 import { useState, type FormEvent } from 'react'
+import { useLogin, usePrivy } from '@privy-io/react-auth'
 import { ArrowRight } from '../icons'
+import { WalletProvider } from '../providers/WalletProvider'
+import { api } from '../../lib/api/client'
+import type { Profile } from '../../lib/db/profile'
 import {
   HANDLE_MAX_LENGTH,
   HANDLE_MIN_LENGTH,
@@ -19,18 +25,39 @@ const REASONS: Record<string, string> = {
   RESERVED: 'That one is reserved.',
 }
 
-export function ClaimBar() {
+function ClaimBarForm() {
   const [handle, setHandle] = useState('')
   const [touched, setTouched] = useState(false)
+  const [routing, setRouting] = useState(false)
+  const { ready, authenticated } = usePrivy()
 
   const check = validateHandle(handle)
   const error = touched && handle && !check.ok ? (REASONS[check.reason] ?? 'Not usable.') : ''
 
+  // A wallet that already owns a profile signs in to it, regardless of what
+  // is typed here — the handle field only matters for a wallet claiming one
+  // for the first time.
+  const route = async () => {
+    setRouting(true)
+    const session = await api.get<{ profile: Profile | null }>('/api/auth/session')
+    const owned = session.ok ? session.value.profile : null
+
+    window.location.href = owned
+      ? `/${owned.handle}/edit`
+      : check.ok
+        ? `/new?handle=${encodeURIComponent(check.handle)}`
+        : '/new'
+  }
+
+  const { login } = useLogin({ onComplete: () => void route() })
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setTouched(true)
-    if (!check.ok) return
-    window.location.href = `/new?handle=${encodeURIComponent(check.handle)}`
+    if (handle && !check.ok) return
+
+    if (authenticated) void route()
+    else login()
   }
 
   return (
@@ -53,14 +80,23 @@ export function ClaimBar() {
         </div>
         <button
           type="submit"
-          className="cut-sm flex shrink-0 items-center justify-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-3 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
+          disabled={!ready || routing}
+          className="cut-sm flex shrink-0 items-center justify-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-3 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110 disabled:opacity-50"
         >
-          CLAIM IT <ArrowRight className="h-3.5 w-3.5" />
+          {routing ? 'ONE SEC…' : 'CLAIM IT'} <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
       <p className={`mt-2 font-data text-[11px] ${error ? 'text-pink-500' : 'text-white/30'}`}>
-        {error || 'Free forever. No wallet, no account, no email.'}
+        {error || 'Connect a wallet to claim your handle. Viewing a sheet never needs one.'}
       </p>
     </form>
+  )
+}
+
+export function ClaimBar() {
+  return (
+    <WalletProvider>
+      <ClaimBarForm />
+    </WalletProvider>
   )
 }

@@ -1,11 +1,10 @@
 ---
 // The edit surface. Needs the Worker to load the profile it is editing.
 //
-// UNGATED: anyone who knows the URL can edit this sheet. Deliberate while
-// there is no auth, and noindex keeps it out of search results, but that is
-// obscurity rather than a gate — the API accepts the same writes from anyone
-// regardless of this page. `owner_id` is reserved in the schema for the real
-// check, which belongs in the PATCH/DELETE handlers.
+// Gated by a connected wallet matching `profile.owner_id` — enforced in the
+// PATCH/DELETE handlers (`requireProfileOwner`), not here: this page loading
+// is not the gate, saving through it is. `<Editor>` mirrors the check so a
+// wallet that cannot save is told so before it fills out a form.
 export const prerender = false
 
 import { env } from 'cloudflare:workers'

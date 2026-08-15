@@ -12,9 +12,13 @@
 // org reports an impersonator — where for a person it is simply unavailable.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLogin, usePrivy } from '@privy-io/react-auth'
+import { WalletGateConnect, WalletGateLoading } from '../auth/WalletGate'
 import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles } from '../icons'
+import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
+import type { Profile } from '../../lib/db/profile'
 import { starterBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
 import {
@@ -61,7 +65,30 @@ function handleFromQuery(): string {
   return normalizeHandle(new URLSearchParams(window.location.search).get('handle') ?? '')
 }
 
-export function Onboarding() {
+function OnboardingForm() {
+  const { ready, authenticated } = usePrivy()
+  const { login } = useLogin()
+  // Reached directly (the footer's "NEW SHEET" link skips ClaimBar's own
+  // connect-then-route check), so a wallet that already owns a profile is
+  // routed to editing it rather than being let in to fail a second POST.
+  const [redirecting, setRedirecting] = useState(false)
+
+  useEffect(() => {
+    if (!authenticated) return
+    let cancelled = false
+
+    void (async () => {
+      const session = await api.get<{ profile: Profile | null }>('/api/auth/session')
+      if (cancelled || !session.ok || !session.value.profile) return
+      setRedirecting(true)
+      window.location.href = `/${session.value.profile.handle}/edit`
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [authenticated])
+
   const [step, setStep] = useState<Step>(0)
   const [handle, setHandle] = useState(handleFromQuery)
   const [kind, setKind] = useState<ProfileKind>('USER')
@@ -198,6 +225,16 @@ export function Onboarding() {
     check.ok && (availability === 'free' || (isOrg && availability === 'taken'))
   const canLeaveIdentity =
     identity.displayName.trim().length > 0 && (!isOrg || contact.trim().length > 0)
+
+  if (!ready || redirecting) return <WalletGateLoading />
+  if (!authenticated) {
+    return (
+      <WalletGateConnect
+        message="Connect a wallet to claim a handle. It becomes the identity your sheet edits belong to."
+        onConnect={() => login()}
+      />
+    )
+  }
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -365,6 +402,14 @@ export function Onboarding() {
         </div>
       </main>
     </div>
+  )
+}
+
+export function Onboarding() {
+  return (
+    <WalletProvider>
+      <OnboardingForm />
+    </WalletProvider>
   )
 }
 

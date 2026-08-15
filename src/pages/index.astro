@@ -46,7 +46,7 @@ const ISSUED_XP = [
 
 <Base
   title="Giftro — gamify your web3 identity"
-  description="Your intro, your links, the work you pin and the badges your communities issue — one page. Free to list, no wallet required."
+  description="Your intro, your links, the work you pin and the badges your communities issue — one page. Free to view, connect a wallet to claim yours."
   canonical="/"
 >
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -83,7 +83,7 @@ const ISSUED_XP = [
           <span
             class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500"
           >
-            FREE TO LIST · NO WALLET REQUIRED
+            FREE TO VIEW · CONNECT A WALLET TO CLAIM
           </span>
 
           <h1
@@ -99,7 +99,7 @@ const ISSUED_XP = [
           </p>
 
           <div class="mt-8">
-            <ClaimBar client:load />
+            <ClaimBar client:only="react" />
           </div>
         </div>
 
@@ -301,7 +301,7 @@ const ISSUED_XP = [
           It becomes your URL, and it's the one thing you can't change later.
         </p>
         <div class="mt-8 flex justify-center">
-          <ClaimBar client:visible />
+          <ClaimBar client:only="react" />
         </div>
       </section>
     </main>

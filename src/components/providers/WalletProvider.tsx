@@ -33,9 +33,23 @@ function SyncAuthToken() {
 }
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
+  const appId = import.meta.env.PUBLIC_PRIVY_APP_ID
+
+  // `PrivyProvider` throws synchronously on an empty/invalid app id rather
+  // than degrading — with no error boundary above it, that blanks the whole
+  // island. An unconfigured deployment should say so, not crash, same as the
+  // admin gate's "not configured" response when ACCESS_TEAM_DOMAIN is empty.
+  if (!appId) {
+    return (
+      <p className="p-4 text-center font-data text-[11px] text-white/40">
+        Wallet connect is not configured on this deployment.
+      </p>
+    )
+  }
+
   return (
     <PrivyProvider
-      appId={import.meta.env.PUBLIC_PRIVY_APP_ID}
+      appId={appId}
       config={{
         appearance: { walletChainType: 'solana-only' },
         embeddedWallets: { solana: { createOnLogin: 'users-without-wallets' } },

@@ -20,6 +20,7 @@
     "@astrojs/cloudflare": "^14.2.1",
     "@astrojs/react": "^6.0.2",
     "@privy-io/react-auth": "^3.37.1",
+    "@solana-program/memo": "0.10.0",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.2.1",
     "framer-motion": "^12.23.27",

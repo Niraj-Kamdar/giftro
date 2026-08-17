@@ -7,8 +7,7 @@
 // at the last step.
 
 import { useMemo, useState } from 'react'
-import { useLogin, usePrivy } from '@privy-io/react-auth'
-import { WalletGateConnect, WalletGateLoading, WalletGateMismatch } from '../auth/WalletGate'
+import { WalletGateConnect, WalletGateLoading, WalletGateMismatch, WalletGateSignIn } from '../auth/WalletGate'
 import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { WalletProvider } from '../providers/WalletProvider'
@@ -52,9 +51,7 @@ function EditorForm({
   profile: Profile
   quests: Quest[]
 }) {
-  const { ready, authenticated } = usePrivy()
-  const { login } = useLogin()
-  const { walletAddress } = useWalletSession()
+  const { ready, connected, signedIn, address, connect, signIn } = useWalletSession()
 
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [profile, setProfile] = useState(initialProfile)
@@ -133,18 +130,26 @@ function EditorForm({
   }
 
   if (!ready) return <WalletGateLoading />
-  if (!authenticated) {
+  if (!connected) {
     return (
       <WalletGateConnect
         message={`Connect the wallet that owns giftro.dev/${profile.handle} to edit it.`}
-        onConnect={() => login()}
+        onConnect={connect}
+      />
+    )
+  }
+  if (!signedIn) {
+    return (
+      <WalletGateSignIn
+        message={`Verify the wallet you just connected to edit giftro.dev/${profile.handle}.`}
+        onSignIn={signIn}
       />
     )
   }
   // An ownerless profile (never saved to since the gate went live) is fair
   // game — the first save claims it. Only a profile someone else already
   // claimed is off limits.
-  if (profile.ownerId && profile.ownerId !== walletAddress) {
+  if (profile.ownerId && profile.ownerId !== address) {
     return (
       <WalletGateMismatch
         message={`The connected wallet doesn't own giftro.dev/${profile.handle}.`}

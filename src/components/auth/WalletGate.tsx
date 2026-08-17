@@ -4,6 +4,7 @@
 
 import { Loader2 } from '../icons'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
+import { SignInPrompt } from './SignInPrompt'
 import { Wordmark } from '../Wordmark'
 
 function GateShell({ children }: { children: React.ReactNode }) {
@@ -44,6 +45,23 @@ export function WalletGateConnect({
       <div className="mt-6 flex justify-center">
         <PrimaryButton onClick={onConnect}>CONNECT WALLET</PrimaryButton>
       </div>
+    </GateShell>
+  )
+}
+
+/** Wallet connected, no session yet — the SIWS step, full-page. */
+export function WalletGateSignIn({
+  message,
+  onSignIn,
+  onSkip,
+}: {
+  message: string
+  onSignIn: () => Promise<void>
+  onSkip?: () => void
+}) {
+  return (
+    <GateShell>
+      <SignInPrompt message={message} onSignIn={onSignIn} onSkip={onSkip} />
     </GateShell>
   )
 }

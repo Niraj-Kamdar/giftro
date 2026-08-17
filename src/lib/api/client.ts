@@ -52,34 +52,17 @@ function toFieldMap(fields: FieldError[] | undefined): Record<string, string> {
   return map
 }
 
-/**
- * The wallet identity token to send with every request, fetched fresh each
- * time rather than cached — Privy's own `getAccessToken()`-style call already
- * handles refresh, so this only ever holds a *getter*, never a token. `null`
- * means no wallet is connected; every public GET keeps working either way,
- * since nothing on the server checks this header unless the route requires it.
- */
-let authTokenProvider: (() => Promise<string | null>) | null = null
-
-export function setAuthTokenProvider(provider: (() => Promise<string | null>) | null): void {
-  authTokenProvider = provider
-}
-
 async function send<T>(
   method: string,
   path: string,
   body?: unknown,
 ): Promise<ApiResult<T>> {
-  const token = authTokenProvider ? await authTokenProvider() : null
-
   let response: Response
   try {
     response = await fetch(path, {
       method,
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(token ? { 'privy-id-token': token } : {}),
-      },
+      credentials: 'same-origin',
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {

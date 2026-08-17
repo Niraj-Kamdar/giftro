@@ -13,24 +13,8 @@
 // signed in" across pages relies entirely on Privy's own persisted session,
 // not on shared React state.
 
-import { useEffect } from 'react'
-import { PrivyProvider, getIdentityToken } from '@privy-io/react-auth'
-import { setAuthTokenProvider } from '../../lib/api/client'
-
-/**
- * Registers the identity-token getter with the API client for as long as this
- * provider is mounted. `getIdentityToken` is Privy's own imperative accessor —
- * it always returns the current token, so there is nothing here to keep in
- * sync by hand.
- */
-function SyncAuthToken() {
-  useEffect(() => {
-    setAuthTokenProvider(getIdentityToken)
-    return () => setAuthTokenProvider(null)
-  }, [])
-
-  return null
-}
+import { PrivyProvider } from '@privy-io/react-auth'
+import { toSolanaWalletConnectors } from '@privy-io/react-auth/solana'
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const appId = import.meta.env.PUBLIC_PRIVY_APP_ID
@@ -51,11 +35,21 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     <PrivyProvider
       appId={appId}
       config={{
-        appearance: { walletChainType: 'solana-only' },
+        appearance: {
+          walletChainType: 'solana-only',
+          walletList: [
+            'detected_solana_wallets',
+            'phantom',
+            'solflare',
+            'backpack',
+            'jupiter',
+            'wallet_connect_qr_solana',
+          ],
+        },
+        externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
         embeddedWallets: { solana: { createOnLogin: 'users-without-wallets' } },
       }}
     >
-      <SyncAuthToken />
       {children}
     </PrivyProvider>
   )

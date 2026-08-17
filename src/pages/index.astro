@@ -5,10 +5,11 @@
 import Base from '../layouts/Base.astro'
 import { ClaimBar } from '../components/landing/ClaimBar'
 import { Dices } from '../components/icons'
+import { SearchBox } from '../components/search/SearchBox'
 import { SheetPeek } from '../components/landing/SheetPeek'
 import SiteHeader from '../components/SiteHeader.astro'
 
-const SHEET_PARTS = [
+const GIFTRO_PARTS = [
   {
     accent: '#00bbf9',
     title: 'IDENTITY',
@@ -27,7 +28,7 @@ const SHEET_PARTS = [
   {
     accent: '#9b5de5',
     title: 'ANIMATED BANNER',
-    body: 'The typing intro Giftro started as, still here. It sits at the top of your sheet, and it drops into a GitHub README as a GIF.',
+    body: 'The typing intro Giftro started as, still here. It sits at the top of your giftro, and it drops into a GitHub README as a GIF.',
   },
 ]
 
@@ -46,8 +47,8 @@ const ISSUED_XP = [
 ---
 
 <Base
-  title="Giftro — gamify your web3 identity"
-  description="Your intro, your links, the work you pin and the badges your communities issue — one page. Free to view, connect a wallet to claim yours."
+  title="Giftro — the Solana-native directory of people"
+  description="Search the people building on Solana, open their giftro, and claim the handle you want. Links, shipped work and the badges their communities issued — one page."
   canonical="/"
 >
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -73,30 +74,33 @@ const ISSUED_XP = [
           <span
             class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500"
           >
-            FREE TO VIEW · CONNECT A WALLET TO CLAIM
+            A SOLANA-NATIVE DIRECTORY OF PEOPLE
           </span>
 
           <h1
             class="mt-5 font-display text-4xl leading-[1.05] font-bold tracking-tight md:text-6xl"
           >
-            Gamify your<br /><span class="text-lavender-500">web3</span> identity.
+            Find anyone<br />in <span class="text-lavender-500">web3</span>.
           </h1>
 
           <p class="mt-5 max-w-md text-[16px] leading-relaxed text-white/60">
-            Your intro, your links, the work you pin, and the badges your communities
-            issue you — one page, styled as a character sheet instead of a list of URLs.
-            Level up as it fills.
+            Search the people building on Solana and open their giftro — their links,
+            the work they've shipped, and the badges their communities issued them. If
+            the handle you type is free, it's yours in one click.
           </p>
 
-          <div class="mt-8">
-            <ClaimBar client:only="react" />
+          <div class="mt-8 max-w-lg">
+            <SearchBox client:load size="lg" />
+            <p class="mt-2 font-data text-[11px] text-white/30">
+              Searching needs no wallet. You only connect one to make your own.
+            </p>
           </div>
         </div>
 
         <div class="lg:pl-4">
           <div class="mb-2 flex items-center justify-between">
             <span class="font-display text-[10px] tracking-[0.2em] text-white/40">
-              YOUR SHEET
+              A GIFTRO
             </span>
             <span class="font-data text-[10px] text-white/25">this, at your handle</span>
           </div>
@@ -104,10 +108,10 @@ const ISSUED_XP = [
         </div>
       </section>
 
-      <!-- what's on a sheet -->
+      <!-- what's on a giftro -->
       <section class="border-t border-white/8 py-14 md:py-20">
         <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-          What's on a sheet
+          What's on a giftro
         </h2>
         <p class="mt-2 max-w-lg text-[15px] leading-relaxed text-white/55">
           Four things. Three of them you write yourself.
@@ -115,7 +119,7 @@ const ISSUED_XP = [
 
         <div class="mt-8 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           {
-            SHEET_PARTS.map((part) => (
+            GIFTRO_PARTS.map((part) => (
               <article
                 class="slab cut relative overflow-hidden p-5 pl-6"
                 style={`--accent: ${part.accent}`}
@@ -214,27 +218,35 @@ const ISSUED_XP = [
         <div class="grid gap-8 lg:grid-cols-2 lg:items-center">
           <div>
             <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-              A dictionary of people in web3
+              A directory, not a link list
             </h2>
             <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
-              One sheet is a better link-in-bio. All of them together are an index of who
+              One giftro is a better link-in-bio. All of them together are an index of who
               is actually in this space and which communities they belong to — because a
               badge is a claim someone else backed, not one you wrote about yourself.
             </p>
+            <a
+              href="/app"
+              class="cut-sm mt-6 inline-flex items-center gap-2 border border-white/12 bg-black/30 px-3.5 py-2 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:border-white/25 hover:text-white"
+            >
+              OPEN THE DIRECTORY
+            </a>
           </div>
 
           <ul class="grid gap-2">
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
               <span class="font-data text-[10px] tracking-[0.18em] text-aqua-500">01</span>
               <span class="text-[14px] leading-relaxed text-white/60">
-                Communities award badges to the people who showed up, built, or won.
+                Search by handle, by name, or by what someone does. It runs over every
+                claimed giftro, needs no wallet, and is free.
               </span>
             </li>
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
               <span class="font-data text-[10px] tracking-[0.18em] text-sky-500">02</span>
               <span class="text-[14px] leading-relaxed text-white/60">
-                Search finds people by the orgs they belong to, and orgs by the people
-                wearing them. <span class="text-white/35">Coming later.</span>
+                Communities award badges to the people who showed up, built, or won —
+                and the same search then finds people by the orgs they belong to.{' '}
+                <span class="text-white/35">Lands with issuance.</span>
               </span>
             </li>
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
@@ -263,7 +275,7 @@ const ISSUED_XP = [
             </h2>
             <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
               Listing is free forever. The one thing you pay for is minting: generate the
-              NFT and your sheet is written on-chain and bound to your account — aura
+              NFT and your giftro is written on-chain and bound to your account — aura
               farming, except the receipts are permanent. Skip it and nothing on your page
               stops working.
             </p>
@@ -291,7 +303,7 @@ const ISSUED_XP = [
           It becomes your URL, and it's the one thing you can't change later.
         </p>
         <div class="mt-8 flex justify-center">
-          <ClaimBar client:only="react" />
+          <ClaimBar client:visible />
         </div>
       </section>
     </main>
@@ -304,13 +316,13 @@ const ISSUED_XP = [
         <span class="flex-1"></span>
         <a
           href="/random"
-          title="A random sheet"
-          aria-label="A random sheet"
+          title="A random giftro"
+          aria-label="A random giftro"
           class="transition hover:text-white/50"
         >
           <Dices className="h-3 w-3" />
         </a>
-        <a href="/new" class="transition hover:text-white/50">NEW SHEET</a>
+        <a href="/new" class="transition hover:text-white/50">NEW GIFTRO</a>
       </div>
     </footer>
   </div>

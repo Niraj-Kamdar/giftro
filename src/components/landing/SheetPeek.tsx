@@ -6,8 +6,9 @@
 // glance and in the same visual language as the real thing.
 //
 // It is built from the sheet's own primitives rather than screenshotted, so it
-// cannot go stale, and from placeholder copy rather than a real profile, so the
-// landing page never depends on someone's row still existing.
+// cannot go stale, and from an invented person rather than a real one, so the
+// landing page neither depends on someone's row still existing nor puts words
+// in the mouth of anybody who did not agree to be the demo.
 
 import { commMark } from '../../lib/comms'
 import { BadgeCheck, Icon, MarkIcon, Sparkles } from '../icons'
@@ -16,10 +17,10 @@ import { ACCENT, Chip, Meter, Panel, type AccentName } from '../sheet/ui'
 import { BannerDemo } from './BannerDemo'
 
 const COMMS = [
-  { label: 'X', handle: 'you' },
-  { label: 'GITHUB', handle: 'you' },
-  { label: 'TELEGRAM', handle: 'you' },
-  { label: 'SITE', handle: 'you.dev' },
+  { label: 'X', handle: 'mirabuilds' },
+  { label: 'GITHUB', handle: 'mira-ok' },
+  { label: 'TELEGRAM', handle: 'mirabuilds' },
+  { label: 'SITE', handle: 'mira.dev' },
 ]
 
 const QUESTS: readonly {
@@ -29,8 +30,8 @@ const QUESTS: readonly {
   xp: string
   accent: AccentName
 }[] = [
-  { title: 'THE THING YOU BUILT', kind: 'PROJECT · SHIPPED', icon: 'Rocket', xp: '+500', accent: 'aqua' },
-  { title: 'THE THING YOU WROTE', kind: 'CONTENT · SHIPPED', icon: 'PenLine', xp: '+300', accent: 'pink' },
+  { title: 'DEVNET FAUCET, BUT FAST', kind: 'PROJECT · SHIPPED', icon: 'Rocket', xp: '+500', accent: 'aqua' },
+  { title: 'WHY RENT EXISTS ON SOLANA', kind: 'CONTENT · SHIPPED', icon: 'PenLine', xp: '+300', accent: 'pink' },
 ]
 
 const BADGES: readonly { kind: string; accent: AccentName }[] = [
@@ -46,7 +47,7 @@ export function SheetPeek() {
       <div className="flex items-center gap-2 border-b border-white/8 px-3 py-2">
         <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
         <span className="font-data text-[10px] text-white/45">giftro.dev/</span>
-        <span className="font-data text-[10px] text-white">yourname</span>
+        <span className="font-data text-[10px] text-white">mira</span>
         <span className="flex-1" />
         <span className="font-display text-[9px] tracking-[0.2em] text-lavender-500">LVL 3</span>
       </div>
@@ -57,15 +58,15 @@ export function SheetPeek() {
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <Chip accent="aqua" className="!text-[9px]">
-              WHAT YOU DO
+              SOLANA DEV
             </Chip>
             <Chip className="!text-[9px]">SINCE MAR 2021</Chip>
           </div>
           <div className="font-display text-xl leading-none font-bold tracking-tight text-white">
-            YOUR NAME
+            MIRA OKONKWO
           </div>
           <p className="mt-1.5 text-[11px] leading-snug text-white/55">
-            One line on what you actually do.
+            Rust, RPC plumbing, and far too many devnet wallets.
           </p>
         </div>
       </div>
@@ -155,7 +156,7 @@ export function SheetPeek() {
             {badge.kind}
           </span>
         ))}
-        <span className="font-data text-[9px] text-white/30">issued to you</span>
+        <span className="font-data text-[9px] text-white/30">issued, not typed</span>
       </div>
     </Panel>
   )

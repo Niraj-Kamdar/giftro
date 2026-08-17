@@ -30,10 +30,16 @@ export type ApiErrorBody = {
   error: { code: string; message: string; fields?: { field: string; reason: string }[] }
 }
 
-/** Migrations run once per file, so each test truncates rather than re-migrates. */
+/**
+ * Migrations run once per file, so each test truncates rather than re-migrates.
+ * `profile_fts` is cleared explicitly rather than relying only on the delete
+ * trigger: it is external-content, so a stale index would fail silently
+ * instead of raising a foreign-key-style error.
+ */
 export const truncate = (db: D1Database) =>
   db.batch([
     db.prepare('DELETE FROM quest'),
     db.prepare('DELETE FROM org_request'),
     db.prepare('DELETE FROM profile'),
+    db.prepare('DELETE FROM profile_fts'),
   ])

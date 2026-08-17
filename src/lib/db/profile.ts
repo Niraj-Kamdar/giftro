@@ -114,6 +114,16 @@ export async function findProfileById(db: D1Database, id: string): Promise<Profi
   return row ? toProfile(row) : null
 }
 
+/**
+ * Availability check that reads nothing but existence — the handle-checker
+ * used to fetch the whole row, `banner_config` JSON included, to answer one
+ * boolean.
+ */
+export async function isHandleTaken(db: D1Database, handle: string): Promise<boolean> {
+  const row = await db.prepare('SELECT 1 FROM profile WHERE handle = ?').bind(handle).first()
+  return row !== null
+}
+
 /** The sign-in lookup: does this wallet already own a profile? */
 export async function findProfileByOwnerId(
   db: D1Database,

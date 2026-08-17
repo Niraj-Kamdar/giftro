@@ -18,6 +18,7 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   // Routes that exist, or that the roadmap already claims.
   'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet',
   'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
+  'app', 'random', 'search',
   // Product, brand and infrastructure.
   'giftro', "org", 'www', 'admin', 'root', 'support', 'help', 'status', 'docs',
   'blog', 'about', 'terms', 'privacy', 'security', 'legal', 'contact',

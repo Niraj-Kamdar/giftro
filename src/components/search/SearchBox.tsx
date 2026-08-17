@@ -23,7 +23,17 @@ const MAX_QUERY_LENGTH = 64
 const SIZES = {
   md: { input: 'py-2.5 pr-3 pl-9 text-[13px]', icon: 'left-3 h-3.5 w-3.5' },
   lg: { input: 'py-3.5 pr-4 pl-11 text-[15px]', icon: 'left-4 h-4 w-4' },
+  xl: { input: 'py-5 pr-4 pl-14 text-[17px]', icon: 'left-5 h-5 w-5' },
 } as const
+
+// The box sits on a near-black page, so a translucent field disappeared into
+// it. It gets a surface lighter than the page, a border you can actually see,
+// and a permanent gradient halo — the one input on the page is allowed to be
+// the loudest thing on it.
+const FIELD =
+  'cut-sm relative w-full border border-white/25 bg-[#0c0c18] font-data text-white outline-none ' +
+  'transition placeholder:text-white/35 hover:border-white/40 focus:border-aqua-500 ' +
+  'focus:shadow-[0_0_0_1px_#00f5d4]'
 
 export function SearchBox({
   autoFocus,
@@ -117,10 +127,14 @@ export function SearchBox({
   const isActive = (index: number) => index === Math.min(active, rows.length - 1)
 
   return (
-    <div className="w-full">
+    <div className="relative w-full">
       <div className="relative">
+        <div
+          className="pointer-events-none absolute -inset-1.5 bg-gradient-to-r from-aqua-500/35 via-lavender-500/35 to-pink-500/35 opacity-70 blur-xl"
+          aria-hidden
+        />
         <Search
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-white/35 ${SIZES[size].icon}`}
+          className={`pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 text-aqua-500/70 ${SIZES[size].icon}`}
         />
         <input
           ref={inputRef}
@@ -133,12 +147,15 @@ export function SearchBox({
           aria-label="Search Giftro"
           autoComplete="off"
           spellCheck={false}
-          className={`cut-sm w-full border border-white/12 bg-black/40 font-data text-white outline-none transition placeholder:text-white/25 focus:border-aqua-500/50 focus:shadow-[0_0_0_1px_rgba(0,245,212,0.5)] ${SIZES[size].input}`}
+          className={`${FIELD} ${SIZES[size].input}`}
         />
       </div>
 
+      {/* The panel is overlaid rather than in flow: the app centres this box
+          vertically, so a panel that took up space would shove the page around
+          on every keystroke. */}
       {showPanel && (
-        <div className="cut-sm mt-2 border border-white/10 bg-black/80 text-left backdrop-blur-sm">
+        <div className="cut-sm absolute inset-x-0 top-full z-20 mt-2 border border-white/18 bg-[#0a0a14] text-left shadow-[0_18px_50px_-20px_#000]">
           {hits === null ? (
             <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/40">
               <Loader2 className="h-3 w-3 animate-spin" /> searching…
@@ -167,7 +184,7 @@ export function SearchBox({
                         {row.hit.displayName}
                       </span>
                       <span className="block truncate font-data text-[10px] text-white/40">
-                        giftro.dev/{row.hit.handle}
+                        giftro.fun/{row.hit.handle}
                         {row.hit.title && <span className="text-white/25"> · {row.hit.title}</span>}
                       </span>
                     </span>
@@ -190,7 +207,7 @@ export function SearchBox({
                     <Sparkles className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-display text-[11px] tracking-[0.16em] text-aqua-500">
-                        CLAIM giftro.dev/{row.handle}
+                        CLAIM giftro.fun/{row.handle}
                       </span>
                       <span className="block font-data text-[10px] text-white/40">
                         nobody has this one

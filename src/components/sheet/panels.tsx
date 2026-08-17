@@ -220,17 +220,19 @@ export function QuestLog({
         </div>
       )}
 
-      {editHref && (
+      {(editHref || overflow > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
           <span className="font-data text-[10px] text-white/40">
             ↳ pinned quests show here · everything else stays in the log
           </span>
           <div className="flex items-center gap-2">
-            <a href={editHref}>
-              <GhostButton accent="aqua">
-                <Plus className="h-3 w-3" /> ADD QUEST
-              </GhostButton>
-            </a>
+            {editHref && (
+              <a href={editHref}>
+                <GhostButton accent="aqua">
+                  <Plus className="h-3 w-3" /> ADD QUEST
+                </GhostButton>
+              </a>
+            )}
             {overflow > 0 && (
               <span className="font-display text-[10px] tracking-[0.2em] text-white/45">
                 +{overflow} MORE

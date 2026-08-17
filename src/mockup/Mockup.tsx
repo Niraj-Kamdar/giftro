@@ -51,7 +51,7 @@ export function Mockup() {
   return route === 'org' ? (
     <OrgSheet nav={nav} />
   ) : (
-    <Sheet profile={fixtureProfile} quests={fixtureQuests} editable nav={nav} />
+    <Sheet profile={fixtureProfile} quests={fixtureQuests} nav={nav} />
   )
 }
 

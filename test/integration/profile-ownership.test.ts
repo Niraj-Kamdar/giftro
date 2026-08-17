@@ -10,17 +10,17 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { requireProfileOwner } from '../../src/lib/auth/ownership'
 import { findProfileByHandle, insertProfile } from '../../src/lib/db/profile'
 import { patch, truncate } from '../helpers/api'
-import { authHeaders, createPrivyFixture } from '../helpers/privy'
+import { authHeaders, createSessionFixture } from '../helpers/session'
 
 const db = () => env.DB
 
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const OTHER_WALLET = 'H8UekPGwePSmQ3ttuYGPU1szyFfjZR4N53WYubBmABct'
 
-let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+let session: Awaited<ReturnType<typeof createSessionFixture>>
 
-beforeAll(async () => {
-  privy = await createPrivyFixture()
+beforeAll(() => {
+  session = createSessionFixture()
 })
 
 beforeEach(() => truncate(db()))
@@ -38,9 +38,9 @@ const seedOwnerless = async () => {
 describe('requireProfileOwner — lazy claim', () => {
   it('claims an ownerless profile for the first authenticated wallet', async () => {
     const profile = await seedOwnerless()
-    const request = patch({}, await authHeaders(await privy.walletToken(WALLET)))
+    const request = patch({}, authHeaders(await session.walletToken(WALLET)))
 
-    const result = await requireProfileOwner(db(), profile, request, privy.config)
+    const result = await requireProfileOwner(db(), profile, request, session.config)
 
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.profile.ownerId).toBe(WALLET)
@@ -51,24 +51,24 @@ describe('requireProfileOwner — lazy claim', () => {
 
   it('lets the claiming wallet keep writing afterwards', async () => {
     const profile = await seedOwnerless()
-    const first = patch({}, await authHeaders(await privy.walletToken(WALLET)))
-    await requireProfileOwner(db(), profile, first, privy.config)
+    const first = patch({}, authHeaders(await session.walletToken(WALLET)))
+    await requireProfileOwner(db(), profile, first, session.config)
 
     const claimed = (await findProfileByHandle(db(), 'niraj'))!
-    const second = patch({}, await authHeaders(await privy.walletToken(WALLET)))
-    const result = await requireProfileOwner(db(), claimed, second, privy.config)
+    const second = patch({}, authHeaders(await session.walletToken(WALLET)))
+    const result = await requireProfileOwner(db(), claimed, second, session.config)
 
     expect(result.ok).toBe(true)
   })
 
   it('refuses a different wallet once another has claimed it', async () => {
     const profile = await seedOwnerless()
-    const winner = patch({}, await authHeaders(await privy.walletToken(WALLET)))
-    await requireProfileOwner(db(), profile, winner, privy.config)
+    const winner = patch({}, authHeaders(await session.walletToken(WALLET)))
+    await requireProfileOwner(db(), profile, winner, session.config)
 
     const claimed = (await findProfileByHandle(db(), 'niraj'))!
-    const loser = patch({}, await authHeaders(await privy.walletToken(OTHER_WALLET)))
-    const result = await requireProfileOwner(db(), claimed, loser, privy.config)
+    const loser = patch({}, authHeaders(await session.walletToken(OTHER_WALLET)))
+    const result = await requireProfileOwner(db(), claimed, loser, session.config)
 
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.response.status).toBe(403)
@@ -76,14 +76,14 @@ describe('requireProfileOwner — lazy claim', () => {
 
   it('resolves a concurrent claim race to exactly one winner', async () => {
     const profile = await seedOwnerless()
-    const a = patch({}, await authHeaders(await privy.walletToken(WALLET)))
-    const b = patch({}, await authHeaders(await privy.walletToken(OTHER_WALLET)))
+    const a = patch({}, authHeaders(await session.walletToken(WALLET)))
+    const b = patch({}, authHeaders(await session.walletToken(OTHER_WALLET)))
 
     // Both requests see the same pre-claim `profile` — the conditional UPDATE,
     // not request ordering, is what decides the winner.
     const [resultA, resultB] = await Promise.all([
-      requireProfileOwner(db(), profile, a, privy.config),
-      requireProfileOwner(db(), profile, b, privy.config),
+      requireProfileOwner(db(), profile, a, session.config),
+      requireProfileOwner(db(), profile, b, session.config),
     ])
 
     const outcomes = [resultA, resultB]

@@ -1,4 +1,4 @@
-import type { PrivyConfig } from '../auth/privy'
+import type { SessionConfig } from '../auth/session'
 import { requireProfileOwner, resolveAuthenticatedWallet } from '../auth/ownership'
 import {
   deleteProfileByHandle,
@@ -24,7 +24,7 @@ import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from '
 export async function handleCreateProfile(
   db: D1Database,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<Response> {
   const auth = await resolveAuthenticatedWallet(request, config)
   if (!auth.ok) return auth.response
@@ -60,7 +60,7 @@ export async function handlePatchProfile(
   db: D1Database,
   handle: string,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<Response> {
   const existing = await findProfileByHandle(db, normalizeHandle(handle))
   if (!existing) return notFound('profile')
@@ -82,7 +82,7 @@ export async function handleDeleteProfile(
   db: D1Database,
   handle: string,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<Response> {
   const existing = await findProfileByHandle(db, normalizeHandle(handle))
   if (!existing) return notFound('profile')

@@ -8,7 +8,7 @@ import {
 } from '../../src/lib/api/profile'
 import type { Profile } from '../../src/lib/db/profile'
 import { del, expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
-import { authHeaders, createPrivyFixture } from '../helpers/privy'
+import { authHeaders, createSessionFixture } from '../helpers/session'
 
 const db = () => env.DB
 
@@ -22,16 +22,16 @@ const NIRAJ = {
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const OTHER_WALLET = 'H8UekPGwePSmQ3ttuYGPU1szyFfjZR4N53WYubBmABct'
 
-let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+let session: Awaited<ReturnType<typeof createSessionFixture>>
 
-beforeAll(async () => {
-  privy = await createPrivyFixture()
+beforeAll(() => {
+  session = createSessionFixture()
 })
 
-const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+const headersFor = async (wallet: string) => authHeaders(await session.walletToken(wallet))
 
 const create = async (body: unknown = NIRAJ, wallet = WALLET) =>
-  handleCreateProfile(db(), post(body, await headersFor(wallet)), privy.config)
+  handleCreateProfile(db(), post(body, await headersFor(wallet)), session.config)
 
 beforeEach(() => truncate(db()))
 
@@ -54,7 +54,7 @@ describe('POST /api/profile', () => {
   })
 
   it('rejects a request from no wallet at all', async () => {
-    const response = await handleCreateProfile(db(), post(NIRAJ), privy.config)
+    const response = await handleCreateProfile(db(), post(NIRAJ), session.config)
     const body = await expectStatus<ApiErrorBody>(response, 401)
     expect(body.error.code).toBe('UNAUTHORIZED')
   })
@@ -91,7 +91,7 @@ describe('POST /api/profile', () => {
     const response = await handleCreateProfile(
       db(),
       post('{not json', await headersFor(WALLET)),
-      privy.config,
+      session.config,
     )
     const body = await expectStatus<ApiErrorBody>(response, 400)
     expect(body.error.code).toBe('INVALID_JSON')
@@ -153,7 +153,7 @@ describe('PATCH /api/profile/:handle', () => {
   })
 
   const patchAs = async (wallet: string, body: unknown) =>
-    handlePatchProfile(db(), 'niraj', patch(body, await headersFor(wallet)), privy.config)
+    handlePatchProfile(db(), 'niraj', patch(body, await headersFor(wallet)), session.config)
 
   it('updates only the supplied fields and bumps rev', async () => {
     const updated = await expectStatus<Profile>(
@@ -169,7 +169,7 @@ describe('PATCH /api/profile/:handle', () => {
   })
 
   it('rejects a patch with no wallet at all', async () => {
-    const response = await handlePatchProfile(db(), 'niraj', patch({ bio: 'hi' }), privy.config)
+    const response = await handlePatchProfile(db(), 'niraj', patch({ bio: 'hi' }), session.config)
     const body = await expectStatus<ApiErrorBody>(response, 401)
     expect(body.error.code).toBe('UNAUTHORIZED')
   })
@@ -208,7 +208,7 @@ describe('PATCH /api/profile/:handle', () => {
       db(),
       'ghost',
       patch({ bio: 'hi' }, await headersFor(WALLET)),
-      privy.config,
+      session.config,
     )
     expect(response.status).toBe(404)
   })
@@ -219,10 +219,10 @@ describe('DELETE /api/profile/:handle', () => {
     await create()
 
     expect(
-      (await handleDeleteProfile(db(), 'NIRAJ', del(await headersFor(WALLET)), privy.config)).status,
+      (await handleDeleteProfile(db(), 'NIRAJ', del(await headersFor(WALLET)), session.config)).status,
     ).toBe(204)
     expect(
-      (await handleDeleteProfile(db(), 'niraj', del(await headersFor(WALLET)), privy.config)).status,
+      (await handleDeleteProfile(db(), 'niraj', del(await headersFor(WALLET)), session.config)).status,
     ).toBe(404)
     expect((await handleGetProfile(db(), 'niraj')).status).toBe(404)
   })
@@ -234,7 +234,7 @@ describe('DELETE /api/profile/:handle', () => {
       db(),
       'niraj',
       del(await headersFor(OTHER_WALLET)),
-      privy.config,
+      session.config,
     )
     const body = await expectStatus<ApiErrorBody>(response, 403)
     expect(body.error.code).toBe('FORBIDDEN')

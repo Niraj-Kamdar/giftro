@@ -1,6 +1,7 @@
 /**
- * The request-level half of the gate: `privy.ts` proves *which* wallet is
- * asking, this decides whether that wallet is *allowed*.
+ * The request-level half of the gate: `session.ts` proves *which* wallet is
+ * asking (by verifying the SIWS session cookie), this decides whether that
+ * wallet is *allowed*.
  *
  * A profile with a `null` owner_id is claimed by whichever authenticated
  * wallet first mutates it — see `claimProfileOwner`. That covers every
@@ -10,11 +11,10 @@
 
 import { claimProfileOwner, type Profile } from '../db/profile'
 import { apiError } from '../api/http'
-import { readIdentityToken, verifyPrivyIdentityToken, type PrivyConfig } from './privy'
+import { readSession, verifySession, type SessionConfig } from './session'
 
 export type AuthenticatedWallet = {
   walletAddress: string
-  userId: string
 }
 
 export type AuthResult =
@@ -24,19 +24,19 @@ export type AuthResult =
 /** Verifies the request carries a wallet identity at all. No ownership check yet. */
 export async function resolveAuthenticatedWallet(
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<AuthResult> {
-  const token = readIdentityToken(request)
-  const identity = token ? await verifyPrivyIdentityToken(token, config) : null
+  const token = readSession(request)
+  const session = token ? await verifySession(token, config.secret) : null
 
-  if (!identity) {
+  if (!session) {
     return {
       ok: false,
-      response: apiError(401, 'UNAUTHORIZED', 'Connect a wallet to do this.'),
+      response: apiError(401, 'UNAUTHORIZED', 'Sign in with your wallet to do this.'),
     }
   }
 
-  return { ok: true, wallet: { walletAddress: identity.walletAddress, userId: identity.userId } }
+  return { ok: true, wallet: { walletAddress: session.address } }
 }
 
 export type OwnershipResult =
@@ -53,7 +53,7 @@ export async function requireProfileOwner(
   db: D1Database,
   profile: Profile,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<OwnershipResult> {
   const auth = await resolveAuthenticatedWallet(request, config)
   if (!auth.ok) return auth

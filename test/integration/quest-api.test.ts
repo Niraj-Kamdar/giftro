@@ -11,7 +11,7 @@ import {
 import type { Profile } from '../../src/lib/db/profile'
 import type { Quest } from '../../src/lib/db/quest'
 import { del, expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
-import { authHeaders, createPrivyFixture } from '../helpers/privy'
+import { authHeaders, createSessionFixture } from '../helpers/session'
 
 const db = () => env.DB
 
@@ -20,22 +20,22 @@ const GIFTRO = { type: 'PROJECT', status: 'SHIPPED', title: 'GIFTRO' }
 const NIRAJ_WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const ORG_WALLET = 'H8UekPGwePSmQ3ttuYGPU1szyFfjZR4N53WYubBmABct'
 
-let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+let session: Awaited<ReturnType<typeof createSessionFixture>>
 
-beforeAll(async () => {
-  privy = await createPrivyFixture()
+beforeAll(() => {
+  session = createSessionFixture()
 })
 
-const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+const headersFor = async (wallet: string) => authHeaders(await session.walletToken(wallet))
 
 const addQuest = async (handle: string, body: unknown = GIFTRO, wallet = NIRAJ_WALLET) =>
-  handleCreateQuest(db(), handle, post(body, await headersFor(wallet)), privy.config)
+  handleCreateQuest(db(), handle, post(body, await headersFor(wallet)), session.config)
 
 const patchQuest = async (id: string, body: unknown, wallet = NIRAJ_WALLET) =>
-  handlePatchQuest(db(), id, patch(body, await headersFor(wallet)), privy.config)
+  handlePatchQuest(db(), id, patch(body, await headersFor(wallet)), session.config)
 
 const deleteQuest = async (id: string, wallet = NIRAJ_WALLET) =>
-  handleDeleteQuest(db(), id, del(await headersFor(wallet)), privy.config)
+  handleDeleteQuest(db(), id, del(await headersFor(wallet)), session.config)
 
 const rev = async (handle: string) =>
   (await expectStatus<Profile>(await handleGetProfile(db(), handle), 200)).rev
@@ -48,7 +48,7 @@ beforeEach(async () => {
       { handle: 'niraj', kind: 'USER', displayName: 'NIRAJ KAMDAR', joinedOn: '2021-03-01' },
       await headersFor(NIRAJ_WALLET),
     ),
-    privy.config,
+    session.config,
   )
   await handleCreateProfile(
     db(),
@@ -56,7 +56,7 @@ beforeEach(async () => {
       { handle: 'superteam-th', kind: 'ORG', displayName: 'SUPERTEAM TH', joinedOn: '2025-02-01' },
       await headersFor(ORG_WALLET),
     ),
-    privy.config,
+    session.config,
   )
 })
 

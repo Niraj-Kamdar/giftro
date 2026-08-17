@@ -9,7 +9,7 @@ import {
 import type { OrgRequest } from '../../src/lib/db/orgRequest'
 import type { Profile } from '../../src/lib/db/profile'
 import { expectStatus, post, truncate, type ApiErrorBody } from '../helpers/api'
-import { authHeaders, createPrivyFixture } from '../helpers/privy'
+import { authHeaders, createSessionFixture } from '../helpers/session'
 
 const db = () => env.DB
 
@@ -24,16 +24,16 @@ const REQUEST = {
 
 const ORG_FILER_WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 
-let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+let session: Awaited<ReturnType<typeof createSessionFixture>>
 
-beforeAll(async () => {
-  privy = await createPrivyFixture()
+beforeAll(() => {
+  session = createSessionFixture()
 })
 
-const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+const headersFor = async (wallet: string) => authHeaders(await session.walletToken(wallet))
 
 const file = async (body: unknown = REQUEST, wallet = ORG_FILER_WALLET) =>
-  handleCreateOrgRequest(db(), post(body, await headersFor(wallet)), privy.config)
+  handleCreateOrgRequest(db(), post(body, await headersFor(wallet)), session.config)
 const list = (query = '') =>
   handleListOrgRequests(db(), new URL(`https://giftro.dev/api/admin/org-requests${query}`))
 const decide = (id: string, body: unknown) => handleDecideOrgRequest(db(), id, post(body))
@@ -45,7 +45,7 @@ const claim = async (handle: string, displayName = 'SOMEONE', wallet = crypto.ra
   handleCreateProfile(
     db(),
     post({ handle, kind: 'USER', displayName, joinedOn: '2021-03-01' }, await headersFor(wallet)),
-    privy.config,
+    session.config,
   )
 
 beforeEach(() => truncate(db()))
@@ -65,7 +65,7 @@ describe('POST /api/org-request', () => {
   })
 
   it('rejects a request with no wallet at all', async () => {
-    const response = await handleCreateOrgRequest(db(), post(REQUEST), privy.config)
+    const response = await handleCreateOrgRequest(db(), post(REQUEST), session.config)
     const body = await expectStatus<ApiErrorBody>(response, 401)
     expect(body.error.code).toBe('UNAUTHORIZED')
   })

@@ -17,20 +17,19 @@
   //
   // Empty means the middleware refuses every admin request, which is the right
   // way round to be wrong while Access is not set up.
-  // The Privy app that verifies wallet identity for profile/quest ownership.
-  //
-  // A public identifier rather than a secret — meant to be embedded in client
-  // code too. Verification itself fetches Privy's published keys from
-  // `https://auth.privy.io/api/v1/apps/<PRIVY_APP_ID>/jwks.json`, the same
-  // shape as the Access verifier above, so there is no separate key to store.
-  //
-  // Empty means every request is unauthenticated, which fails toward "nobody
-  // can edit anything" rather than toward "anybody can."
   "vars": {
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
-    "PRIVY_APP_ID": "cmstnjcsk00830cjr72b9bciz"
+    "ACCESS_AUD": ""
   },
+
+  // SESSION_SECRET (signs the sign-in-with-Solana session cookie) is a real
+  // secret, unlike the two above, so it deliberately does NOT live in `vars`:
+  // a deploy syncs `vars` over any secret of the same name, which would wipe
+  // it out. Set it with `wrangler secret put SESSION_SECRET`; its type comes
+  // from `src/env.d.ts` since `wrangler types` only sees what's in this file.
+  // Unset means every session is rejected — same fail-closed shape as the
+  // Access vars. Local dev falls back to a fixed dev-only string (see
+  // `sessionConfigFromEnv`), so it needs no `.env` edit either.
 
   "d1_databases": [
     {

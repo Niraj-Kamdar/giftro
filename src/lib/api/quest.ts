@@ -1,4 +1,4 @@
-import type { PrivyConfig } from '../auth/privy'
+import type { SessionConfig } from '../auth/session'
 import { requireProfileOwner } from '../auth/ownership'
 import { findProfileByHandle, findProfileById } from '../db/profile'
 import {
@@ -30,7 +30,7 @@ export async function handleCreateQuest(
   db: D1Database,
   handle: string,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<Response> {
   const profile = await findProfileByHandle(db, normalizeHandle(handle))
   if (!profile) return notFound('profile')
@@ -58,7 +58,7 @@ async function requireQuestOwner(
   db: D1Database,
   questId: string,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ) {
   const quest = await findQuestById(db, questId)
   if (!quest) return { ok: false as const, response: notFound('quest') }
@@ -73,7 +73,7 @@ export async function handlePatchQuest(
   db: D1Database,
   id: string,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<Response> {
   const owned = await requireQuestOwner(db, id, request, config)
   if (!owned.ok) return owned.response
@@ -92,7 +92,7 @@ export async function handleDeleteQuest(
   db: D1Database,
   id: string,
   request: Request,
-  config: PrivyConfig,
+  config: SessionConfig,
 ): Promise<Response> {
   const owned = await requireQuestOwner(db, id, request, config)
   if (!owned.ok) return owned.response

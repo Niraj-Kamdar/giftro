@@ -4,26 +4,26 @@ import { handleGetSession } from '../../src/lib/api/auth'
 import { handleCreateProfile } from '../../src/lib/api/profile'
 import type { Profile } from '../../src/lib/db/profile'
 import { expectStatus, post, truncate, type ApiErrorBody } from '../helpers/api'
-import { authHeaders, createPrivyFixture } from '../helpers/privy'
+import { authHeaders, createSessionFixture } from '../helpers/session'
 
 const db = () => env.DB
 
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const OTHER_WALLET = 'H8UekPGwePSmQ3ttuYGPU1szyFfjZR4N53WYubBmABct'
 
-let privy: Awaited<ReturnType<typeof createPrivyFixture>>
+let session: Awaited<ReturnType<typeof createSessionFixture>>
 
-beforeAll(async () => {
-  privy = await createPrivyFixture()
+beforeAll(() => {
+  session = createSessionFixture()
 })
 
-const headersFor = async (wallet: string) => authHeaders(await privy.walletToken(wallet))
+const headersFor = async (wallet: string) => authHeaders(await session.walletToken(wallet))
 
-const session = async (wallet: string) => {
+const sessionFor = async (wallet: string) => {
   const request = new Request('https://giftro.dev/api/auth/session', {
     headers: await headersFor(wallet),
   })
-  return handleGetSession(db(), request, privy.config)
+  return handleGetSession(db(), request, session.config)
 }
 
 beforeEach(() => truncate(db()))
@@ -33,14 +33,14 @@ describe('GET /api/auth/session', () => {
     const response = await handleGetSession(
       db(),
       new Request('https://giftro.dev/api/auth/session'),
-      privy.config,
+      session.config,
     )
     const body = await expectStatus<ApiErrorBody>(response, 401)
     expect(body.error.code).toBe('UNAUTHORIZED')
   })
 
   it('reports no profile for a wallet that has not claimed one', async () => {
-    const body = await expectStatus<{ profile: Profile | null }>(await session(WALLET), 200)
+    const body = await expectStatus<{ profile: Profile | null }>(await sessionFor(WALLET), 200)
     expect(body.profile).toBeNull()
   })
 
@@ -51,14 +51,14 @@ describe('GET /api/auth/session', () => {
         { handle: 'niraj', kind: 'USER', displayName: 'NIRAJ KAMDAR', joinedOn: '2021-03-01' },
         await headersFor(WALLET),
       ),
-      privy.config,
+      session.config,
     )
 
-    const body = await expectStatus<{ profile: Profile | null }>(await session(WALLET), 200)
+    const body = await expectStatus<{ profile: Profile | null }>(await sessionFor(WALLET), 200)
     expect(body.profile?.handle).toBe('niraj')
 
     // A different wallet, same request shape, sees no profile of its own.
-    const other = await expectStatus<{ profile: Profile | null }>(await session(OTHER_WALLET), 200)
+    const other = await expectStatus<{ profile: Profile | null }>(await sessionFor(OTHER_WALLET), 200)
     expect(other.profile).toBeNull()
   })
 })

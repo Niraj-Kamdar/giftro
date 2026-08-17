@@ -215,7 +215,7 @@ export function QuestEditor({
           {pinnedCount > PINNED_LIMIT && (
             <span className="text-banana-500">
               {' '}
-              · only the first {PINNED_LIMIT} show on your sheet
+              · only the first {PINNED_LIMIT} show on your giftro
             </span>
           )}
         </p>
@@ -290,8 +290,8 @@ export function QuestEditor({
                 type="button"
                 onClick={() => togglePin(quest)}
                 disabled={busy !== null}
-                title={quest.pinned ? 'Unpin from sheet' : 'Pin to sheet'}
-                aria-label={quest.pinned ? 'Unpin from sheet' : 'Pin to sheet'}
+                title={quest.pinned ? 'Unpin from giftro' : 'Pin to giftro'}
+                aria-label={quest.pinned ? 'Unpin from giftro' : 'Pin to giftro'}
                 className={`shrink-0 p-1.5 transition ${
                   quest.pinned ? 'text-aqua-500' : 'text-white/25 hover:text-white/60'
                 }`}

@@ -159,7 +159,7 @@ function RequestCard({
               , {conflict.displayName}. Approving needs somewhere for them to go.
             </span>
           </p>
-          <Field label="MOVE HOLDER TO" hint="their sheet keeps everything, at a new handle">
+          <Field label="MOVE HOLDER TO" hint="their giftro keeps everything, at a new handle">
             <TextInput
               value={releaseTo}
               onChange={setReleaseTo}

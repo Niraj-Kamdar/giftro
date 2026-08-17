@@ -182,7 +182,7 @@ function EditorForm({
             className="cut-sm slab flex items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
           >
             <ArrowLeft className="h-3 w-3" />
-            <span className="hidden sm:inline">VIEW SHEET</span>
+            <span className="hidden sm:inline">VIEW GIFTRO</span>
           </a>
         </div>
       </header>

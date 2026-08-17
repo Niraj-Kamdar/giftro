@@ -52,6 +52,7 @@ export {
   Trophy,
   User,
   Users,
+  Wallet,
   X,
   Zap,
 } from 'lucide-react'

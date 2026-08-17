@@ -23,6 +23,7 @@ export {
   ChevronDown,
   ChevronUp,
   Copy,
+  Dices,
   Download,
   IdCard,
   ImagePlus,

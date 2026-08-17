@@ -4,8 +4,9 @@
 // browser only.
 import Base from '../layouts/Base.astro'
 import { ClaimBar } from '../components/landing/ClaimBar'
+import { Dices } from '../components/icons'
 import { SheetPeek } from '../components/landing/SheetPeek'
-import { Wordmark } from '../components/Wordmark'
+import SiteHeader from '../components/SiteHeader.astro'
 
 const SHEET_PARTS = [
   {
@@ -63,18 +64,7 @@ const ISSUED_XP = [
       </div>
     </div>
 
-    <header class="relative z-10 border-b border-white/8">
-      <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 md:px-6">
-        <Wordmark />
-        <span class="flex-1"></span>
-        <a
-          href="/preview"
-          class="font-display text-[10px] tracking-[0.2em] text-white/45 transition hover:text-white"
-        >
-          SEE AN EXAMPLE
-        </a>
-      </div>
-    </header>
+    <SiteHeader />
 
     <main class="relative z-10 mx-auto max-w-6xl px-4 md:px-6">
       <!-- hero -->
@@ -312,7 +302,14 @@ const ISSUED_XP = [
       >
         <span>BUILT BY METASQUARE LABS</span>
         <span class="flex-1"></span>
-        <a href="/preview" class="transition hover:text-white/50">EXAMPLE SHEET</a>
+        <a
+          href="/random"
+          title="A random sheet"
+          aria-label="A random sheet"
+          class="transition hover:text-white/50"
+        >
+          <Dices className="h-3 w-3" />
+        </a>
         <a href="/new" class="transition hover:text-white/50">NEW SHEET</a>
       </div>
     </footer>

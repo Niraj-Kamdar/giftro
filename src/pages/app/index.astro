@@ -1,0 +1,14 @@
+---
+// The signed-in surface. Reached at giftro.dev/app locally, and at
+// app.giftro.dev in production via the rewrite in src/middleware.ts.
+export const prerender = false
+
+import Base from '../../layouts/Base.astro'
+import { AppShell } from '../../components/app/AppShell'
+---
+
+<Base title="Giftro — your sheet" noindex>
+  {/* client:only — every state here depends on a wallet, so there is nothing
+      worth sending in the initial HTML. */}
+  <AppShell client:only="react" />
+</Base>

@@ -17,6 +17,19 @@ const ADMIN_PREFIXES = ['/admin', '/api/admin']
 const isAdminPath = (pathname: string) =>
   ADMIN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
 
+// The signed-in surface answers on its own hostname without a second
+// deployment: one Worker answers on every hostname already, so this rewrites
+// app.giftro.dev/<path> to the /app/<path> routes that actually exist. API
+// calls and static assets pass through untouched — the app's own frontend
+// calls `/api/...` relative to whatever host served it, and rewriting those
+// too would send them looking for routes under /app that do not exist.
+const APP_HOST = 'app.giftro.dev'
+
+const isPassthroughPath = (pathname: string) =>
+  pathname.startsWith('/api/') ||
+  pathname.startsWith('/_astro/') ||
+  pathname.split('/').pop()!.includes('.')
+
 function forbidden(pathname: string, message: string): Response {
   if (pathname.startsWith('/api/')) {
     return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message } }), {
@@ -32,6 +45,11 @@ function forbidden(pathname: string, message: string): Response {
 }
 
 export const onRequest = defineMiddleware(async ({ request, url }, next) => {
+  if (url.hostname === APP_HOST && !isPassthroughPath(url.pathname)) {
+    const target = url.pathname === '/' ? '/app' : `/app${url.pathname}`
+    return next(target + url.search)
+  }
+
   if (!isAdminPath(url.pathname)) return next()
 
   // Local dev has no Cloudflare account in front of it, and the whole point of

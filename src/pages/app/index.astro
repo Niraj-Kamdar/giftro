@@ -7,8 +7,8 @@ import Base from '../../layouts/Base.astro'
 import { AppShell } from '../../components/app/AppShell'
 ---
 
-<Base title="Giftro — your sheet" noindex>
-  {/* client:only — every state here depends on a wallet, so there is nothing
-      worth sending in the initial HTML. */}
+<Base title="Giftro — search" noindex>
+  {/* client:only — search and the wallet strip are both live-only, and /app is
+      noindex, so there is nothing worth sending in the initial HTML. */}
   <AppShell client:only="react" />
 </Base>

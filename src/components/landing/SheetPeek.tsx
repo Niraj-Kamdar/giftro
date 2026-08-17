@@ -6,9 +6,9 @@
 // glance and in the same visual language as the real thing.
 //
 // It is built from the sheet's own primitives rather than screenshotted, so it
-// cannot go stale, and from an invented person rather than a real one, so the
-// landing page neither depends on someone's row still existing nor puts words
-// in the mouth of anybody who did not agree to be the demo.
+// cannot go stale, and its content is hard-coded rather than fetched from the
+// row at /niraj — the landing page must not go blank because a profile was
+// edited, so the demo owns its own copy.
 
 import { commMark } from '../../lib/comms'
 import { BadgeCheck, Icon, MarkIcon, Sparkles } from '../icons'
@@ -17,10 +17,10 @@ import { ACCENT, Chip, Meter, Panel, type AccentName } from '../sheet/ui'
 import { BannerDemo } from './BannerDemo'
 
 const COMMS = [
-  { label: 'X', handle: 'mirabuilds' },
-  { label: 'GITHUB', handle: 'mira-ok' },
-  { label: 'TELEGRAM', handle: 'mirabuilds' },
-  { label: 'SITE', handle: 'mira.dev' },
+  { label: 'X', handle: '0xkniraj' },
+  { label: 'GITHUB', handle: 'Niraj-Kamdar' },
+  { label: 'SNS', handle: '0xkniraj.sol' },
+  { label: 'MAIL', handle: 'niraj@giftro.fun' },
 ]
 
 const QUESTS: readonly {
@@ -30,8 +30,8 @@ const QUESTS: readonly {
   xp: string
   accent: AccentName
 }[] = [
-  { title: 'DEVNET FAUCET, BUT FAST', kind: 'PROJECT · SHIPPED', icon: 'Rocket', xp: '+500', accent: 'aqua' },
-  { title: 'WHY RENT EXISTS ON SOLANA', kind: 'CONTENT · SHIPPED', icon: 'PenLine', xp: '+300', accent: 'pink' },
+  { title: 'GIFTRO', kind: 'PROJECT · SHIPPED', icon: 'Rocket', xp: '+500', accent: 'aqua' },
+  { title: 'BUILDING IN PUBLIC', kind: 'CONTENT · SHIPPED', icon: 'PenLine', xp: '+300', accent: 'pink' },
 ]
 
 const BADGES: readonly { kind: string; accent: AccentName }[] = [
@@ -46,8 +46,8 @@ export function SheetPeek() {
       {/* chrome — the URL is the product, so it opens the picture */}
       <div className="flex items-center gap-2 border-b border-white/8 px-3 py-2">
         <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
-        <span className="font-data text-[10px] text-white/45">giftro.dev/</span>
-        <span className="font-data text-[10px] text-white">mira</span>
+        <span className="font-data text-[10px] text-white/45">giftro.fun/</span>
+        <span className="font-data text-[10px] text-white">niraj</span>
         <span className="flex-1" />
         <span className="font-display text-[9px] tracking-[0.2em] text-lavender-500">LVL 3</span>
       </div>
@@ -63,10 +63,10 @@ export function SheetPeek() {
             <Chip className="!text-[9px]">SINCE MAR 2021</Chip>
           </div>
           <div className="font-display text-xl leading-none font-bold tracking-tight text-white">
-            MIRA OKONKWO
+            NIRAJ KAMDAR
           </div>
           <p className="mt-1.5 text-[11px] leading-snug text-white/55">
-            Rust, RPC plumbing, and far too many devnet wallets.
+            Building Giftro. Rust, RPC plumbing, and far too many devnet wallets.
           </p>
         </div>
       </div>

@@ -15,9 +15,9 @@ export function BannerDemo() {
     () => ({
       ...getDefaultConfig(),
       introText: 'Hey there! I am',
-      name: 'Mira Okonkwo',
+      name: 'Niraj Kamdar',
       role: 'Solana Dev',
-      socials: [{ type: 'github', handle: 'mira-ok', enabled: true }],
+      socials: [{ type: 'github', handle: 'Niraj-Kamdar', enabled: true }],
       background: { ...getDefaultConfig().background, width: 800, height: 200 },
     }),
     [],

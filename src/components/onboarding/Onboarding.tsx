@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { WalletGateConnect, WalletGateLoading, WalletGateSignIn } from '../auth/WalletGate'
 import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles } from '../icons'
 import { WalletProvider } from '../providers/WalletProvider'
+import { useHandleCheck } from '../../hooks/useHandleCheck'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
@@ -24,6 +25,7 @@ import type { AnimationConfig } from '../../lib/types'
 import {
   HANDLE_MAX_LENGTH,
   HANDLE_MIN_LENGTH,
+  HANDLE_REJECTION_MESSAGES,
   normalizeHandle,
   validateHandle,
 } from '../../lib/validation/handle'
@@ -44,14 +46,6 @@ import { IdentityForm } from '../forms/IdentityForm'
 
 const STEPS = ['HANDLE', 'IDENTITY', 'BANNER'] as const
 type Step = number
-
-const HANDLE_REASONS: Record<string, string> = {
-  TOO_SHORT: `At least ${HANDLE_MIN_LENGTH} characters.`,
-  TOO_LONG: `At most ${HANDLE_MAX_LENGTH} characters.`,
-  CHARSET: 'Letters, numbers and hyphens only.',
-  EDGE_HYPHEN: "Can't start or end with a hyphen.",
-  RESERVED: 'That one is reserved.',
-}
 
 type Availability = 'idle' | 'checking' | 'free' | 'taken'
 
@@ -91,10 +85,6 @@ function OnboardingForm() {
   const [step, setStep] = useState<Step>(0)
   const [handle, setHandle] = useState(handleFromQuery)
   const [kind, setKind] = useState<ProfileKind>('USER')
-  // Answers keyed by the handle they were asked about, so a slow reply can
-  // never land on a newer handle and so going back to a handle you already
-  // checked does not re-ask.
-  const [checked, setChecked] = useState<Record<string, 'free' | 'taken'>>({})
 
   const [identity, setIdentity] = useState<IdentityDraft>({
     displayName: '',
@@ -117,32 +107,11 @@ function OnboardingForm() {
   const isOrg = kind === 'ORG'
 
   const check = useMemo(() => validateHandle(handle), [handle])
-  const handleError = check.ok ? '' : (HANDLE_REASONS[check.reason] ?? 'Not a usable handle.')
+  const handleError = check.ok ? '' : HANDLE_REJECTION_MESSAGES[check.reason]
 
-  // Whether a handle is free is a server fact, so it is asked rather than
-  // guessed. Debounced; the answer is only ever written from the async
-  // callback, and reading it back out is a plain lookup.
-  useEffect(() => {
-    if (!check.ok || checked[check.handle]) return
-
-    const asked = check.handle
-    let cancelled = false
-
-    const timer = setTimeout(async () => {
-      const result = await api.get(`/api/profile/${encodeURIComponent(asked)}`)
-      if (cancelled) return
-      setChecked((current) => ({ ...current, [asked]: result.ok ? 'taken' : 'free' }))
-    }, 350)
-
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [check, checked])
-
-  const availability: Availability = !check.ok
-    ? 'idle'
-    : (checked[check.handle] ?? 'checking')
+  const [handleCheck, overrideHandleCheck] = useHandleCheck(handle)
+  const availability: Availability =
+    handleCheck.status === 'invalid' ? 'idle' : handleCheck.status
 
   const goToIdentity = () => {
     setStep(1)
@@ -203,7 +172,7 @@ function OnboardingForm() {
     setFieldErrors(result.error.fields)
 
     if (result.error.code === 'HANDLE_TAKEN') {
-      setChecked((current) => ({ ...current, [handle]: 'taken' }))
+      overrideHandleCheck(handle, false)
       setStep(0)
       setFormError('Someone claimed that handle while you were filling this in.')
       return
@@ -216,7 +185,7 @@ function OnboardingForm() {
       setStep(1)
     }
     setFormError(result.error.message)
-  }, [handle, kind, identity, banner, isOrg, contact, note])
+  }, [handle, kind, identity, banner, isOrg, contact, note, overrideHandleCheck])
 
   // A taken handle stops a person and does not stop an org: asking for one
   // somebody else holds is exactly the report the queue exists to receive.

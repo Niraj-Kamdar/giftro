@@ -37,6 +37,15 @@ export type HandleResult =
   | { ok: true; handle: string }
   | { ok: false; reason: HandleRejection }
 
+/** One phrasing per rejection, shared by every place that shows one to a person. */
+export const HANDLE_REJECTION_MESSAGES: Record<HandleRejection, string> = {
+  TOO_SHORT: `At least ${HANDLE_MIN_LENGTH} characters.`,
+  TOO_LONG: `At most ${HANDLE_MAX_LENGTH} characters.`,
+  CHARSET: 'Letters, numbers and hyphens only.',
+  EDGE_HYPHEN: "Can't start or end with a hyphen.",
+  RESERVED: 'That one is reserved.',
+}
+
 /**
  * NFKC folds the easy lookalikes — fullwidth `ｎｉｒａｊ`, ligatures, styled
  * mathematical letters — down to plain ASCII. Anything NFKC does not fold is

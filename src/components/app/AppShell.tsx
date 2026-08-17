@@ -15,24 +15,11 @@ import { WalletProvider } from '../providers/WalletProvider'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
-import {
-  HANDLE_MAX_LENGTH,
-  HANDLE_MIN_LENGTH,
-  normalizeHandle,
-  validateHandle,
-} from '../../lib/validation/handle'
-import { ArrowRight, Loader2 } from '../icons'
-import { Field, PrimaryButton, TextInput } from '../forms/controls'
+import { Loader2 } from '../icons'
+import { PrimaryButton } from '../forms/controls'
 import { AppHeader } from './AppHeader'
 import { MyProfileCard } from './MyProfileCard'
-
-const HANDLE_REASONS: Record<string, string> = {
-  TOO_SHORT: `At least ${HANDLE_MIN_LENGTH} characters.`,
-  TOO_LONG: `At most ${HANDLE_MAX_LENGTH} characters.`,
-  CHARSET: 'Letters, numbers and hyphens only.',
-  EDGE_HYPHEN: "Can't start or end with a hyphen.",
-  RESERVED: 'That one is reserved.',
-}
+import { SearchBox } from './SearchBox'
 
 function Shell({
   address,
@@ -86,43 +73,15 @@ function Hero({
   )
 }
 
-function ClaimHandle() {
-  const [handle, setHandle] = useState('')
-
-  const check = validateHandle(handle)
-  const error = handle && !check.ok ? (HANDLE_REASONS[check.reason] ?? 'Not usable.') : ''
-
-  const claim = () => {
-    if (!check.ok) return
-    window.location.href = `/new?handle=${encodeURIComponent(check.handle)}`
-  }
-
+function NoProfile() {
   return (
-    <div className="mx-auto max-w-sm text-center">
-      <h1 className="font-display text-2xl font-bold tracking-tight">CLAIM YOUR HANDLE</h1>
+    <div className="mx-auto max-w-md text-center">
+      <h1 className="font-display text-2xl font-bold tracking-tight">FIND YOUR SHEET</h1>
       <p className="mt-3 text-[14px] leading-relaxed text-white/60">
-        This wallet doesn't own a sheet yet. Pick the handle it becomes.
+        This wallet doesn't own one yet. Search for someone, or claim the handle you want.
       </p>
-      <div className="mt-6 text-left">
-        <Field label="HANDLE" error={error}>
-          <div className="flex items-center gap-0">
-            <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/25 px-3 py-2 font-data text-[13px] text-white/35">
-              giftro.dev/
-            </span>
-            <TextInput
-              value={handle}
-              onChange={(value) => setHandle(normalizeHandle(value))}
-              placeholder="your-handle"
-              maxLength={HANDLE_MAX_LENGTH}
-              autoFocus
-            />
-          </div>
-        </Field>
-      </div>
-      <div className="mt-5 flex justify-center">
-        <PrimaryButton onClick={claim}>
-          CONTINUE <ArrowRight className="h-3.5 w-3.5" />
-        </PrimaryButton>
+      <div className="mt-6">
+        <SearchBox autoFocus />
       </div>
     </div>
   )
@@ -210,7 +169,7 @@ function AppShellInner() {
 
   return (
     <Shell address={address} onSignOut={signOut}>
-      {profile ? <MyProfileCard profile={profile} /> : <ClaimHandle />}
+      {profile ? <MyProfileCard profile={profile} /> : <NoProfile />}
     </Shell>
   )
 }

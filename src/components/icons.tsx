@@ -40,6 +40,7 @@ export {
   Rocket,
   Save,
   ScrollText,
+  Search,
   Share2,
   Sigma,
   Signal,

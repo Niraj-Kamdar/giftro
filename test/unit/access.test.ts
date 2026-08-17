@@ -131,7 +131,7 @@ describe('verifyAccessJwt', () => {
 })
 
 describe('readAccessToken', () => {
-  const request = (headers: HeadersInit) => new Request('https://giftro.dev/admin', { headers })
+  const request = (headers: HeadersInit) => new Request('https://giftro.fun/admin', { headers })
 
   it('prefers the header Access stamps on a proxied request', () => {
     const found = readAccessToken(

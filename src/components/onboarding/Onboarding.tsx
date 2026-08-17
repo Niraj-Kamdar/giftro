@@ -269,7 +269,7 @@ function OnboardingForm() {
                 <Field label="HANDLE" error={handle ? handleError : ''}>
                   <div className="flex items-center gap-0">
                     <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/25 px-3 py-2 font-data text-[13px] text-white/35">
-                      giftro.dev/
+                      giftro.fun/
                     </span>
                     <TextInput
                       value={handle}
@@ -399,7 +399,7 @@ function OnboardingForm() {
               {!signedIn && (
                 <p className="mt-3 font-data text-[11px] leading-relaxed text-white/35">
                   This is the only step that needs a wallet — it becomes the owner of
-                  giftro.dev/{handle}, and the only thing that can edit it later.
+                  giftro.fun/{handle}, and the only thing that can edit it later.
                 </p>
               )}
             </Section>
@@ -485,7 +485,7 @@ function AlreadyOwns({ handle }: { handle: string | null }) {
       </p>
       <p className="mt-2 font-data text-[11px] leading-relaxed text-white/55">
         {handle
-          ? 'It owns giftro.dev/' + handle + '. One per wallet — connect a different one, or go edit that.'
+          ? 'It owns giftro.fun/' + handle + '. One per wallet — connect a different one, or go edit that.'
           : 'One per wallet. Connect a different one, or sign in to edit the one it owns.'}
       </p>
       {handle && (
@@ -513,7 +513,7 @@ function Filed({ handle }: { handle: string }) {
     >
       <div className="cut-sm max-w-md border border-aqua-500/30 bg-aqua-500/5 p-4">
         <p className="flex items-center gap-2 font-display text-[11px] tracking-[0.2em] text-aqua-500">
-          <Check className="h-3.5 w-3.5" /> giftro.dev/{handle}
+          <Check className="h-3.5 w-3.5" /> giftro.fun/{handle}
         </p>
         <p className="mt-3 font-data text-[11px] leading-relaxed text-white/55">
           A person reads this by hand and gets back to you on the contact you
@@ -589,12 +589,12 @@ function AvailabilityLine({
   if (availability === 'taken') {
     return isOrg ? (
       <p className="font-data text-[11px] leading-relaxed text-banana-500">
-        giftro.dev/{handle} is claimed by someone already. Ask for it anyway if it
+        giftro.fun/{handle} is claimed by someone already. Ask for it anyway if it
         is your org's name — that is a report, and a person reads every one.
       </p>
     ) : (
       <p className="font-data text-[11px] text-pink-500">
-        giftro.dev/{handle} is already taken.
+        giftro.fun/{handle} is already taken.
       </p>
     )
   }
@@ -603,7 +603,7 @@ function AvailabilityLine({
     return (
       <p className="flex items-center gap-1.5 font-data text-[11px] text-aqua-500">
         <Check className="h-3 w-3" />{' '}
-        {isOrg ? `giftro.dev/${handle} is free to ask for.` : `giftro.dev/${handle} is yours.`}
+        {isOrg ? `giftro.fun/${handle} is free to ask for.` : `giftro.fun/${handle} is yours.`}
       </p>
     )
   }

@@ -42,7 +42,7 @@ export function MyProfileCard({ profile }: { profile: Profile }) {
         />
         <div className="min-w-0 flex-1">
           <div className="font-display text-[9px] tracking-[0.2em] text-white/40">
-            giftro.dev/{profile.handle}
+            giftro.fun/{profile.handle}
           </div>
           <div className="truncate font-display text-lg leading-tight font-bold text-white">
             {profile.displayName}

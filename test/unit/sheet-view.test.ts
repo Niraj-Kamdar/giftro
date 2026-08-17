@@ -269,7 +269,7 @@ describe('avatarSeed', () => {
 
 describe('profileUrl', () => {
   it('builds the shareable URL the QR code encodes', () => {
-    expect(profileUrl('niraj')).toBe('giftro.dev/niraj')
+    expect(profileUrl('niraj')).toBe('giftro.fun/niraj')
   })
 })
 

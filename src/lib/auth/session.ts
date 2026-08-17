@@ -96,8 +96,8 @@ export function readSession(request: Request): string | null {
 export type CookieOptions = { secure: boolean; domain?: string }
 
 /**
- * Scoped to `.giftro.dev` rather than the exact host in production, so any
- * subdomain of `giftro.dev` can share one session. Local dev has no such
+ * Scoped to `.giftro.fun` rather than the exact host in production, so any
+ * subdomain of `giftro.fun` can share one session. Local dev has no such
  * subdomain split, and `Domain=localhost` is not a value browsers honour, so
  * it is omitted there — the cookie falls back to the exact host, which is
  * all one dev server needs.
@@ -106,7 +106,7 @@ export function cookieOptionsFromRequest(request: Request): CookieOptions {
   const url = new URL(request.url)
   return {
     secure: url.protocol === 'https:',
-    domain: url.hostname === 'giftro.dev' || url.hostname.endsWith('.giftro.dev') ? '.giftro.dev' : undefined,
+    domain: url.hostname === 'giftro.fun' || url.hostname.endsWith('.giftro.fun') ? '.giftro.fun' : undefined,
   }
 }
 

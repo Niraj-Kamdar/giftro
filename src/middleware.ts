@@ -19,11 +19,11 @@ const isAdminPath = (pathname: string) =>
 
 // The signed-in surface answers on its own hostname without a second
 // deployment: one Worker answers on every hostname already, so this rewrites
-// app.giftro.dev/<path> to the /app/<path> routes that actually exist. API
+// app.giftro.fun/<path> to the /app/<path> routes that actually exist. API
 // calls and static assets pass through untouched — the app's own frontend
 // calls `/api/...` relative to whatever host served it, and rewriting those
 // too would send them looking for routes under /app that do not exist.
-const APP_HOST = 'app.giftro.dev'
+const APP_HOST = 'app.giftro.fun'
 
 const isPassthroughPath = (pathname: string) =>
   pathname.startsWith('/api/') ||

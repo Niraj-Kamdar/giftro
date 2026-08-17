@@ -20,7 +20,7 @@ beforeAll(() => {
 const headersFor = async (wallet: string) => authHeaders(await session.walletToken(wallet))
 
 const sessionFor = async (wallet: string) => {
-  const request = new Request('https://giftro.dev/api/auth/session', {
+  const request = new Request('https://giftro.fun/api/auth/session', {
     headers: await headersFor(wallet),
   })
   return handleGetSession(db(), request, session.config)
@@ -32,7 +32,7 @@ describe('GET /api/auth/session', () => {
   it('rejects a request with no wallet at all', async () => {
     const response = await handleGetSession(
       db(),
-      new Request('https://giftro.dev/api/auth/session'),
+      new Request('https://giftro.fun/api/auth/session'),
       session.config,
     )
     const body = await expectStatus<ApiErrorBody>(response, 401)

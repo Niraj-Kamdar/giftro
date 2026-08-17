@@ -29,7 +29,7 @@ export const org = {
   bio: 'The Thai chapter of Superteam. We run the workshops, the calls and the bounties that turn people here into people who ship on Solana.',
 }
 
-export const orgUrl = `giftro.dev/${org.handle}`
+export const orgUrl = `giftro.fun/${org.handle}`
 
 /* ── Comms ──────────────────────────────────────────────────────────────── */
 

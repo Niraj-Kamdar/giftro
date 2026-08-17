@@ -35,7 +35,7 @@ export function ClaimBar() {
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 items-center">
           <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white/35">
-            giftro.dev/
+            giftro.fun/
           </span>
           <input
             type="text"

@@ -1,7 +1,7 @@
 /**
  * Cloudflare Access, verified here rather than trusted.
  *
- * Access sits in front of `giftro.dev/admin*` as a Zero Trust policy and stamps
+ * Access sits in front of `giftro.fun/admin*` as a Zero Trust policy and stamps
  * every allowed request with a signed JWT. The tempting shortcut is to check
  * that the header is *present* — which is not a gate at all: Access runs on the
  * zone, and the Worker also answers on `*.workers.dev`, where nothing has run

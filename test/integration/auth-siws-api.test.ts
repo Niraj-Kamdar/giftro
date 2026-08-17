@@ -16,7 +16,7 @@ import { expectStatus, truncate, type ApiErrorBody } from '../helpers/api'
 
 const db = () => env.DB
 const CONFIG: SessionConfig = { secret: 'test-session-secret' }
-const HOST = 'giftro.dev'
+const HOST = 'giftro.fun'
 const ORIGIN = `https://${HOST}`
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'

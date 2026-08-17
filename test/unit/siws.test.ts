@@ -49,18 +49,18 @@ async function sign(message: string, privateKey: CryptoKey): Promise<string> {
 describe('buildSiwsMessage / parseSiwsMessage', () => {
   it('round-trips every field', () => {
     const message = buildSiwsMessage({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
       nonce: 'abc123',
       issuedAt: '2026-08-17T00:00:00.000Z',
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
     })
 
     expect(parseSiwsMessage(message)).toEqual({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
       statement: 'Sign in to Giftro.',
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
       version: '1',
       nonce: 'abc123',
       issuedAt: '2026-08-17T00:00:00.000Z',
@@ -77,11 +77,11 @@ describe('verifySiwsSignature', () => {
   it('verifies a real signature from the address that produced it', async () => {
     const wallet = await generateWallet()
     const message = buildSiwsMessage({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: wallet.address,
       nonce: 'n-1',
       issuedAt: new Date().toISOString(),
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
     })
     const signature = await sign(message, wallet.keys.privateKey)
 
@@ -92,11 +92,11 @@ describe('verifySiwsSignature', () => {
     const signer = await generateWallet()
     const impostor = await generateWallet()
     const message = buildSiwsMessage({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: signer.address,
       nonce: 'n-1',
       issuedAt: new Date().toISOString(),
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
     })
     const signature = await sign(message, signer.keys.privateKey)
 
@@ -106,11 +106,11 @@ describe('verifySiwsSignature', () => {
   it('rejects a message edited after signing', async () => {
     const wallet = await generateWallet()
     const message = buildSiwsMessage({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: wallet.address,
       nonce: 'n-1',
       issuedAt: new Date().toISOString(),
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
     })
     const signature = await sign(message, wallet.keys.privateKey)
     const edited = message.replace('n-1', 'n-2')
@@ -123,11 +123,11 @@ describe('verifySiwsSignature', () => {
   it('rejects malformed base58 in the address', async () => {
     const wallet = await generateWallet()
     const message = buildSiwsMessage({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: wallet.address,
       nonce: 'n-1',
       issuedAt: new Date().toISOString(),
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
     })
     const signature = await sign(message, wallet.keys.privateKey)
 
@@ -137,11 +137,11 @@ describe('verifySiwsSignature', () => {
   it('rejects a signature of the wrong length', async () => {
     const wallet = await generateWallet()
     const message = buildSiwsMessage({
-      domain: 'giftro.dev',
+      domain: 'giftro.fun',
       address: wallet.address,
       nonce: 'n-1',
       issuedAt: new Date().toISOString(),
-      uri: 'https://giftro.dev',
+      uri: 'https://giftro.fun',
     })
 
     expect(

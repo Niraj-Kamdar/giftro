@@ -23,7 +23,7 @@ const createProfile = async (body: unknown, wallet: string) =>
   handleCreateProfile(db(), post(body, await headersFor(wallet)), session.config)
 
 const search = (q: string) =>
-  handleSearchProfiles(db(), new Request(`https://giftro.dev/api/search?q=${encodeURIComponent(q)}`))
+  handleSearchProfiles(db(), new Request(`https://giftro.fun/api/search?q=${encodeURIComponent(q)}`))
 
 beforeEach(() => truncate(db()))
 

@@ -87,9 +87,9 @@ export async function handleDecideOrgRequest(
       return apiError(
         409,
         'HANDLE_TAKEN',
-        `giftro.dev/${existing.handle} is claimed. Say where its holder should move to, or reject the request.`,
+        `giftro.fun/${existing.handle} is claimed. Say where its holder should move to, or reject the request.`,
       )
     case 'RELEASE_TAKEN':
-      return apiError(409, 'RELEASE_TAKEN', `giftro.dev/${releaseTo} is taken too. Pick another.`)
+      return apiError(409, 'RELEASE_TAKEN', `giftro.fun/${releaseTo} is taken too. Pick another.`)
   }
 }

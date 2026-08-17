@@ -35,7 +35,7 @@ const headersFor = async (wallet: string) => authHeaders(await session.walletTok
 const file = async (body: unknown = REQUEST, wallet = ORG_FILER_WALLET) =>
   handleCreateOrgRequest(db(), post(body, await headersFor(wallet)), session.config)
 const list = (query = '') =>
-  handleListOrgRequests(db(), new URL(`https://giftro.dev/api/admin/org-requests${query}`))
+  handleListOrgRequests(db(), new URL(`https://giftro.fun/api/admin/org-requests${query}`))
 const decide = (id: string, body: unknown) => handleDecideOrgRequest(db(), id, post(body))
 
 // Each call defaults to its own fresh wallet — these exist to set up an

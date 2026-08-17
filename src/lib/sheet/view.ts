@@ -159,7 +159,7 @@ export function avatarSeed(profile: Pick<Profile, 'seed' | 'handle'>): number {
 
 /** What the sheet, the QR code and the share strip all point at. */
 export function profileUrl(handle: string): string {
-  return `giftro.dev/${handle}`
+  return `giftro.fun/${handle}`
 }
 
 /**

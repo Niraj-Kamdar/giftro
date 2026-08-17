@@ -133,7 +133,7 @@ function EditorForm({
   if (!connected) {
     return (
       <WalletGateConnect
-        message={`Connect the wallet that owns giftro.dev/${profile.handle} to edit it.`}
+        message={`Connect the wallet that owns giftro.fun/${profile.handle} to edit it.`}
         onConnect={connect}
       />
     )
@@ -141,7 +141,7 @@ function EditorForm({
   if (!signedIn) {
     return (
       <WalletGateSignIn
-        message={`Verify the wallet you just connected to edit giftro.dev/${profile.handle}.`}
+        message={`Verify the wallet you just connected to edit giftro.fun/${profile.handle}.`}
         onSignIn={signIn}
       />
     )
@@ -152,7 +152,7 @@ function EditorForm({
   if (profile.ownerId && profile.ownerId !== address) {
     return (
       <WalletGateMismatch
-        message={`The connected wallet doesn't own giftro.dev/${profile.handle}.`}
+        message={`The connected wallet doesn't own giftro.fun/${profile.handle}.`}
       />
     )
   }
@@ -172,7 +172,7 @@ function EditorForm({
           </a>
           <span className="hidden h-4 w-px bg-white/15 sm:block" />
           <span className="font-data text-[10px] tracking-[0.24em] text-white/40">
-            EDITING giftro.dev/{profile.handle}
+            EDITING giftro.fun/{profile.handle}
           </span>
 
           <span className="flex-1" />

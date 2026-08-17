@@ -214,7 +214,7 @@ function MemberCard({ member: m }: { member: Member }) {
         </div>
         <div className="flex items-center gap-1.5 font-data text-[9px] tracking-widest">
           <span style={{ color: ACCENT[accent] }}>{m.role}</span>
-          <span className="text-white/25">giftro.dev/{m.handle}</span>
+          <span className="text-white/25">giftro.fun/{m.handle}</span>
         </div>
       </div>
       <span className="flex shrink-0 items-center gap-1 font-data text-[10px] text-white/40">

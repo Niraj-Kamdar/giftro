@@ -2,7 +2,7 @@
  * Handle rules.
  *
  * The database stores handles case-sensitively and enforces only uniqueness, so
- * everything that makes `giftro.dev/<handle>` safe to route and hard to spoof is
+ * everything that makes `giftro.fun/<handle>` safe to route and hard to spoof is
  * decided here. `test/integration/schema.test.ts` pins that split deliberately.
  */
 
@@ -50,7 +50,7 @@ export const HANDLE_REJECTION_MESSAGES: Record<HandleRejection, string> = {
  * NFKC folds the easy lookalikes — fullwidth `ｎｉｒａｊ`, ligatures, styled
  * mathematical letters — down to plain ASCII. Anything NFKC does not fold is
  * then rejected outright by the charset check, which is what keeps Cyrillic
- * `а` out of `giftro.dev/niraj`. Confusables that are already ASCII ('rn' for
+ * `а` out of `giftro.fun/niraj`. Confusables that are already ASCII ('rn' for
  * 'm', '0' for 'o') are NOT handled; that needs a skeleton comparison against
  * existing handles and can land later without changing this signature.
  */

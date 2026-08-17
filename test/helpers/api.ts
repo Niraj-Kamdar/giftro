@@ -1,6 +1,6 @@
 /** Request builders and assertions shared by the API integration suites. */
 
-const ORIGIN = 'https://giftro.dev'
+const ORIGIN = 'https://giftro.fun'
 
 export const jsonRequest = (method: string, body: unknown, headers: HeadersInit = {}): Request =>
   new Request(`${ORIGIN}/api`, {

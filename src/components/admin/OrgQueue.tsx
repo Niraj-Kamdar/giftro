@@ -120,7 +120,7 @@ function RequestCard({
         <h2 className="font-display text-[15px] font-bold tracking-tight">
           {request.profile.displayName}
         </h2>
-        <span className="font-data text-[12px] text-white/45">giftro.dev/{request.handle}</span>
+        <span className="font-data text-[12px] text-white/45">giftro.fun/{request.handle}</span>
         <span className="flex-1" />
         <span
           className={`cut-sm border px-2 py-0.5 font-display text-[9px] tracking-[0.18em] ${
@@ -155,7 +155,7 @@ function RequestCard({
           <p className="flex items-start gap-2 font-data text-[11px] leading-relaxed text-banana-500">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              giftro.dev/{request.handle} is already {conflict.kind === 'ORG' ? 'an org' : 'a person'}
+              giftro.fun/{request.handle} is already {conflict.kind === 'ORG' ? 'an org' : 'a person'}
               , {conflict.displayName}. Approving needs somewhere for them to go.
             </span>
           </p>
@@ -207,7 +207,7 @@ function RequestCard({
           href={`/${request.handle}`}
           className="inline-flex font-data text-[11px] text-aqua-500 transition hover:text-white"
         >
-          giftro.dev/{request.handle} →
+          giftro.fun/{request.handle} →
         </a>
       )}
     </article>

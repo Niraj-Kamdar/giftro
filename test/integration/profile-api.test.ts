@@ -98,7 +98,7 @@ describe('POST /api/profile', () => {
   })
 
   it('reports every rejected field in one response', async () => {
-    const response = await create({ handle: 'new', kind: 'BOT' })
+    const response = await create({ handle: 'admin', kind: 'BOT' })
     const body = await expectStatus<ApiErrorBody>(response, 422)
 
     expect(body.error.code).toBe('VALIDATION_FAILED')

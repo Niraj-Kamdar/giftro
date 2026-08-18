@@ -44,23 +44,27 @@ describe('validateHandle', () => {
   })
 
   it('enforces length bounds', () => {
-    expect(validateHandle('n')).toEqual({ ok: false, reason: 'TOO_SHORT' })
     expect(validateHandle('')).toEqual({ ok: false, reason: 'TOO_SHORT' })
+    expect(validateHandle('n')).toEqual({ ok: false, reason: 'TOO_SHORT' })
+    expect(validateHandle('ni')).toEqual({ ok: false, reason: 'TOO_SHORT' })
+    expect(validateHandle('nir')).toEqual({ ok: false, reason: 'TOO_SHORT' })
+    expect(validateHandle('nira')).toEqual({ ok: true, handle: 'nira' })
     expect(validateHandle('n'.repeat(33))).toEqual({ ok: false, reason: 'TOO_LONG' })
     expect(validateHandle('n'.repeat(32))).toEqual({ ok: true, handle: 'n'.repeat(32) })
   })
 
   it('rejects reserved names, case-insensitively', () => {
-    for (const raw of ['new', 'API', 'Edit', 'giftro', 'ORG']) {
+    for (const raw of ['Edit', 'giftro', 'PREVIEW', 'admin']) {
       expect(validateHandle(raw)).toEqual({ ok: false, reason: 'RESERVED' })
     }
   })
 
-  // Some reserved names are already unreachable on charset grounds. They stay
-  // in the set as documentation of intent; the charset check simply gets there
-  // first, and the reason reflects that rather than the list.
-  it('reports the charset failure for reserved names the charset already blocks', () => {
+  // Some reserved names are already unreachable on charset or length grounds.
+  // They stay in the set as documentation of intent; the earlier check simply
+  // gets there first, and the reason reflects that rather than the list.
+  it('reports the earlier failure for reserved names another rule already blocks', () => {
     expect(validateHandle('_astro')).toEqual({ ok: false, reason: 'CHARSET' })
+    expect(validateHandle('api')).toEqual({ ok: false, reason: 'TOO_SHORT' })
   })
 
   // Documented gap, not an oversight: ASCII confusables need a skeleton

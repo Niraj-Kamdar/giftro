@@ -36,7 +36,7 @@ describe('parseProfileCreate', () => {
   // A supplied-but-rejected field should carry its specific reason, never a
   // misleading REQUIRED on top of it.
   it('reports why a supplied field was rejected instead of calling it missing', () => {
-    expect(reasons(parseProfileCreate({ ...validProfile, handle: 'new' }))).toEqual({
+    expect(reasons(parseProfileCreate({ ...validProfile, handle: 'admin' }))).toEqual({
       handle: 'RESERVED',
     })
     expect(reasons(parseProfileCreate({ ...validProfile, kind: 'BOT' }))).toEqual({

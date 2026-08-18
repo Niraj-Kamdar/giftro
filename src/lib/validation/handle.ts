@@ -6,7 +6,7 @@
  * decided here. `test/integration/schema.test.ts` pins that split deliberately.
  */
 
-export const HANDLE_MIN_LENGTH = 2
+export const HANDLE_MIN_LENGTH = 4
 export const HANDLE_MAX_LENGTH = 32
 
 /**

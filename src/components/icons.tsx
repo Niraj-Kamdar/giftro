@@ -28,6 +28,8 @@ export {
   IdCard,
   ImagePlus,
   Loader2,
+  LogOut,
+  Mail,
   MapPin,
   Pause,
   Pencil,

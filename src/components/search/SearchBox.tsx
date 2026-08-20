@@ -39,10 +39,17 @@ export function SearchBox({
   autoFocus,
   size = 'md',
   placeholder = 'search a name, or type the handle you want',
+  halo = true,
 }: {
   autoFocus?: boolean
   size?: keyof typeof SIZES
   placeholder?: string
+  /**
+   * The gradient bloom. On a page whose whole point is the search box it is
+   * the loudest thing there; in a header, where the box is one control among
+   * several, it reads as a mistake. Off there.
+   */
+  halo?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
@@ -129,10 +136,12 @@ export function SearchBox({
   return (
     <div className="relative w-full">
       <div className="relative">
-        <div
-          className="pointer-events-none absolute -inset-1.5 bg-gradient-to-r from-aqua-500/35 via-lavender-500/35 to-pink-500/35 opacity-70 blur-xl"
-          aria-hidden
-        />
+        {halo && (
+          <div
+            className="pointer-events-none absolute -inset-1.5 bg-gradient-to-r from-aqua-500/35 via-lavender-500/35 to-pink-500/35 opacity-70 blur-xl"
+            aria-hidden
+          />
+        )}
         <Search
           className={`pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 text-aqua-500/70 ${SIZES[size].icon}`}
         />

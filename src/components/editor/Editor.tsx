@@ -7,7 +7,13 @@
 // at the last step.
 
 import { useMemo, useState } from 'react'
-import { WalletGateConnect, WalletGateLoading, WalletGateMismatch, WalletGateSignIn } from '../auth/WalletGate'
+import { AccountControl } from '../account/AccountControl'
+import {
+  WalletGateConnect,
+  WalletGateLoading,
+  WalletGateMismatch,
+  WalletGateSignIn,
+} from '../auth/WalletGate'
 import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { WalletProvider } from '../providers/WalletProvider'
@@ -130,19 +136,21 @@ function EditorForm({
   }
 
   if (!ready) return <WalletGateLoading />
-  if (!connected) {
-    return (
-      <WalletGateConnect
-        message={`Connect the wallet that owns giftro.fun/${profile.handle} to edit it.`}
-        onConnect={connect}
-      />
-    )
-  }
+  // `signedIn` is asked before `connected` because it is the stronger fact:
+  // the session cookie is what the PATCH handler actually checks, and it
+  // resolves long before an embedded wallet finishes booting. Asking the other
+  // way round told a signed-in visitor to connect a wallet they had already
+  // connected, for as long as Privy took to start.
   if (!signedIn) {
-    return (
+    return connected ? (
       <WalletGateSignIn
         message={`Verify the wallet you just connected to edit giftro.fun/${profile.handle}.`}
         onSignIn={signIn}
+      />
+    ) : (
+      <WalletGateConnect
+        message={`Connect the wallet that owns giftro.fun/${profile.handle} to edit it.`}
+        onConnect={connect}
       />
     )
   }
@@ -166,12 +174,12 @@ function EditorForm({
       </div>
 
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
-          <a href="/">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+          <a href="/" className="shrink-0">
             <Wordmark />
           </a>
-          <span className="hidden h-4 w-px bg-white/15 sm:block" />
-          <span className="font-data text-[10px] tracking-[0.24em] text-white/40">
+          <span className="hidden h-4 w-px shrink-0 bg-white/15 md:block" />
+          <span className="hidden shrink-0 font-data text-[10px] tracking-[0.24em] text-white/40 md:block">
             EDITING giftro.fun/{profile.handle}
           </span>
 
@@ -179,11 +187,12 @@ function EditorForm({
 
           <a
             href={`/${profile.handle}`}
-            className="cut-sm slab flex items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
+            className="cut-sm slab flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
           >
             <ArrowLeft className="h-3 w-3" />
-            <span className="hidden sm:inline">VIEW GIFTRO</span>
+            <span className="hidden lg:inline">VIEW GIFTRO</span>
           </a>
+          <AccountControl />
         </div>
       </header>
 

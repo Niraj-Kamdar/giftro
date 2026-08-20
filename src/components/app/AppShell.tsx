@@ -9,10 +9,9 @@
 // down here is one quiet line about what this wallet owns — or, once there is
 // something to show, the card for it.
 
-import { useEffect, useState } from 'react'
 import { WalletProvider } from '../providers/WalletProvider'
+import { useSession } from '../../hooks/useSession'
 import { useWalletSession } from '../../hooks/useWalletSession'
-import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import { Dices } from '../icons'
 import { AppHeader } from './AppHeader'
@@ -33,32 +32,10 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
 }
 
 function AppShellInner() {
-  const { ready, connected, signedIn, address, connect, signIn, signOut } = useWalletSession()
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [profileChecked, setProfileChecked] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-
-    void (async () => {
-      if (!signedIn) {
-        if (!cancelled) {
-          setProfile(null)
-          setProfileChecked(false)
-        }
-        return
-      }
-      const result = await api.get<{ profile: Profile | null }>('/api/auth/session')
-      if (!cancelled) {
-        setProfile(result.ok ? result.value.profile : null)
-        setProfileChecked(true)
-      }
-    })()
-
-    return () => {
-      cancelled = true
-    }
-  }, [signedIn])
+  const { ready, connected, signedIn } = useWalletSession()
+  // The same answer the header is already reading — `/api/auth/session` returns
+  // the owned profile alongside the address, so there is nothing extra to ask.
+  const { checked: profileChecked, profile } = useSession()
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -69,15 +46,7 @@ function AppShellInner() {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]" />
       </div>
 
-      <AppHeader
-        ready={ready}
-        connected={connected}
-        signedIn={signedIn}
-        address={address}
-        onConnect={connect}
-        onSignIn={signIn}
-        onSignOut={signOut}
-      />
+      <AppHeader />
 
       <main className="relative z-10 mx-auto flex min-h-[calc(100dvh-57px)] max-w-2xl flex-col justify-center px-4 py-12 md:px-6">
         <div className="text-center">
@@ -90,11 +59,7 @@ function AppShellInner() {
         </div>
 
         <div className="mt-8">
-          <SearchBox
-            autoFocus
-            size="xl"
-            placeholder="a name, a role, or the handle you want"
-          />
+          <SearchBox autoFocus size="xl" placeholder="a name, a role, or the handle you want" />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-data text-[11px] text-white/30">
@@ -140,8 +105,7 @@ function Mine({
   if (!connected) {
     return (
       <Aside>
-        got one already? connect your wallet up there — or{' '}
-        <Link href="/new">claim a handle</Link>
+        got one already? connect your wallet up there — or <Link href="/new">claim a handle</Link>
       </Aside>
     )
   }

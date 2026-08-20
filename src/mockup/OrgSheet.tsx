@@ -15,7 +15,6 @@ export function OrgSheet({ nav }: { nav?: React.ReactNode }) {
   return (
     <Shell
       nav={nav}
-      subtitle="ORG SHEET // v2.1"
       url={orgUrl}
       level={orgLevel}
       railText={`ORG-0042 · ${org.joined}`}

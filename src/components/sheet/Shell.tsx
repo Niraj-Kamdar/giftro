@@ -16,7 +16,6 @@ import { AccountControl } from '../account/AccountControl'
 import { SearchBox } from '../search/SearchBox'
 
 export function Shell({
-  subtitle,
   url,
   level,
   railText,
@@ -24,7 +23,6 @@ export function Shell({
   nav,
   children,
 }: {
-  subtitle: string
   url: string
   level: number
   railText: string
@@ -59,39 +57,39 @@ export function Shell({
           <a href="/" className="shrink-0">
             <Wordmark />
           </a>
-          <span className="hidden h-4 w-px shrink-0 bg-white/15 lg:block" />
-          <span className="hidden shrink-0 font-data text-[10px] tracking-[0.24em] text-white/40 lg:block">
-            {subtitle}
-          </span>
+          <span className="hidden h-4 w-px shrink-0 bg-white/15 md:block" />
 
           {/* A sheet is somewhere people arrive from a pasted link, so it is
               also where they are most likely to want somebody else's — the
-              search box belongs here, not only on /app. Hidden on phones,
-              where the header has no room to spare. */}
-          <div className="mx-1 hidden min-w-0 max-w-xs flex-1 md:block">
+              search box belongs here, not only on /app. It takes the whole
+              middle of the bar; hidden on phones, where there is no room. */}
+          <div className="hidden min-w-0 flex-1 md:block">
             <SearchBox halo={false} placeholder="find another giftro" />
           </div>
           <span className="flex-1 md:hidden" />
 
-          {nav}
+          {/* Everything actionable sits together on the right. */}
+          <div className="flex shrink-0 items-center gap-2">
+            {nav}
 
-          <div className="hidden shrink-0 items-center gap-2 font-data text-[10px] text-white/45 2xl:flex">
-            {url}
+            <div className="hidden items-center gap-2 font-data text-[10px] text-white/45 2xl:flex">
+              {url}
+            </div>
+            <div className="hidden items-center gap-1.5 font-data text-[10px] text-aqua-500 sm:flex">
+              <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
+              LVL {level}
+            </div>
+            {editHref && (
+              <a
+                href={editHref}
+                className="cut-sm slab flex items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 hover:text-white"
+              >
+                <Pencil className="h-3 w-3" />
+                <span className="hidden lg:inline">EDIT GIFTRO</span>
+              </a>
+            )}
+            <AccountControl />
           </div>
-          <div className="hidden shrink-0 items-center gap-1.5 font-data text-[10px] text-aqua-500 sm:flex">
-            <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
-            LVL {level}
-          </div>
-          {editHref && (
-            <a
-              href={editHref}
-              className="cut-sm slab flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 hover:text-white"
-            >
-              <Pencil className="h-3 w-3" />
-              <span className="hidden lg:inline">EDIT GIFTRO</span>
-            </a>
-          )}
-          <AccountControl />
         </div>
       </header>
 

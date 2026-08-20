@@ -53,7 +53,6 @@ export function Sheet({
 
   return (
     <Shell
-      subtitle={isOrg ? 'ORG SHEET // v2.1' : 'CHARACTER SHEET // v2.1'}
       url={url}
       level={progression.level}
       railText={`${isOrg ? 'ORG' : 'SHEET'} · ${profile.handle.toUpperCase()}`}

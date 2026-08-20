@@ -2,12 +2,11 @@
 // this needs only the session cookie, not the whole Privy wallet stack, so
 // this deliberately does not go through `useWalletSession`/`WalletProvider`:
 // every visitor to a public sheet would otherwise pay for booting Privy just
-// to find out they can't edit anything. A plain cookie-authenticated fetch is
-// enough, and it is why `Sheet` stays `client:load` without a provider around
-// it — see `src/pages/[handle].astro`.
+// to find out they can't edit anything. `useSession` is a plain
+// cookie-authenticated fetch, and it is why `Sheet` stays `client:load`
+// without a provider around it — see `src/pages/[handle].astro`.
 
-import { useEffect, useState } from 'react'
-import { api } from '../lib/api/client'
+import { useSession } from './useSession'
 import type { Profile } from '../lib/db/profile'
 
 /**
@@ -17,20 +16,7 @@ import type { Profile } from '../lib/db/profile'
  * allow.
  */
 export function useIsOwner(profile: Pick<Profile, 'ownerId'>): boolean {
-  const [address, setAddress] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    void (async () => {
-      const result = await api.get<{ address: string }>('/api/auth/session')
-      if (!cancelled && result.ok) setAddress(result.value.address)
-    })()
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const { address } = useSession()
 
   if (address === null) return false
   return profile.ownerId === null || profile.ownerId === address

@@ -19,6 +19,12 @@ export type ApiErrorCode =
   | 'UNAUTHORIZED'
   /** The connected wallet already owns a profile — one per wallet. */
   | 'ALREADY_HAS_PROFILE'
+  /** Minting is not configured on this deployment, or its price feed is down. */
+  | 'MINT_UNAVAILABLE'
+  /** The chain does not agree the claimed asset is a mint of this profile. */
+  | 'MINT_UNVERIFIED'
+  /** The asset named is already recorded against another profile. */
+  | 'ASSET_TAKEN'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 

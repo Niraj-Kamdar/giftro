@@ -29,6 +29,7 @@ import { BannerForm } from '../forms/BannerForm'
 import { FormError, PrimaryButton } from '../forms/controls'
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
+import { MintCallout } from '../mint/MintLauncher'
 import { QuestEditor } from './QuestEditor'
 
 type Tab = 'identity' | 'banner' | 'quests'
@@ -218,6 +219,14 @@ function EditorForm({
       </header>
 
       <main className="relative z-10 mx-auto max-w-5xl px-4 py-7 md:px-6">
+        {/* Everything past the gate above is the owner, so this needs no
+            `isOwner` of its own — reaching this line already proved it. */}
+        {!profile.mint && (
+          <div className="mb-6">
+            <MintCallout profile={profile} onMinted={setProfile} />
+          </div>
+        )}
+
         <nav className="mb-7 flex flex-wrap gap-1.5">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button

@@ -35,6 +35,8 @@ lerna-debug.log*
 
 # Env
 .env
+# Worker secrets for local dev — SOLANA_RPC_URL carries a provider API key.
+.dev.vars
 .env.local
 .env.development.local
 .env.test.local

@@ -149,6 +149,9 @@ export const fixtureProfile: Profile = {
   bannerUrl: null,
   ogUrl: null,
   ownerId: null,
+  // Unminted, which is what `/preview` should show: minting is optional, so the
+  // fixture that drives the design loop is the sheet most people will have.
+  mint: null,
   rev: 1,
   createdAt: FIXED,
   updatedAt: FIXED,

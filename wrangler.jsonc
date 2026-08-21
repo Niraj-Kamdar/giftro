@@ -17,9 +17,36 @@
   //
   // Empty means the middleware refuses every admin request, which is the right
   // way round to be wrong while Access is not set up.
+  // Minting. Public identifiers, so they belong here for the same reason the
+  // Access pair does — a deploy syncs `vars` over any secret of the same name,
+  // and the treasury address in particular must be one the *server* knows
+  // independently of whatever a browser was told.
+  //
+  // Empty means minting is switched off and the API says so, which is the right
+  // way round to be wrong: better a button that explains itself than one that
+  // mints on a cluster nobody chose.
+  //
+  //   SOLANA_CLUSTER         'devnet' | 'mainnet-beta'
+  //   SOLANA_PUBLIC_RPC_URL  handed to browsers to send transactions through.
+  //                          Optional — defaults to the cluster's own endpoint,
+  //                          which is correct but heavily rate-limited.
+  //   GIFTRO_TREASURY        base58 address that receives donations.
+  //   GIFTRO_COLLECTION      LEAVE EMPTY. Minting into a Core collection needs
+  //                          the collection's update authority to co-sign, i.e.
+  //                          a server-held keypair, which this flow does not
+  //                          take. Setting it would reject every honest mint.
+  //                          See the note on `MintServerConfig.collection`.
+  //
+  // SOLANA_RPC_URL is deliberately NOT here — see the secrets note below.
   "vars": {
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "",
+    "SOLANA_CLUSTER": "devnet",
+    "SOLANA_PUBLIC_RPC_URL": "",
+    // The wallet behind 0xkniraj.sol. A destination, not a secret — publishing
+    // it is how anybody donates at all.
+    "GIFTRO_TREASURY": "ARMfZBQW1ThM8GRbpSaiqBbwHpCW7JXfSrR65ivFEzWm",
+    "GIFTRO_COLLECTION": ""
   },
 
   // SESSION_SECRET (signs the sign-in-with-Solana session cookie) is a real
@@ -30,6 +57,13 @@
   // Unset means every session is rejected — same fail-closed shape as the
   // Access vars. Local dev falls back to a fixed dev-only string (see
   // `sessionConfigFromEnv`), so it needs no `.env` edit either.
+  //
+  // SOLANA_RPC_URL is a secret for the same reason: it is the endpoint the
+  // server verifies mints through, and provider URLs (Helius, Triton) carry the
+  // API key in the path. It must answer DAS methods — `getAsset` specifically —
+  // which the public `api.*.solana.com` endpoints do NOT. Set it with
+  // `wrangler secret put SOLANA_RPC_URL`, and put it in `.dev.vars` locally.
+  // Unset means mints cannot be verified and the API refuses to record them.
 
   "d1_databases": [
     {

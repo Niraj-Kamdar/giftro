@@ -1,19 +1,20 @@
 // The whole sheet, composed from a profile and its quests. This is what the
 // `/[handle]` route renders and the only thing that knows the panel order.
 
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { cardFromProfile } from '../../lib/card/render'
 import { useIsOwner } from '../../hooks/useIsOwner'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import { deriveProgression, pinnedQuests, profileUrl } from '../../lib/sheet/view'
+import { MintCallout } from '../mint/MintLauncher'
 import { BadgeWall, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
 import { BannerPanel } from './shared'
 import { Shell } from './Shell'
 
 export function Sheet({
-  profile,
+  profile: served,
   quests,
   nav,
 }: {
@@ -22,6 +23,13 @@ export function Sheet({
   /** Extra top-bar controls. Only /preview uses this, for its sheet switcher. */
   nav?: ReactNode
 }) {
+  // A completed mint replaces the served profile in place, so the callout goes
+  // and the badge appears without a reload. Matched on id rather than held
+  // unconditionally: /preview swaps the `profile` prop between fixtures, and a
+  // mint state left over from the previous one would follow it across.
+  const [minted, setMinted] = useState<Profile | null>(null)
+  const profile = minted?.id === served.id ? minted : served
+
   const isOwner = useIsOwner(profile)
   const progression = useMemo(() => deriveProgression(quests), [quests])
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
@@ -59,6 +67,11 @@ export function Sheet({
       editHref={editHref}
       nav={nav}
     >
+      {/* Owner-only, and only while unminted. A visitor is never shown it —
+          they cannot mint this sheet, and being asked to would read as a
+          paywall on a page that is free. */}
+      {isOwner && !profile.mint && <MintCallout profile={profile} onMinted={setMinted} />}
+
       <IdentityBlock profile={profile} progression={progression} url={url} />
       <BannerPanel
         config={banner}
@@ -74,7 +87,7 @@ export function Sheet({
         editHref={tabHref('quests')}
       />
       <BadgeWall />
-      <ShareStrip url={url} card={card} />
+      <ShareStrip url={url} card={card} profile={profile} isOwner={isOwner} onMinted={setMinted} />
     </Shell>
   )
 }

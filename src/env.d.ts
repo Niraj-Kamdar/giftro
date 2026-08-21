@@ -8,6 +8,12 @@ declare global {
   namespace Cloudflare {
     interface Env {
       SESSION_SECRET: string
+      /**
+       * The DAS-capable RPC the server verifies mints through. A secret for the
+       * same reason as above — provider endpoints carry their API key in the
+       * URL — so it is declared here rather than in `wrangler.jsonc`.
+       */
+      SOLANA_RPC_URL: string
     }
   }
 }

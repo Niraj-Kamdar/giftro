@@ -1,5 +1,42 @@
 import type { Comm, ProfileCreate, ProfileKind, ProfilePatch } from '../validation/profile'
 
+/**
+ * The on-chain half of a profile, present only once it has been minted.
+ *
+ * One nullable object rather than five nullable columns hoisted onto `Profile`,
+ * because "minted" is a single fact: these five values are all set together by
+ * one verified transaction, or none of them are. A caller asking `profile.mint
+ * !== null` cannot then get a `null` signature, which is the bug the flat shape
+ * would invite.
+ */
+export type ProfileMint = {
+  /** The Metaplex Core asset address. */
+  asset: string
+  /** The transaction that created it. */
+  signature: string
+  mintedAt: string
+  /** What actually moved to the treasury. `0` for a free mint. */
+  donationLamports: number
+  /** The USD amount the donor was quoted and agreed to, in cents. */
+  donationCents: number
+}
+
+/**
+ * What a mint write carries — deliberately wider than `ProfileMint`.
+ *
+ * A mint reconciled from the chain knows the asset for certain and the rest not
+ * at all: the donation lives in the transaction rather than the asset, and the
+ * cents figure only ever existed as the quote somebody was shown. A null column
+ * says "we did not learn this" far more honestly than a zero would, and
+ * `toProfileMint` is already the place that decides how reads see it.
+ */
+export type ProfileMintWrite = {
+  asset: string
+  signature: string | null
+  donationLamports: number | null
+  donationCents: number | null
+}
+
 export type Profile = {
   id: string
   handle: string
@@ -15,6 +52,8 @@ export type Profile = {
   ogUrl: string | null
   /** The wallet address that can edit this profile. `null` until claimed. */
   ownerId: string | null
+  /** `null` until minted, which is the normal state — minting is optional. */
+  mint: ProfileMint | null
   /** Bumped by every write that changes what this profile renders, quests included. */
   rev: number
   createdAt: string
@@ -35,6 +74,11 @@ export type ProfileRow = {
   banner_url: string | null
   og_url: string | null
   owner_id: string | null
+  mint_asset: string | null
+  mint_signature: string | null
+  minted_at: string | null
+  donation_lamports: number | null
+  donation_cents: number | null
   rev: number
   created_at: string
   updated_at: string
@@ -72,6 +116,24 @@ function decodeJson<T>(raw: string | null, fallback: T): T {
   }
 }
 
+/**
+ * `mint_asset` is the column that decides it: the unique index makes it the one
+ * that cannot be half-written, and the mint UPDATE sets all five together. The
+ * remaining fields are still defended with fallbacks, because rows predating
+ * 0006 have NULLs in all of them and a `0` donation reads better than a `null`
+ * that every caller then has to handle.
+ */
+function toProfileMint(row: ProfileRow): ProfileMint | null {
+  if (!row.mint_asset) return null
+  return {
+    asset: row.mint_asset,
+    signature: row.mint_signature ?? '',
+    mintedAt: row.minted_at ?? row.updated_at,
+    donationLamports: row.donation_lamports ?? 0,
+    donationCents: row.donation_cents ?? 0,
+  }
+}
+
 export function toProfile(row: ProfileRow): Profile {
   return {
     id: row.id,
@@ -87,6 +149,7 @@ export function toProfile(row: ProfileRow): Profile {
     bannerUrl: row.banner_url,
     ogUrl: row.og_url,
     ownerId: row.owner_id,
+    mint: toProfileMint(row),
     rev: row.rev,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -255,6 +318,65 @@ export async function updateProfileByHandle(
     .first<ProfileRow>()
 
   return row ? toProfile(row) : null
+}
+
+export type RecordMintResult =
+  | { ok: true; profile: Profile }
+  /** This profile already has an asset — a replay, or a second tab. */
+  | { ok: false; reason: 'ALREADY_MINTED' }
+  /** That asset is already recorded against a different profile. */
+  | { ok: false; reason: 'ASSET_TAKEN' }
+
+/**
+ * Writes a verified mint onto a profile.
+ *
+ * `WHERE mint_asset IS NULL` is the same race guard `claimProfileOwner` uses,
+ * and it matters more here: confirming a mint is a POST the client may well
+ * send twice (a retry after a timeout, a second tab, a user pressing the button
+ * again), and only one of those should win. The loser gets `ALREADY_MINTED`,
+ * which the API turns into a success — the mint did happen, this just was not
+ * the request that recorded it.
+ *
+ * `rev` bumps because a minted sheet renders differently from an unminted one,
+ * and `rev` is what every downstream cache key derives from.
+ */
+export async function recordProfileMint(
+  db: D1Database,
+  id: string,
+  mint: ProfileMintWrite,
+  now = new Date().toISOString(),
+): Promise<RecordMintResult> {
+  let row: ProfileRow | null
+  try {
+    row = await db
+      .prepare(
+        `UPDATE profile
+            SET mint_asset = ?, mint_signature = ?, minted_at = ?,
+                donation_lamports = ?, donation_cents = ?,
+                rev = rev + 1, updated_at = ?
+          WHERE id = ? AND mint_asset IS NULL
+          RETURNING *`,
+      )
+      .bind(
+        mint.asset,
+        mint.signature,
+        now,
+        mint.donationLamports,
+        mint.donationCents,
+        now,
+        id,
+      )
+      .first<ProfileRow>()
+  } catch (error) {
+    // The partial unique index on mint_asset fired: this asset is already
+    // recorded, against some other profile. Distinct from ALREADY_MINTED,
+    // because that one is benign and this one is somebody claiming an asset
+    // that is spoken for.
+    if (isUniqueViolation(error)) return { ok: false, reason: 'ASSET_TAKEN' }
+    throw error
+  }
+
+  return row ? { ok: true, profile: toProfile(row) } : { ok: false, reason: 'ALREADY_MINTED' }
 }
 
 /** `true` when a row was removed; quests cascade with it. */

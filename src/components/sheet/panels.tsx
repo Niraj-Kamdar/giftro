@@ -8,7 +8,6 @@ import {
   Plus,
   ScrollText,
   Share2,
-  Sparkles,
   TrendingUp,
   Zap,
   Icon,
@@ -16,6 +15,7 @@ import {
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import type { QuestStatus, QuestType } from '../../lib/validation/quest'
+import { MintButton } from '../mint/MintLauncher'
 import {
   avatarSeed,
   formatMonth,
@@ -131,7 +131,7 @@ export function ProgressionStrip({ progression }: { progression: Progression }) 
           <div className="mb-2 flex items-baseline justify-between">
             <span className="font-display text-4xl leading-none font-bold text-white">
               {progression.totalXp.toLocaleString()}
-              <span className="ml-1 font-data text-xs font-normal text-white/40">XP</span>
+              <span className="ml-1 font-data text-xs font-normal text-white/40">AURA</span>
             </span>
             <span className="font-data text-[11px] text-aqua-500">{progression.percent}%</span>
           </div>
@@ -172,7 +172,7 @@ export function ProgressionStrip({ progression }: { progression: Progression }) 
 
         <p className="mt-auto flex items-start gap-1.5 font-data text-[10px] leading-relaxed text-white/40">
           <Zap className="mt-px h-3 w-3 shrink-0 text-aqua-500" />
-          XP comes from what you post and what an org issues you. Pinning is
+          Aura comes from what you post and what an org issues you. Pinning is
           curation — hiding a quest doesn't deflate your level.
         </p>
       </div>
@@ -200,7 +200,7 @@ export function QuestLog({
       <PanelHead
         icon={<ScrollText className="h-3.5 w-3.5" />}
         title="QUEST LOG"
-        meta={`${pinned.length} PINNED · ${totalXp.toLocaleString()} XP`}
+        meta={`${pinned.length} PINNED · ${totalXp.toLocaleString()} AURA`}
         accent="pink"
       />
 
@@ -372,7 +372,7 @@ export function BadgeWall() {
         <BadgeCheck className="h-5 w-5 text-white/20" />
         <p className="font-data text-[11px] text-white/45">
           Nothing issued yet. Badges come from organisations, not from posting —
-          and each one carries XP of its own.
+          and each one carries Aura of its own.
         </p>
       </div>
     </Panel>
@@ -381,7 +381,19 @@ export function BadgeWall() {
 
 /* ── 05 · FOOTER STRIP ──────────────────────────────────────────────────── */
 
-export function ShareStrip({ url, card }: { url: string; card: CardData }) {
+export function ShareStrip({
+  url,
+  card,
+  profile,
+  isOwner,
+  onMinted,
+}: {
+  url: string
+  card: CardData
+  profile: Profile
+  isOwner: boolean
+  onMinted: (profile: Profile) => void
+}) {
   return (
     <Panel className="lg:col-span-12" accent="sky" delay={380}>
       <div className="flex flex-col items-center justify-between gap-4 p-4 md:flex-row">
@@ -392,7 +404,8 @@ export function ShareStrip({ url, card }: { url: string; card: CardData }) {
               SHEET IS PUBLIC
             </div>
             <div className="font-data text-[10px] text-white/45">
-              free forever · everything on it is yours to edit · minting is optional
+              free forever · everything on it is yours to edit ·{' '}
+              {profile.mint ? 'minted as a soulbound token' : 'minting is optional'}
             </div>
           </div>
         </div>
@@ -400,13 +413,7 @@ export function ShareStrip({ url, card }: { url: string; card: CardData }) {
           <ShareButton url={url} />
           {/* The printable half of sharing: same link, on card stock. */}
           <CardDownloadButton card={card} className="px-4 py-2 text-[11px]" />
-          <button
-            disabled
-            title="Minting is not built yet"
-            className="cut-sm flex cursor-not-allowed items-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-4 py-2 font-display text-[11px] font-semibold tracking-[0.2em] text-black opacity-40"
-          >
-            <Sparkles className="h-3.5 w-3.5" /> MINT CHARACTER
-          </button>
+          <MintButton profile={profile} isOwner={isOwner} onMinted={onMinted} />
         </div>
       </div>
     </Panel>

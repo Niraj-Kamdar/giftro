@@ -30,6 +30,14 @@ export default defineConfig({
         // reaches workerd as raw CJS and its bare require() crashes the dev
         // server on startup. Pre-bundling converts it to ESM first.
         include: ['picomatch'],
+        // workers-og imports its vendored yoga/resvg WASM directly (no `?url`),
+        // which the Cloudflare Vite plugin compiles ahead of time into a real
+        // `WebAssembly.Module`. Dependency pre-bundling rewrites that into a
+        // dynamic `WebAssembly.instantiate()` at request time instead, which
+        // workerd's embedder refuses to JIT — excluding it keeps the package
+        // out of the optimizer and in the real module graph, where the
+        // special-cased handling applies.
+        exclude: ['workers-og'],
       },
     },
   },

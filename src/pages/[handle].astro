@@ -66,7 +66,7 @@ const description = profile
     <Base
       title={title}
       description={description}
-      image={profile.ogUrl}
+      image={new URL(`/api/og/${profile.handle}.png`, Astro.site ?? Astro.url).href}
       canonical={`/${profile.handle}`}
       ogType="profile"
     >

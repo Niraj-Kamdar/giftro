@@ -14,6 +14,13 @@ declare global {
        * URL — so it is declared here rather than in `wrangler.jsonc`.
        */
       SOLANA_RPC_URL: string
+      /**
+       * The Workers Static Assets binding — serves everything under `public/`
+       * and the Vite build's own asset output. Injected automatically by
+       * `@astrojs/cloudflare` at build time, so it never appears in
+       * `wrangler.jsonc` and `wrangler types` cannot see it either.
+       */
+      ASSETS: Fetcher
     }
   }
 }

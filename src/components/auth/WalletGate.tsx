@@ -2,10 +2,12 @@
 // and the editor both need "still booting" and "not connected yet", so this
 // is shared rather than duplicated per page.
 
-import { Loader2 } from '../icons'
-import { PrimaryButton, SecondaryButton } from '../forms/controls'
+import { useState } from 'react'
+import { Loader2, Wallet } from '../icons'
+import { FormError, PrimaryButton, SecondaryButton } from '../forms/controls'
 import { SignInPrompt } from './SignInPrompt'
 import { Wordmark } from '../Wordmark'
+import { shortAddress } from '../../hooks/useWalletSession'
 
 function GateShell({ children }: { children: React.ReactNode }) {
   return (
@@ -52,27 +54,91 @@ export function WalletGateConnect({
 /** Wallet connected, no session yet — the SIWS step, full-page. */
 export function WalletGateSignIn({
   message,
+  address,
   onSignIn,
+  onSwitchWallet,
   onSkip,
+  signingIn,
 }: {
   message: string
+  address?: string | null
   onSignIn: () => Promise<void>
+  onSwitchWallet?: () => Promise<unknown>
   onSkip?: () => void
+  signingIn?: boolean
 }) {
   return (
     <GateShell>
-      <SignInPrompt message={message} onSignIn={onSignIn} onSkip={onSkip} />
+      <SignInPrompt
+        message={message}
+        address={address}
+        onSignIn={onSignIn}
+        onSwitchWallet={onSwitchWallet}
+        onSkip={onSkip}
+        signingIn={signingIn}
+      />
     </GateShell>
   )
 }
 
-/** The wallet connected is not the one this page belongs to. */
-export function WalletGateMismatch({ message }: { message: string }) {
+/**
+ * The wallet connected is not the one this page belongs to.
+ *
+ * The screen that most needs a way to change wallets, and the one where it was
+ * missing longest: being told the wrong wallet is connected and then offered
+ * only a link home is an answer to a question nobody asked.
+ */
+export function WalletGateMismatch({
+  message,
+  address,
+  onSwitchWallet,
+}: {
+  message: string
+  address?: string | null
+  onSwitchWallet?: () => Promise<unknown>
+}) {
+  const [switching, setSwitching] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSwitch = async () => {
+    if (!onSwitchWallet) return
+    setSwitching(true)
+    setError('')
+    try {
+      await onSwitchWallet()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not disconnect that wallet.')
+    }
+    setSwitching(false)
+  }
+
   return (
     <GateShell>
       <p className="mt-6 text-[14px] leading-relaxed text-white/60">{message}</p>
-      <div className="mt-6 flex justify-center">
-        <SecondaryButton onClick={() => (window.location.href = '/')}>
+      {address && (
+        <p className="mt-3 font-data text-[11px] text-white/35">
+          <Wallet className="mr-1.5 inline h-3 w-3 align-[-1px]" />
+          {shortAddress(address)}
+        </p>
+      )}
+      {error && (
+        <div className="mt-4">
+          <FormError message={error} />
+        </div>
+      )}
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {onSwitchWallet && (
+          <PrimaryButton onClick={() => void handleSwitch()} disabled={switching}>
+            {switching ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> DISCONNECTING…
+              </>
+            ) : (
+              'USE A DIFFERENT WALLET'
+            )}
+          </PrimaryButton>
+        )}
+        <SecondaryButton disabled={switching} onClick={() => (window.location.href = '/')}>
           BACK TO GIFTRO
         </SecondaryButton>
       </div>

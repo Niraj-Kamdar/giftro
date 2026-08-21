@@ -16,7 +16,6 @@
 // org reports an impersonator — where for a person it is simply unavailable.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLogin } from '@privy-io/react-auth'
 import { WalletGateLoading } from '../auth/WalletGate'
 import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Wallet } from '../icons'
 import { WalletProvider } from '../providers/WalletProvider'
@@ -65,7 +64,15 @@ function handleFromQuery(): string {
 }
 
 function OnboardingForm() {
-  const { ready, connected, signedIn, signIn } = useWalletSession()
+  const {
+    ready,
+    connected,
+    signedIn,
+    signingIn,
+    signIn,
+    connect,
+    switchWallet: switchWalletSession,
+  } = useWalletSession()
   const [redirecting, setRedirecting] = useState(false)
   const [step, setStep] = useState<Step>(0)
 
@@ -172,7 +179,12 @@ function OnboardingForm() {
         return
       }
       // Full navigation, not a router push: the giftro is server-rendered.
-      window.location.href = `/${result.value.handle}`
+      //
+      // `?mint=1` opens the mint dialog on arrival. The offer belongs on the
+      // finished sheet rather than as a fourth wizard step — the sheet sitting
+      // behind the dialog is the best argument for minting it, and somebody who
+      // is not interested closes it and is already where they wanted to be.
+      window.location.href = `/${result.value.handle}?mint=1`
       return
     }
 
@@ -204,8 +216,7 @@ function OnboardingForm() {
     setFormError(result.error.message)
   }, [handle, kind, identity, banner, isOrg, contact, note, overrideHandleCheck])
 
-  // The wallet moment, and the only one: sign, then write. Connecting is not
-  // awaitable through Privy, so the login callback picks the thread back up.
+  // The wallet moment, and the only one: sign, then write.
   const verifyThenSubmit = useCallback(async () => {
     setSubmitting(true)
     setFormError('')
@@ -219,13 +230,33 @@ function OnboardingForm() {
     await submit()
   }, [signIn, submit])
 
-  const { login } = useLogin({ onComplete: () => void verifyThenSubmit() })
+  // The way out of "this wallet already has one": drop it and open the
+  // picker again, rather than leaving the dead end with only a link to the
+  // giftro the person did not come here to edit.
+  //
+  // The provider owns the sequence now. Doing it here as sign-out-then-connect
+  // read correctly and worked by luck: `connect()` short-circuits on a wallet
+  // that is still connected, and after an awaited sign-out this closure held
+  // the address from before it — so the picker opened only because Privy's
+  // logout usually beat the click. See `switchWallet` there.
+  const switchWallet = useCallback(async () => {
+    setOwnedHandle(null)
+    setFormError('')
+    try {
+      await switchWalletSession()
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not disconnect that wallet.')
+    }
+  }, [switchWalletSession])
 
-  const finish = () => {
-    if (signedIn) void submit()
-    else if (connected) void verifyThenSubmit()
-    else login()
-  }
+  // Connecting is awaitable now that the picker is ours, so the whole wallet
+  // moment reads as one sequence instead of resuming in a login callback.
+  const finish = useCallback(async () => {
+    if (signedIn) return submit()
+    // Dismissing the picker is a decision, not a failure — say nothing.
+    if (!connected && !(await connect())) return
+    return verifyThenSubmit()
+  }, [signedIn, connected, connect, submit, verifyThenSubmit])
 
   // A taken handle stops a person and does not stop an org: asking for one
   // somebody else holds is exactly the report the queue exists to receive.
@@ -375,7 +406,7 @@ function OnboardingForm() {
             >
               <BannerForm config={banner} onChange={setBanner} />
               {ownedHandle !== null ? (
-                <AlreadyOwns handle={ownedHandle} />
+                <AlreadyOwns handle={ownedHandle} onSwitchWallet={() => void switchWallet()} />
               ) : (
                 formError && (
                   <div className="mt-5">
@@ -387,9 +418,13 @@ function OnboardingForm() {
                 <SecondaryButton onClick={() => setStep(1)} disabled={submitting}>
                   <ArrowLeft className="h-3.5 w-3.5" /> BACK
                 </SecondaryButton>
-                <PrimaryButton onClick={finish} disabled={submitting || !ready}>
+                <PrimaryButton
+                  onClick={() => void finish()}
+                  disabled={submitting || signingIn || !ready}
+                >
                   <FinishLabel
                     submitting={submitting}
+                    signingIn={signingIn}
                     signedIn={signedIn}
                     connected={connected}
                     isOrg={isOrg}
@@ -439,11 +474,13 @@ function Section({
 /** The last button, which is a wallet button until there is a session. */
 function FinishLabel({
   submitting,
+  signingIn,
   signedIn,
   connected,
   isOrg,
 }: {
   submitting: boolean
+  signingIn: boolean
   signedIn: boolean
   connected: boolean
   isOrg: boolean
@@ -455,17 +492,22 @@ function FinishLabel({
       </>
     )
   }
-  if (!connected) {
+  // An embedded wallet signs itself in, so this can be busy without anybody
+  // having pressed it — offering VERIFY WALLET meanwhile would be a button
+  // for work already underway.
+  if (signingIn) {
     return (
       <>
-        <Wallet className="h-3.5 w-3.5" /> CONNECT WALLET
+        <Loader2 className="h-3.5 w-3.5 animate-spin" /> SIGNING IN
       </>
     )
   }
+  // `signedIn` first: a session outlives whichever wallet layer produced it,
+  // and an embedded wallet reports `connected` only once Privy has booted.
   if (!signedIn) {
     return (
       <>
-        <Wallet className="h-3.5 w-3.5" /> VERIFY WALLET
+        <Wallet className="h-3.5 w-3.5" /> {connected ? 'VERIFY WALLET' : 'CONNECT WALLET'}
       </>
     )
   }
@@ -477,7 +519,13 @@ function FinishLabel({
 }
 
 /** One giftro per wallet, so this is a dead end — but a navigable one. */
-function AlreadyOwns({ handle }: { handle: string | null }) {
+function AlreadyOwns({
+  handle,
+  onSwitchWallet,
+}: {
+  handle: string | null
+  onSwitchWallet: () => void
+}) {
   return (
     <div className="cut-sm mt-5 border border-banana-500/30 bg-banana-500/5 p-4">
       <p className="font-display text-[11px] tracking-[0.2em] text-banana-500">
@@ -488,14 +536,23 @@ function AlreadyOwns({ handle }: { handle: string | null }) {
           ? 'It owns giftro.fun/' + handle + '. One per wallet — connect a different one, or go edit that.'
           : 'One per wallet. Connect a different one, or sign in to edit the one it owns.'}
       </p>
-      {handle && (
-        <a
-          href={`/${handle}/edit`}
-          className="mt-3 inline-flex items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:text-white"
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          onClick={onSwitchWallet}
+          className="inline-flex items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:text-white"
         >
-          EDIT IT <ArrowRight className="h-3 w-3" />
-        </a>
-      )}
+          <Wallet className="h-3 w-3" /> CONNECT A DIFFERENT WALLET
+        </button>
+        {handle && (
+          <a
+            href={`/${handle}/edit`}
+            className="inline-flex items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:text-white"
+          >
+            EDIT IT <ArrowRight className="h-3 w-3" />
+          </a>
+        )}
+      </div>
     </div>
   )
 }

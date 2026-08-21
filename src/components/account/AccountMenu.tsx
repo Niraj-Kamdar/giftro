@@ -6,7 +6,18 @@
 // shape that does not have to know which.
 
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Check, Copy, LogOut, Pencil, Sparkles, Wallet, X } from '../icons'
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Loader2,
+  LogOut,
+  Pencil,
+  Sparkles,
+  Wallet,
+  X,
+} from '../icons'
 import { Avatar } from '../sheet/shared'
 import { Portal } from '../Portal'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
@@ -49,15 +60,26 @@ function CopyableAddress({ address }: { address: string }) {
 export function AccountMenu({
   address,
   profile,
+  walletAddress = null,
+  onSwitchSession,
   onSignOut,
   onClose,
 }: {
   address: string
   profile: Profile | null
+  /**
+   * Set only when the connected wallet is *not* the one this session belongs
+   * to — switching accounts inside a wallet does that without touching us.
+   */
+  walletAddress?: string | null
+  /** Sign in as the connected wallet instead, ending the disagreement. */
+  onSwitchSession?: () => Promise<void>
   onSignOut: () => Promise<void>
   onClose: () => void
 }) {
   const [signingOut, setSigningOut] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const [switchError, setSwitchError] = useState('')
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
@@ -117,6 +139,54 @@ export function AccountMenu({
 
           <CopyableAddress address={address} />
 
+          {/* The session cookie is still the truth — the API checks it and
+              nothing here has changed hands — so this reports a disagreement
+              rather than acting on it. Signing is the only way to move a
+              session to another wallet, and only the person can do that. */}
+          {walletAddress && walletAddress !== address && (
+            <div className="cut-sm mt-3 border border-banana-500/30 bg-banana-500/5 p-3">
+              <p className="flex items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-banana-500">
+                <AlertTriangle className="h-3 w-3 shrink-0" /> A DIFFERENT WALLET IS CONNECTED
+              </p>
+              <p className="mt-2 font-data text-[10px] leading-relaxed text-white/55">
+                Your wallet is on{' '}
+                <span className="break-all text-white/75">{walletAddress}</span>, but you are
+                signed in as the address above. You stay signed in as it until you do something
+                about it.
+              </p>
+              {switchError && (
+                <p className="mt-2 font-data text-[10px] leading-relaxed text-pink-500">
+                  {switchError}
+                </p>
+              )}
+              {onSwitchSession && (
+                <button
+                  type="button"
+                  disabled={switching || signingOut}
+                  onClick={() => {
+                    setSwitching(true)
+                    setSwitchError('')
+                    void onSwitchSession()
+                      .catch((err: unknown) =>
+                        setSwitchError(
+                          err instanceof Error ? err.message : 'Could not sign in as that wallet.',
+                        ),
+                      )
+                      .finally(() => setSwitching(false))
+                  }}
+                  className="mt-2.5 inline-flex items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:text-white disabled:opacity-40"
+                >
+                  {switching ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Wallet className="h-3 w-3" />
+                  )}
+                  {switching ? 'CHECK YOUR WALLET' : 'SIGN IN AS IT INSTEAD'}
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="mt-4 flex gap-2">
             {profile ? (
               <>
@@ -142,7 +212,7 @@ export function AccountMenu({
 
           <button
             type="button"
-            disabled={signingOut}
+            disabled={signingOut || switching}
             onClick={() => {
               setSigningOut(true)
               void onSignOut().finally(() => {

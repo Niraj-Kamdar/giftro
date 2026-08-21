@@ -1,100 +1,107 @@
-// The wallet identity layer. Connecting a wallet (Privy) and being signed in
-// (a SIWS session) are two different things now — a wallet can be connected
-// without a session, which is exactly the ENS-style "Skip for now" state, so
-// `address` here is the *session* address, never just whichever wallet Privy
-// happens to have connected. That is what makes it safe to compare against
-// `profile.ownerId` — see `useIsOwner`.
+// The wallet identity layer. Connecting a wallet and being signed in (a SIWS
+// session) are two different things — a wallet can be connected without a
+// session, which is exactly the ENS-style "Skip for now" state, so `address`
+// here is the *session* address, never just whichever wallet happens to be
+// connected. That is what makes it safe to compare against `profile.ownerId`
+// — see `useIsOwner`.
+//
+// The work lives in `WalletSessionProvider`, which reconciles the external
+// (Solana wallet adapter) and embedded (Privy) halves and renders the connect
+// modal. The context lives here rather than beside it so that file exports
+// only a component, and so nothing has to import a provider to read a session.
 
-import { useCallback, useEffect, useState } from 'react'
-import { usePrivy } from '@privy-io/react-auth'
-import { useSignMessage, useWallets } from '@privy-io/react-auth/solana'
-import { api } from '../lib/api/client'
-import { buildSiwsMessage } from '../lib/auth/siws'
+import { createContext, useContext } from 'react'
+import type {
+  PublicKey,
+  Transaction,
+  VersionedTransaction,
+} from '@solana/web3.js'
+
+/**
+ * A wallet that can sign transactions, whichever half it came from.
+ *
+ * Deliberately the *structural* shape Umi's `walletAdapterIdentity` accepts,
+ * rather than the adapter's own `WalletAdapter` class — because the embedded
+ * (Privy) wallet is not one and never will be. Anything that signs a
+ * transaction takes this, so the two halves stay reconciled in exactly one
+ * file, the same way `signIn` already reconciles message signing.
+ *
+ * Type-only: web3.js is erased at build time, so naming these here costs a
+ * sheet nothing.
+ */
+export type TransactionSigner = {
+  publicKey: PublicKey
+  signTransaction: <T extends Transaction | VersionedTransaction>(transaction: T) => Promise<T>
+  signAllTransactions: <T extends Transaction | VersionedTransaction>(
+    transactions: T[],
+  ) => Promise<T[]>
+  signMessage: (message: Uint8Array) => Promise<Uint8Array>
+}
 
 export type WalletSession = {
-  /** Privy is booted and this hook's own session check has resolved. */
+  /** The wallet layers have booted and this hook's own session check resolved. */
   ready: boolean
-  /** A wallet is connected through Privy, signed in or not. */
+  /** A wallet is connected, signed in or not. */
   connected: boolean
   /** The session's authenticated address, or `null` when not signed in. */
   address: string | null
+  /**
+   * The address of the wallet that is *connected*, signed in or not. Only for
+   * telling somebody which wallet they are about to sign with, and for spotting
+   * the drift below — never for an ownership check, which is what `address` is.
+   */
+  walletAddress: string | null
+  /**
+   * The connected wallet, ready to sign a transaction — `null` when nothing is
+   * connected. Only minting uses it; signing in goes through `signIn`, which
+   * needs a message rather than a transaction.
+   */
+  signer: TransactionSigner | null
   signedIn: boolean
-  connect: () => void
-  /** Signs a SIWS message with the active wallet and exchanges it for a session cookie. Throws on failure. */
+  /**
+   * The connected wallet is not the one the session belongs to. Reachable
+   * without doing anything wrong: wallets let you switch accounts from their
+   * own UI, and ours finds out by being told the address changed.
+   */
+  mismatched: boolean
+  /**
+   * A sign-in is in flight — including the automatic one an embedded wallet
+   * starts by itself, which is why this is on the session rather than local
+   * state next to a button nobody pressed.
+   */
+  signingIn: boolean
+  /** Opens the picker. Resolves true once a wallet is actually connected. */
+  connect: () => Promise<boolean>
+  /**
+   * Signs a SIWS message with the active wallet and exchanges it for a session
+   * cookie. Throws on failure. Concurrent calls join the attempt already
+   * running rather than asking the wallet to sign twice.
+   */
   signIn: () => Promise<void>
   signOut: () => Promise<void>
+  /**
+   * Drops the current wallet and reopens the picker, as one action. Throws if
+   * the wallet could not be let go of, in which case nothing was opened.
+   *
+   * This is how somebody reaches a *different* wallet — Phantom to Solflare,
+   * either to the embedded one. It cannot reach a different account inside the
+   * same wallet: which account is connected is the extension's to choose, and
+   * reconnecting to an already-trusted site does not reprompt. That switch has
+   * to happen in the wallet, and arrives here as `mismatched`.
+   */
+  switchWallet: () => Promise<boolean>
 }
 
-function toBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary)
+/** `7xKX…9fPq` — an address, at the width a button can hold. */
+export function shortAddress(address: string): string {
+  return `${address.slice(0, 4)}…${address.slice(-4)}`
 }
+
+export const WalletSessionContext = createContext<WalletSession | null>(null)
 
 /** Must be called under `WalletProvider`. */
 export function useWalletSession(): WalletSession {
-  const { ready: privyReady, authenticated, login } = usePrivy()
-  const { wallets } = useWallets()
-  const { signMessage } = useSignMessage()
-
-  const [session, setSession] = useState<{ address: string | null; checked: boolean }>({
-    address: null,
-    checked: false,
-  })
-
-  useEffect(() => {
-    let cancelled = false
-
-    void (async () => {
-      const result = await api.get<{ address: string }>('/api/auth/session')
-      if (!cancelled) setSession({ address: result.ok ? result.value.address : null, checked: true })
-    })()
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const signIn = useCallback(async () => {
-    const wallet = wallets[0]
-    if (!wallet) throw new Error('Connect a wallet first.')
-
-    const nonceResult = await api.post<{ nonce: string; issuedAt: string }>('/api/auth/nonce', undefined)
-    if (!nonceResult.ok) throw new Error(nonceResult.error.message)
-
-    const message = buildSiwsMessage({
-      domain: window.location.host,
-      address: wallet.address,
-      nonce: nonceResult.value.nonce,
-      issuedAt: nonceResult.value.issuedAt,
-      uri: window.location.origin,
-    })
-
-    const { signature } = await signMessage({ message: new TextEncoder().encode(message), wallet })
-
-    const verifyResult = await api.post<{ address: string }>('/api/auth/verify', {
-      message,
-      signature: toBase64(signature),
-    })
-    if (!verifyResult.ok) throw new Error(verifyResult.error.message)
-
-    setSession({ address: verifyResult.value.address, checked: true })
-  }, [wallets, signMessage])
-
-  const signOut = useCallback(async () => {
-    await api.post('/api/auth/logout', undefined)
-    setSession({ address: null, checked: true })
-  }, [])
-
-  return {
-    ready: privyReady && session.checked,
-    connected: authenticated && wallets.length > 0,
-    address: session.address,
-    signedIn: session.address !== null,
-    connect: () => login(),
-    signIn,
-    // Only ends the SIWS session, not the Privy wallet connection — matches
-    // "Skip for now": browsing never requires a session, only a wallet.
-    signOut,
-  }
+  const value = useContext(WalletSessionContext)
+  if (!value) throw new Error('useWalletSession must be called under WalletProvider.')
+  return value
 }

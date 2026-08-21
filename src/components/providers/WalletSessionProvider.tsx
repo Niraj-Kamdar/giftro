@@ -14,13 +14,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrivy } from '@privy-io/react-auth'
 import {
   useSignMessage as usePrivySignMessage,
+  useSignTransaction as usePrivySignTransaction,
   useWallets as usePrivyWallets,
 } from '@privy-io/react-auth/solana'
 import { useWallet } from '@solana/wallet-adapter-react'
+import { PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js'
 import { api } from '../../lib/api/client'
 import { buildSiwsMessage } from '../../lib/auth/siws'
 import { clearSession, refreshSession, useSession } from '../../hooks/useSession'
-import { WalletSessionContext, type WalletSession } from '../../hooks/useWalletSession'
+import {
+  WalletSessionContext,
+  type TransactionSigner,
+  type WalletSession,
+} from '../../hooks/useWalletSession'
 import { ConnectModal } from '../auth/ConnectModal'
 
 function toBase64(bytes: Uint8Array): string {
@@ -34,6 +40,12 @@ function toBase64(bytes: Uint8Array): string {
 // hangs the caller forever with nothing to catch — which is what "stuck on
 // forging" was.
 const SIGN_TIMEOUT_MS = 30_000
+
+// Switching wallets waits for Privy's logout, which LOG OUT deliberately does
+// not — see `runSignOut`. Shorter than a signature because nobody is being
+// asked anything: it is a spinner over an iframe call that normally takes
+// milliseconds.
+const LOGOUT_TIMEOUT_MS = 8_000
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -51,6 +63,26 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   })
 }
 
+// Privy signs transaction *bytes*; the adapter and Umi both speak web3.js
+// objects. The round trip is lossless in the direction that matters — the
+// signature array travels inside the wire format, so a transaction that comes
+// back signed is still signed after being parsed.
+function serializeTransaction(transaction: Transaction | VersionedTransaction): Uint8Array {
+  return transaction instanceof VersionedTransaction
+    ? transaction.serialize()
+    : // Not yet signed by anybody at this point, and the point of the call is
+      // to fix that — so neither check can be left on.
+      transaction.serialize({ requireAllSignatures: false, verifySignatures: false })
+}
+
+function parseLike<T extends Transaction | VersionedTransaction>(original: T, bytes: Uint8Array): T {
+  return (
+    original instanceof VersionedTransaction
+      ? VersionedTransaction.deserialize(bytes)
+      : Transaction.from(bytes)
+  ) as T
+}
+
 export function WalletSessionProvider({
   children,
   connectError,
@@ -64,6 +96,7 @@ export function WalletSessionProvider({
   const { authenticated, logout } = usePrivy()
   const { wallets: privyWallets, ready: privyWalletsReady } = usePrivyWallets()
   const { signMessage: privySignMessage } = usePrivySignMessage()
+  const { signTransaction: privySignTransaction } = usePrivySignTransaction()
 
   const session = useSession()
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -80,6 +113,13 @@ export function WalletSessionProvider({
   // landed, so a caller can `await` it and carry straight on.
   const pending = useRef<((connected: boolean) => void) | null>(null)
 
+  // Whether the automatic sign-in further down has already run for a wallet,
+  // and whether an explicit sign-out has disarmed it. Both are read by an
+  // effect and written by callbacks, so neither can be state — a stale copy
+  // would sign somebody back in after they asked to leave.
+  const autoSignedFor = useRef<string | null>(null)
+  const signedOutHere = useRef(false)
+
   const settle = useCallback((connected: boolean) => {
     const resolve = pending.current
     pending.current = null
@@ -92,16 +132,28 @@ export function WalletSessionProvider({
     if (address) settle(true)
   }, [address, settle])
 
-  const connect = useCallback(() => {
-    if (address) return Promise.resolve(true)
+  // Split from `connect` so that `switchWallet` can reach it without the
+  // `address` guard below — and, more importantly, without depending on
+  // `address` at all. A callback that closes over it is stale by the time an
+  // awaited sign-out returns, which is exactly when switching needs to open
+  // the picker: the old closure still sees the wallet it just disconnected.
+  const openPicker = useCallback(() => {
     clearConnectError()
+    // Asking to connect is asking to be signed in, so whatever a previous
+    // sign-out disarmed is armed again.
+    signedOutHere.current = false
     setPickerOpen(true)
     return new Promise<boolean>((resolve) => {
       // A second call supersedes the first rather than orphaning it.
       settle(false)
       pending.current = resolve
     })
-  }, [address, clearConnectError, settle])
+  }, [clearConnectError, settle])
+
+  const connect = useCallback(() => {
+    if (address) return Promise.resolve(true)
+    return openPicker()
+  }, [address, openPicker])
 
   const closePicker = useCallback(() => {
     setPickerOpen(false)
@@ -134,7 +186,69 @@ export function WalletSessionProvider({
     [adapter, externalAddress, embedded, privyWalletsReady, privySignMessage],
   )
 
-  const signIn = useCallback(async () => {
+  /**
+   * The same reconciliation as `signBytes`, for transactions.
+   *
+   * Minting used to reach for `useWallet()` directly, which was wrong twice
+   * over: it throws outside a `WalletProvider` (a sheet mounts none), and even
+   * inside one it sees only the external half — so anybody who signed up with
+   * an email had a wallet the mint flow could not find.
+   */
+  const signer = useMemo<TransactionSigner | null>(() => {
+    if (externalAddress && adapter.publicKey && adapter.signTransaction) {
+      const { publicKey, signTransaction, signAllTransactions } = adapter
+      return {
+        publicKey,
+        signTransaction,
+        // Not every adapter implements the batch call. Signing one at a time
+        // is the same result with more prompts, which beats failing.
+        signAllTransactions:
+          signAllTransactions ??
+          (async (transactions) => {
+            const signed = []
+            for (const transaction of transactions) signed.push(await signTransaction(transaction))
+            return signed
+          }),
+        signMessage: signBytes,
+      }
+    }
+
+    if (embedded) {
+      const wallet = embedded
+      const sign = async <T extends Transaction | VersionedTransaction>(
+        transaction: T,
+      ): Promise<T> => {
+        if (!privyWalletsReady) {
+          throw new Error('Still setting up your wallet — try again in a moment.')
+        }
+        const { signedTransaction } = await privySignTransaction({
+          transaction: serializeTransaction(transaction),
+          wallet,
+          // Same reasoning as `signBytes`: we own this flow. The mint dialog
+          // has already named the exact donation and the network rent, so
+          // Privy's sheet would be a second confirmation of a number the
+          // person just chose.
+          options: { uiOptions: { showWalletUIs: false } },
+        })
+        return parseLike(transaction, signedTransaction)
+      }
+
+      return {
+        publicKey: new PublicKey(wallet.address),
+        signTransaction: sign,
+        signAllTransactions: async (transactions) => {
+          const signed = []
+          for (const transaction of transactions) signed.push(await sign(transaction))
+          return signed
+        },
+        signMessage: signBytes,
+      }
+    }
+
+    return null
+  }, [adapter, externalAddress, embedded, privyWalletsReady, privySignTransaction, signBytes])
+
+  const runSignIn = useCallback(async () => {
     if (!address) throw new Error('Connect a wallet first.')
 
     const nonceResult = await api.post<{ nonce: string; issuedAt: string }>(
@@ -168,22 +282,129 @@ export function WalletSessionProvider({
     await refreshSession()
   }, [address, signBytes])
 
+  // One attempt at a time. Two callers now really can arrive together — the
+  // automatic sign-in below and a click on the button it is racing — and
+  // asking a wallet to sign the same login twice burns a nonce and, on an
+  // external wallet, opens a second popup.
+  const [signingIn, setSigningIn] = useState(false)
+  const signInFlight = useRef<Promise<void> | null>(null)
+
+  const signIn = useCallback((): Promise<void> => {
+    if (signInFlight.current) return signInFlight.current
+    setSigningIn(true)
+    const attempt = runSignIn().finally(() => {
+      signInFlight.current = null
+      setSigningIn(false)
+    })
+    signInFlight.current = attempt
+    return attempt
+  }, [runSignIn])
+
+  // The embedded wallet signs itself in.
+  //
+  // Privy holds its key and `showWalletUIs: false` keeps signing silent, so
+  // the VERIFY WALLET step an email login used to land on was asking for a
+  // click that carried no decision and showed nothing — the person had
+  // already proved who they were with the code. Signing as soon as the wallet
+  // is usable closes that gap, and also renews a session whose cookie expired
+  // without anybody noticing it had.
+  //
+  // External wallets keep the button deliberately: there a signature is a real
+  // prompt in somebody's extension, and firing one unasked on page load is the
+  // behaviour wallets teach people to refuse.
+  //
+  // `signedOutHere` is what makes LOG OUT stick: dropping the cookie is the
+  // fast half of signing out and Privy's logout is the slow one, so without it
+  // the person would watch the wallet still sitting there sign them straight
+  // back in — and if Privy's half failed outright, they could never leave.
+  useEffect(() => {
+    // Privy really is logged out now: re-arm, so signing back in — even as the
+    // same wallet — is automatic again.
+    if (!authenticated) {
+      autoSignedFor.current = null
+      signedOutHere.current = false
+      return
+    }
+    if (signedOutHere.current) return
+    if (externalAddress || !embedded || !privyWalletsReady) return
+    if (!session.checked || session.address) return
+    // Once per wallet: a failure falls back to the button rather than
+    // retrying on every render for as long as the failure lasts.
+    if (autoSignedFor.current === embedded.address) return
+    autoSignedFor.current = embedded.address
+    // Off this tick, because `signIn` flips a render flag and doing that
+    // straight from an effect body is the cascading render React warns about.
+    // Whatever is rendering the button surfaces the reason if this fails.
+    queueMicrotask(() => void signIn().catch(() => {}))
+  }, [
+    authenticated,
+    externalAddress,
+    embedded,
+    privyWalletsReady,
+    session.checked,
+    session.address,
+    signIn,
+  ])
+
   // Drops every half: our session cookie, the adapter's connection (which also
   // clears the wallet it remembers, so autoConnect will not resurrect it) and
   // the Privy login. Without all three, `connect()` silently re-attaches the
   // same wallet and there is no way to pick a different one.
-  const signOut = useCallback(async () => {
-    // The picker hides on `address`, so a stale open flag would make it
-    // reappear the moment disconnecting clears one.
-    setPickerOpen(false)
-    await Promise.all([
-      api.post('/api/auth/logout', undefined),
-      // Rejects when nothing is connected, which is not a failure here.
-      adapter.disconnect().catch(() => {}),
-      authenticated ? logout() : Promise.resolve(),
-    ])
-    clearSession()
-  }, [adapter, authenticated, logout])
+  const runSignOut = useCallback(
+    async (waitForPrivy: boolean) => {
+      // The picker hides on `address`, so a stale open flag would make it
+      // reappear the moment disconnecting clears one.
+      setPickerOpen(false)
+      signedOutHere.current = true
+
+      // Folded to a boolean immediately: nothing must ever see this promise
+      // reject, because on the `waitForPrivy: false` path nobody awaits it and
+      // on the other path the await is several ticks away — long enough for an
+      // early rejection to be reported as unhandled.
+      const privyLogout = authenticated
+        ? logout().then(
+            () => true,
+            () => false,
+          )
+        : Promise.resolve(true)
+
+      await Promise.all([
+        api.post('/api/auth/logout', undefined),
+        // Rejects when nothing is connected, which is not a failure here.
+        adapter.disconnect().catch(() => {}),
+      ])
+      clearSession()
+
+      // LOG OUT stops here: Privy's logout goes through an iframe that can hang
+      // or throw, and waiting on it meant one slow third party could hold the
+      // click hostage — LOG OUT spinning forever over a session the server had
+      // already dropped. `signedOutHere` covers it never answering at all.
+      if (!waitForPrivy) return
+
+      // Switching wallets cannot skip it. While Privy is still authenticated
+      // its embedded wallet keeps `address` set, and the picker is hidden for
+      // as long as that is true — so reopening it now would put a modal behind
+      // a condition that renders nothing, and `connect()` would report success
+      // over a wallet the person just asked to leave.
+      const out = await withTimeout(privyLogout, LOGOUT_TIMEOUT_MS, 'timeout').catch(() => false)
+      if (!out) {
+        throw new Error('Could not disconnect that wallet. Reload the page and try again.')
+      }
+    },
+    [adapter, authenticated, logout],
+  )
+
+  const signOut = useCallback(() => runSignOut(false), [runSignOut])
+
+  /**
+   * Leave the current wallet and pick another. The two halves have to be one
+   * action: dropping the wallet without reopening the picker strands somebody
+   * on a page whose whole content is a wallet gate.
+   */
+  const switchWallet = useCallback(async () => {
+    await runSignOut(true)
+    return openPicker()
+  }, [runSignOut, openPicker])
 
   const value = useMemo<WalletSession>(
     () => ({
@@ -198,12 +419,32 @@ export function WalletSessionProvider({
       ready: session.checked && !adapter.connecting,
       connected: address !== null,
       address: session.address,
+      walletAddress: address,
+      signer,
       signedIn: session.address !== null,
+      // Switching accounts inside Phantom changes `publicKey` under a cookie
+      // that still names the old address — the adapter reports it, nothing
+      // asked for it, and the two halves quietly stop agreeing. The cookie
+      // stays the truth (it is what the API checks), so this is a prompt to
+      // resolve the disagreement, never a reason to act on the wallet.
+      mismatched: session.address !== null && address !== null && address !== session.address,
+      signingIn,
       connect,
       signIn,
       signOut,
+      switchWallet,
     }),
-    [session, adapter.connecting, address, connect, signIn, signOut],
+    [
+      session,
+      adapter.connecting,
+      address,
+      signer,
+      signingIn,
+      connect,
+      signIn,
+      signOut,
+      switchWallet,
+    ],
   )
 
   return (

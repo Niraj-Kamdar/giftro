@@ -57,7 +57,17 @@ function EditorForm({
   profile: Profile
   quests: Quest[]
 }) {
-  const { ready, connected, signedIn, address, connect, signIn } = useWalletSession()
+  const {
+    ready,
+    connected,
+    signedIn,
+    signingIn,
+    address,
+    walletAddress,
+    connect,
+    signIn,
+    switchWallet,
+  } = useWalletSession()
 
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [profile, setProfile] = useState(initialProfile)
@@ -142,10 +152,19 @@ function EditorForm({
   // way round told a signed-in visitor to connect a wallet they had already
   // connected, for as long as Privy took to start.
   if (!signedIn) {
-    return connected ? (
+    // `connected || signingIn`: an embedded wallet signs itself in the moment
+    // it appears, and the prompt is what shows that happening — dropping back
+    // to CONNECT mid-flight would offer a picker for a wallet already here.
+    return connected || signingIn ? (
+      // Not "the wallet you just connected": a refresh lands back here with the
+      // wallet reconnected by itself, and "just" would then be describing
+      // something that happened before the page did.
       <WalletGateSignIn
-        message={`Verify the wallet you just connected to edit giftro.fun/${profile.handle}.`}
+        message={`Verify your wallet to edit giftro.fun/${profile.handle}.`}
+        address={walletAddress}
         onSignIn={signIn}
+        onSwitchWallet={switchWallet}
+        signingIn={signingIn}
       />
     ) : (
       <WalletGateConnect
@@ -160,7 +179,9 @@ function EditorForm({
   if (profile.ownerId && profile.ownerId !== address) {
     return (
       <WalletGateMismatch
-        message={`The connected wallet doesn't own giftro.fun/${profile.handle}.`}
+        message={`The wallet you're signed in with doesn't own giftro.fun/${profile.handle}.`}
+        address={address}
+        onSwitchWallet={switchWallet}
       />
     )
   }

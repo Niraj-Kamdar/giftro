@@ -17,10 +17,10 @@
 // fast for a stranger. This way they are a chunk that is fetched on the click.
 
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
-import { Loader2, Wallet } from '../icons'
+import { AlertTriangle, Loader2, LogOut, Wallet } from '../icons'
 import { SecondaryButton } from '../forms/controls'
 import { useSession } from '../../hooks/useSession'
-import { WalletSessionContext } from '../../hooks/useWalletSession'
+import { shortAddress, WalletSessionContext } from '../../hooks/useWalletSession'
 import { AccountMenu } from './AccountMenu'
 import type { Profile } from '../../lib/db/profile'
 
@@ -31,7 +31,7 @@ const WalletProvider = lazy(() =>
 /** What the pill says when signed in: the handle if there is one, else the wallet. */
 function label(profile: Profile | null, address: string): string {
   if (profile) return profile.handle.toUpperCase()
-  return `${address.slice(0, 4)}…${address.slice(-4)}`
+  return shortAddress(address)
 }
 
 /** Holds the control's width while the session check is in flight. */
@@ -42,20 +42,27 @@ function Placeholder() {
 function ProfilePill({
   profile,
   address,
+  warn = false,
   onClick,
 }: {
   profile: Profile | null
   address: string
+  /** The connected wallet drifted away from this session — see `AccountMenu`. */
+  warn?: boolean
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Your account"
+      aria-label={warn ? 'Your account — connected wallet changed' : 'Your account'}
       className="cut-sm slab flex shrink-0 items-center gap-2 px-2.5 py-1.5 font-display text-[10px] tracking-[0.18em] text-white/70 transition hover:text-white"
     >
-      <span className="h-4 w-4 shrink-0 rounded-full bg-gradient-to-br from-aqua-500 via-sky-500 to-lavender-500" />
+      {warn ? (
+        <AlertTriangle className="h-4 w-4 shrink-0 text-banana-500" />
+      ) : (
+        <span className="h-4 w-4 shrink-0 rounded-full bg-gradient-to-br from-aqua-500 via-sky-500 to-lavender-500" />
+      )}
       <span className="max-w-[9rem] truncate">{label(profile, address)}</span>
     </button>
   )
@@ -79,8 +86,8 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
   const wallet = useContext(WalletSessionContext)
   const { profile } = useSession()
   const [menuOpen, setMenuOpen] = useState(intent === 'menu')
-  const [signing, setSigning] = useState(false)
   const [error, setError] = useState('')
+  const [switching, setSwitching] = useState(false)
   const started = useRef(false)
 
   useEffect(() => {
@@ -90,7 +97,19 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
   }, [intent, wallet])
 
   if (!wallet) return <Placeholder />
-  const { ready, connected, signedIn, address, connect, signIn, signOut } = wallet
+  const {
+    ready,
+    connected,
+    signedIn,
+    signingIn,
+    address,
+    walletAddress,
+    mismatched,
+    connect,
+    signIn,
+    signOut,
+    switchWallet,
+  } = wallet
 
   // Signed in short-circuits `ready` on purpose: the cookie already answered,
   // and making a returning visitor watch CONNECT turn into their own handle is
@@ -98,11 +117,21 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
   if (signedIn && address) {
     return (
       <>
-        <ProfilePill profile={profile} address={address} onClick={() => setMenuOpen(true)} />
+        <ProfilePill
+          profile={profile}
+          address={address}
+          warn={mismatched}
+          onClick={() => setMenuOpen(true)}
+        />
         {menuOpen && (
           <AccountMenu
             address={address}
             profile={profile}
+            // Only when they disagree: naming the connected wallet on every
+            // visit would be an extra address to read past for a state that is
+            // almost always the same one twice.
+            walletAddress={mismatched ? walletAddress : null}
+            onSwitchSession={signIn}
             onSignOut={signOut}
             onClose={() => setMenuOpen(false)}
           />
@@ -118,24 +147,61 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
   // Connected but unsigned — one signature short of an account. A failure here
   // is worth reading (an unanswered popup, a wallet that cannot sign), so it
   // hangs under the button rather than being swallowed.
+  //
+  // The button is not always what gets it there: an embedded wallet signs
+  // itself in, so this is a spinner for as long as that takes, and only
+  // becomes something to press if it did not work.
+  // The wallet the button is about to ask to sign, so that "different wallet"
+  // next to it is a decision somebody can actually make rather than a guess.
+  const title = walletAddress ? `Connected: ${shortAddress(walletAddress)}` : undefined
+
   return (
-    <span className="relative flex shrink-0 items-center">
+    <span className="relative flex shrink-0 items-center gap-1">
       <SecondaryButton
         onClick={() => {
-          setSigning(true)
           setError('')
-          void signIn()
-            .catch((err: unknown) =>
-              setError(err instanceof Error ? err.message : 'Could not verify your wallet.'),
-            )
-            .finally(() => setSigning(false))
+          void signIn().catch((err: unknown) =>
+            setError(err instanceof Error ? err.message : 'Could not verify your wallet.'),
+          )
         }}
-        disabled={signing}
+        disabled={signingIn || switching}
         className="!px-2.5 !py-1.5"
       >
-        {signing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-        {signing ? 'CHECK WALLET' : 'VERIFY WALLET'}
+        {signingIn ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+        {signingIn ? 'SIGNING IN' : 'VERIFY WALLET'}
       </SecondaryButton>
+
+      {/* The way out of the wrong wallet. `AccountMenu` — which is where LOG
+          OUT lives — hangs off the signed-in pill, so without this the only
+          state you cannot leave from is the one you are most likely to be
+          stuck in. */}
+      <button
+        type="button"
+        title={title}
+        aria-label={
+          walletAddress
+            ? `Use a different wallet — ${shortAddress(walletAddress)} is connected`
+            : 'Use a different wallet'
+        }
+        disabled={signingIn || switching}
+        onClick={() => {
+          setError('')
+          setSwitching(true)
+          void switchWallet()
+            .catch((err: unknown) =>
+              setError(err instanceof Error ? err.message : 'Could not disconnect that wallet.'),
+            )
+            .finally(() => setSwitching(false))
+        }}
+        className="cut-sm slab shrink-0 px-2 py-[9px] text-white/45 transition enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        {switching ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <LogOut className="h-3.5 w-3.5" />
+        )}
+      </button>
+
       {error && (
         <span className="cut-sm absolute top-full right-0 mt-1.5 w-56 border border-pink-500/35 bg-[#12060c] px-2 py-1.5 font-data text-[10px] leading-relaxed text-pink-500">
           {error}

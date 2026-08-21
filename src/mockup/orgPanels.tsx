@@ -116,7 +116,7 @@ export function OrgProgression() {
           <div className="mb-2 flex items-baseline justify-between">
             <span className="font-display text-4xl leading-none font-bold text-white">
               {orgTotalXp.toLocaleString()}
-              <span className="ml-1 font-data text-xs font-normal text-white/40">XP</span>
+              <span className="ml-1 font-data text-xs font-normal text-white/40">AURA</span>
             </span>
             <span className="font-data text-[11px] text-aqua-500">{pct}%</span>
           </div>
@@ -182,7 +182,7 @@ export function MembersPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
         <span className="font-data text-[10px] text-white/40">
           ↳ membership is a badge this org issued — each of these people wears it
-          on their own sheet
+          on their own giftro
         </span>
         <a
           href="#"
@@ -368,7 +368,7 @@ export function IssuancePanel() {
         ))}
 
         <p className="mt-auto font-data text-[10px] leading-relaxed text-white/40">
-          ↳ everything issued here lands on a member's sheet as a badge they claim
+          ↳ everything issued here lands on a member's giftro as a badge they claim
           — like a POAP, but it says who vouched.
         </p>
       </div>
@@ -416,7 +416,7 @@ export function OrgShareStrip() {
           <span className="blip mt-0.5 h-2 w-2 rounded-full bg-aqua-500 text-aqua-500" />
           <div>
             <div className="font-display text-[11px] tracking-[0.24em] text-white/80">
-              ORG SHEET IS PUBLIC
+              ORG GIFTRO IS PUBLIC
             </div>
             <div className="font-data text-[10px] text-white/45">
               anyone can read it · only the org can issue from it
@@ -425,7 +425,7 @@ export function OrgShareStrip() {
         </div>
         <div className="flex gap-2">
           <GhostButton className="px-4 py-2 text-[11px]" accent="sky">
-            <Share2 className="h-3.5 w-3.5" /> SHARE SHEET
+            <Share2 className="h-3.5 w-3.5" /> SHARE GIFTRO
           </GhostButton>
           <button className="cut-sm flex items-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-4 py-2 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110">
             <Sparkles className="h-3.5 w-3.5" /> INVITE MEMBERS

@@ -12,6 +12,7 @@
 import { useRef, type ReactNode } from 'react'
 import { Pencil, Terminal } from '../icons'
 import { Wordmark } from '../Wordmark'
+import { SupportLinks } from '../SupportLinks'
 import { AccountControl } from '../account/AccountControl'
 import { SearchBox } from '../search/SearchBox'
 
@@ -130,11 +131,14 @@ export function Shell({
 
         <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-12">{children}</div>
 
-        <footer className="mt-6 flex items-center justify-center gap-2 pb-10 font-data text-[10px] tracking-[0.24em] text-white/25">
-          <Terminal className="h-3 w-3" />
-          <a href="/" className="transition hover:text-white/50">
-            FORGED WITH GIFTRO
-          </a>
+        <footer className="mt-6 flex flex-col items-center gap-3 pb-10">
+          <div className="flex items-center gap-2 font-data text-[10px] tracking-[0.24em] text-white/25">
+            <Terminal className="h-3 w-3" />
+            <a href="/" className="transition hover:text-white/50">
+              FORGED WITH GIFTRO
+            </a>
+          </div>
+          <SupportLinks />
         </footer>
       </div>
     </div>

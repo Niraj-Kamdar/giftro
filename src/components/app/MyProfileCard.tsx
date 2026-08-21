@@ -56,7 +56,7 @@ export function MyProfileCard({ profile }: { profile: Profile }) {
       {quests !== null && (
         <div className="mt-4 flex items-baseline justify-between font-data text-[11px] text-white/45">
           <span>
-            {progression.totalXp} XP · LVL {progression.level}
+            {progression.totalXp} AURA · LVL {progression.level}
           </span>
           <span>{quests.length} quests</span>
         </div>

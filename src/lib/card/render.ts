@@ -41,7 +41,7 @@ export type CardData = {
   title: string
   bio: string
   handle: string
-  /** `giftro.dev/handle` — what the QR encodes, with the scheme added. */
+  /** `giftro.fun/handle` — what the QR encodes, with the scheme added. */
   url: string
   seed: number
   /**
@@ -225,7 +225,7 @@ function hexPath(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
   ctx.closePath()
 }
 
-/** Ground, grid and corner ticks — the sheet's chrome, on card stock. */
+/** Ground and grid — the sheet's chrome, on card stock. */
 function drawGround(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = INK
   ctx.fillRect(0, 0, CARD.width, CARD.height)
@@ -246,23 +246,6 @@ function drawGround(ctx: CanvasRenderingContext2D) {
   for (let y = 12; y < CARD.height; y += 12) {
     ctx.moveTo(0, y)
     ctx.lineTo(CARD.width, y)
-  }
-  ctx.stroke()
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)'
-  ctx.lineWidth = 0.7
-  const tick = 6
-  const corners: [number, number, number, number][] = [
-    [8, 8, 1, 1],
-    [CARD.width - 8, 8, -1, 1],
-    [8, CARD.height - 8, 1, -1],
-    [CARD.width - 8, CARD.height - 8, -1, -1],
-  ]
-  ctx.beginPath()
-  for (const [x, y, dx, dy] of corners) {
-    ctx.moveTo(x + dx * tick, y)
-    ctx.lineTo(x, y)
-    ctx.lineTo(x, y + dy * tick)
   }
   ctx.stroke()
 }

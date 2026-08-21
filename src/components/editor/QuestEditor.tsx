@@ -282,7 +282,7 @@ export function QuestEditor({
                   {quest.title}
                 </span>
                 <span className="font-data text-[9px] tracking-widest text-white/35">
-                  {quest.type} · {statusLabel(quest.status)} · +{questXp(quest)} XP
+                  {quest.type} · {statusLabel(quest.status)} · +{questXp(quest)} AURA
                 </span>
               </button>
 
@@ -382,7 +382,7 @@ function QuestForm({
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="TYPE" hint={draft.type === 'PROJECT' ? '+500 XP' : '+300 XP'}>
+        <Field label="TYPE" hint={draft.type === 'PROJECT' ? '+500 AURA' : '+300 AURA'}>
           <Choice options={TYPE_OPTIONS} value={draft.type} onChange={(value) => set('type', value)} />
         </Field>
         <Field label="STATUS">

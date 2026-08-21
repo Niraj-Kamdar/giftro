@@ -104,7 +104,7 @@ export function SheetPeek() {
         <div className="mb-1.5 flex items-baseline justify-between">
           <span className="font-display text-lg leading-none font-bold text-white">
             2,300
-            <span className="ml-1 font-data text-[10px] font-normal text-white/40">XP</span>
+            <span className="ml-1 font-data text-[10px] font-normal text-white/40">AURA</span>
           </span>
           <span className="font-data text-[10px] text-aqua-500">30%</span>
         </div>

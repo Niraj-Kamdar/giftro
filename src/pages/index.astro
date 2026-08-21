@@ -18,12 +18,12 @@ const GIFTRO_PARTS = [
   {
     accent: '#f15bb5',
     title: 'QUEST LOG',
-    body: 'Post the projects and writing you want seen, and pin the few that should land first. Pinning is curation — the rest still counts toward your XP.',
+    body: 'Post the projects and writing you want seen, and pin the few that should land first. Pinning is curation — the rest still counts toward your Aura.',
   },
   {
     accent: '#fee440',
     title: 'BADGES',
-    body: 'The part you do not write yourself. The communities you belong to issue memberships, attendance and awards; you wear them, and they carry XP. Issuance not built yet.',
+    body: 'The part you do not write yourself. The communities you belong to issue memberships, attendance and awards; you wear them, and they carry Aura. Issuance not built yet.',
   },
   {
     accent: '#9b5de5',
@@ -142,12 +142,12 @@ const ISSUED_XP = [
       <section class="border-t border-white/8 py-14 md:py-20">
         <div class="max-w-lg">
           <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-            Two ways to earn XP
+            Two ways to earn Aura
           </h2>
           <p class="mt-3 text-[15px] leading-relaxed text-white/60">
             What you post, and what a community issues you. Both count, because an award
             someone else handed you is more proof of work than a line you typed — not
-            less. A thousand XP is a level.
+            less. A thousand Aura is a level.
           </p>
         </div>
 
@@ -201,7 +201,7 @@ const ISSUED_XP = [
           <div class="lg:w-32">
             <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">A LEVEL</h3>
             <div class="slab cut-sm mt-2 p-4 text-center">
-              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">XP</dt>
+              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">AURA</dt>
               <dd class="mt-1 font-display text-2xl font-bold text-lavender-500">1k</dd>
             </div>
           </div>
@@ -209,7 +209,7 @@ const ISSUED_XP = [
 
         <p class="mt-5 max-w-2xl font-data text-[11px] leading-relaxed text-white/35">
           Pinning is curation, so hiding a quest doesn't deflate your level either.
-          Badge XP lands with issuance — nothing issues badges yet.
+          Badge Aura lands with issuance — nothing issues badges yet.
         </p>
       </section>
 
@@ -274,10 +274,15 @@ const ISSUED_XP = [
               Etch it into Solana
             </h2>
             <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
-              Listing is free forever. The one thing you pay for is minting: generate the
-              NFT and your giftro is written on-chain and bound to your account — aura
-              farming, except the receipts are permanent. Skip it and nothing on your page
-              stops working.
+              Listing is free forever. Minting writes your giftro on-chain as a soulbound
+              token — bound to your wallet, impossible to transfer away. Aura farming,
+              except the receipts are permanent. Skip it and nothing on your page stops
+              working.
+            </p>
+            <p class="mt-3 max-w-lg text-[13px] leading-relaxed text-white/40">
+              You pay Solana's network rent (about 0.003 SOL) either way. The donation on
+              top is optional, starts at $1, and is what funds building this — the same
+              way any other open-source project you like keeps its lights on.
             </p>
           </div>
 
@@ -288,7 +293,8 @@ const ISSUED_XP = [
               <span class="font-data text-[11px] text-white/45">to list</span>
             </div>
             <div class="mt-3 border-t border-white/8 pt-3 font-data text-[11px] leading-relaxed text-white/45">
-              Pay only when you mint. Not built yet.
+              Minting costs network rent. Donating on top is optional — $1, $5, $10, or
+              nothing at all.
             </div>
           </div>
         </div>
@@ -312,8 +318,22 @@ const ISSUED_XP = [
       <div
         class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-6 font-data text-[10px] tracking-[0.2em] text-white/25 md:px-6"
       >
-        <span>BUILT BY METASQUARE LABS</span>
+        <span>
+          BUILT BY
+          <a
+            href="https://metasquare.tech"
+            target="_blank"
+            rel="noreferrer noopener"
+            class="text-white/40 transition hover:text-white/70">METASQUARE LABS</a
+          >
+        </span>
         <span class="flex-1"></span>
+        <a
+          href="https://github.com/Niraj-Kamdar/giftro"
+          target="_blank"
+          rel="noreferrer noopener"
+          class="transition hover:text-white/50">STAR ON GITHUB</a
+        >
         <a
           href="/random"
           title="A random giftro"

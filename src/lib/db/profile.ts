@@ -379,6 +379,21 @@ export async function recordProfileMint(
   return row ? { ok: true, profile: toProfile(row) } : { ok: false, reason: 'ALREADY_MINTED' }
 }
 
+export type SitemapEntry = { handle: string; updatedAt: string }
+
+/** Claimed profiles only, newest-updated first — for `sitemap.xml`. */
+export async function listHandlesForSitemap(
+  db: D1Database,
+  limit = 5000,
+): Promise<SitemapEntry[]> {
+  const { results } = await db
+    .prepare('SELECT handle, updated_at FROM profile ORDER BY updated_at DESC LIMIT ?')
+    .bind(limit)
+    .all<{ handle: string; updated_at: string }>()
+
+  return results.map((row) => ({ handle: row.handle, updatedAt: row.updated_at }))
+}
+
 /** `true` when a row was removed; quests cascade with it. */
 export async function deleteProfileByHandle(db: D1Database, handle: string): Promise<boolean> {
   const result = await db.prepare('DELETE FROM profile WHERE handle = ?').bind(handle).run()

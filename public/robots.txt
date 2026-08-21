@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /new
+Disallow: /app
+Disallow: /admin
+Disallow: /*/edit
+
+Sitemap: https://giftro.fun/sitemap.xml

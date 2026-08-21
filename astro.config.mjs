@@ -8,6 +8,7 @@ import tailwindcss from '@tailwindcss/vite'
 // time opt in individually with `export const prerender = false` — the landing
 // page ships as static HTML, sheets and the API render per request.
 export default defineConfig({
+  site: 'https://giftro.fun',
   adapter: cloudflare(),
   integrations: [react()],
   vite: {

@@ -69,6 +69,18 @@
     { "pattern": "giftro.fun", "custom_domain": true, "zone_id": "6e730f00c17f34ea0d46a5eb7a5a61ab" }
   ],
 
+  // Astro's Cloudflare adapter enables sessions against a KV binding named
+  // SESSION, but injects it without an id. Wrangler reads that as a namespace
+  // to provision and tries to create `giftro-session` on every deploy, which
+  // fails the moment it exists. Naming the id here is what makes the binding
+  // resolve to the namespace that is already there.
+  "kv_namespaces": [
+    {
+      "binding": "SESSION",
+      "id": "734af79c3d1d4854aaf4e2ed0ac763be"
+    }
+  ],
+
   "d1_databases": [
     {
       "binding": "DB",

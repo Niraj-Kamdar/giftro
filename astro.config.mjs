@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config'
 import cloudflare from '@astrojs/cloudflare'
 import react from '@astrojs/react'
 import tailwindcss from '@tailwindcss/vite'
+import { ssrClientOnly } from './vite/ssr-client-only.mjs'
 
 // `output` stays 'static' (the default). Routes that need the Worker at request
 // time opt in individually with `export const prerender = false` — the landing
@@ -12,7 +13,7 @@ export default defineConfig({
   adapter: cloudflare(),
   integrations: [react()],
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), ssrClientOnly()],
     optimizeDeps: {
       // Privy code-splits its modal, so the connector screens arrive as lazy
       // chunks of an optimized dep. Nothing imports Privy until a wallet island

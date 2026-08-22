@@ -65,11 +65,15 @@
   // `wrangler secret put SOLANA_RPC_URL`, and put it in `.dev.vars` locally.
   // Unset means mints cannot be verified and the API refuses to record them.
 
+  "routes": [
+    { "pattern": "giftro.fun", "custom_domain": true, "zone_id": "6e730f00c17f34ea0d46a5eb7a5a61ab" }
+  ],
+
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "giftro",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "cde2ffd8-1461-4f23-83e1-d27f6ab7a38d",
       "migrations_dir": "./migrations"
     }
   ],

@@ -278,9 +278,11 @@ It is not dead weight — `/api/og/:handle.png` genuinely needs it — but it is
 carried by *every* request the Worker serves, including every sheet render and
 every API call, when only one route uses it.
 
-The current headroom (1067 of 3072 KiB gzip) means this is **not urgent**. It
-is an architectural cleanup that also buys back the largest single item in the
-budget.
+The current headroom (1067 of 3072 KiB gzip) means this is **not urgent**, and
+§5 now removes the other reason it might have become urgent: the vendored WASM
+was confirmed to execute on the edge, so this is not a rescue from a broken
+path. It is an architectural cleanup that also buys back the largest single
+item in the budget.
 
 ### The seam
 
@@ -353,25 +355,38 @@ workerd refuses to JIT. This line stays until `workers-og` is gone entirely.
 | `/api/auth/nonce` | 200 |
 | `/api/auth/session` | 401 unauthenticated |
 | `/api/search?q=…` | 200 |
-| `/<handle>` | 404 — SSR route works; database has no profiles yet |
+| `/<handle>` | 404 on an empty database; 200 with the profile rendered, once one existed |
 
-### Not yet verified
+### The resvg WASM does execute on the edge
 
-**The resvg WASM has never executed in production.** `/api/og/:handle.png`
-returns 404 from the profile lookup before reaching `ImageResponse`, because
-the database is empty. It was confirmed working against the production build
-locally (25,833-byte PNG), but not on Cloudflare's edge — and WASM in workerd
-is exactly where a local pass can diverge, given §4's optimizer landmine.
+This was the one untested code path in the deploy, and the one most likely to
+diverge between a local pass and workerd, given §4's optimizer landmine. It
+does not diverge.
 
-**First real check after a profile exists:**
-`curl -I https://giftro.fun/api/og/<handle>.png` → expect `image/png`.
+Verified by inserting a temporary profile straight into the production D1,
+exercising the routes that need a row, and deleting it again:
+
+| Path | Result |
+|---|---|
+| `/api/og/<handle>.png` | **200 `image/png`**, 47,771 bytes, 1200×630 RGBA — fonts loaded, text shaped, card correct |
+| same, `If-None-Match` | **304** — the `rev`-derived ETag (`"og-<handle>-<rev>"`) matches |
+| `/<handle>` | 200, profile in the HTML, `og:image` pointing at the route above |
+| `/api/metadata/<id>.json` | 200 `application/json`, attributes derived correctly |
+| `/api/search?q=…` | 200 with the row — so the FTS5 triggers from `0005` fire on a raw INSERT |
+| `/<handle>/edit` | 200 signed out, which is the gate working as designed (§2) |
+
+Two things worth copying if this is ever repeated. The row's `owner_id` was a
+**sentinel that is not valid base58** (`deploy-verification-not-a-wallet`)
+rather than `NULL` — a directly-inserted `NULL` row is claimable by any
+signed-in wallet, per gap 1 above, and no real wallet can equal that string.
+And deleting the row left `profile_fts` clean, confirmed by the search going
+empty again: the `AFTER DELETE` trigger does its half of the sync.
 
 ---
 
 ## 6. Open items
 
-1. **Verify `/api/og/:handle.png` on the edge** once a profile exists. Highest
-   priority — it is the one untested code path in this deploy.
+1. ~~**Verify `/api/og/:handle.png` on the edge**~~ — done, 200 `image/png`. §5.
 2. **Configure Cloudflare Access** — create the app, set `ACCESS_TEAM_DOMAIN`
    and `ACCESS_AUD`, **rebuild**, redeploy. `/admin` is dead until then.
 3. **Set `SOLANA_PUBLIC_RPC_URL`** to a real browser-safe endpoint before any

@@ -263,10 +263,17 @@ in `wrangler.jsonc`.
 
 ---
 
-## 4. Planned: a dedicated Rust worker for SVG → PNG
+## 4. Planned: render the OG card natively in Rust
 
-**Decision: OG image rasterisation moves to its own Rust Worker.** Not yet
-implemented.
+**Decision: spike it first.** Build the card end to end in a Rust Worker, put
+its output next to today's PNG, and replace `/api/og/:handle.png` only if the
+result is visually satisfactory. If it is not, nothing has been committed to
+and `workers-og` stays exactly as it is.
+
+An earlier version of this section planned something narrower — move only
+resvg, keep satori in the Astro Worker, hand SVG across a service binding. That
+is recorded below under "Why not just move resvg", because the reasoning for
+dropping it is the reasoning for the shape of the spike.
 
 ### Why
 
@@ -278,60 +285,213 @@ It is not dead weight — `/api/og/:handle.png` genuinely needs it — but it is
 carried by *every* request the Worker serves, including every sheet render and
 every API call, when only one route uses it.
 
-The current headroom (1067 of 3072 KiB gzip) means this is **not urgent**, and
-§5 now removes the other reason it might have become urgent: the vendored WASM
+Size is not the only reason, and probably not the main one. The card lives
+inside satori's CSS subset, and `ogCard.ts:56-59` already documents a design
+compromise forced by it: clip-path polygons are unsupported, so the decorative
+triangles render as squares. Painting directly removes that whole class of
+constraint.
+
+The current headroom (1067 of 3072 KiB gzip) means **none of this is urgent**,
+and §5 removes the other reason it might have become urgent: the vendored WASM
 was confirmed to execute on the edge, so this is not a rescue from a broken
-path. It is an architectural cleanup that also buys back the largest single
-item in the budget.
+path.
+
+### What satori actually does, and why that matters here
+
+Satori is a layout engine and SVG renderer that speaks a subset of HTML and
+CSS: element tree with `style` objects in, SVG string out. It exists because
+the obvious way to make a share image — headless Chrome — is a ~150 MB binary,
+impossible inside a Worker's 3 MiB script and 24 ms cold start.
+
+Given the tree `ogCard()` builds it: parses the styles, runs flexbox through
+**yoga** (the only WASM in this half, 88 KiB), shapes and line-breaks text
+against the TTF bytes `og.ts` loads from `env.ASSETS`, and emits SVG. **resvg**
+— the separate 1341 KiB WASM — then rasterises that SVG to PNG. Satori itself
+never produces a pixel.
+
+Two consequences drive everything below:
+
+- **Satori is where the fonts are consumed**, not resvg. Any boundary drawn
+  between them has to carry font bytes or outlined glyphs across it.
+- **Satori is JavaScript** — ~196 KiB of it. Only yoga is WASM. There is no
+  Rust satori to link against, so "port satori" means rebuilding its core.
+
+### Why not just move resvg
+
+The narrow split — satori stays, resvg moves, SVG crosses a service binding —
+looked cheaper and is not:
+
+- The SVG crossing the boundary references fonts **by name**. A Worker has no
+  system font directory, so the Rust side needs the four TTFs embedded, or
+  shipped per request, or satori has to emit outlined paths instead of `<text>`.
+  Solvable, but it is an unknown that has to be spiked before anything else.
+- `workers-og` exports only `ImageResponse` — no SVG-only entry point — so the
+  Astro side has to drop to raw `satori` and build the `Response` itself
+  anyway. Most of the rewrite happens regardless.
+- It removes 1341 KiB where moving the whole pipeline removes ~1624 KiB.
+- If everything is Rust, **SVG in the middle is pure overhead** — serialising a
+  layout to XML to immediately parse it back. `usvg`, the SVG parser, is a
+  large slice of what makes `resvg.wasm` 1341 KiB, and going straight to the
+  rasteriser deletes it.
+
+The one thing that reasoning got right and the spike keeps: the *derivation*
+half must not move. See "The seam", below.
+
+### Stack
+
+```
+workers-rs   Worker glue — request, response, bindings
+taffy        Flexbox layout                    (replaces yoga.wasm)
+cosmic-text  Text shaping + line breaking      (replaces opentype.js + linebreak)
+tiny-skia    Painting: rects, gradients, glyph runs, paths
+png          Encode                            (tiny-skia's Pixmap::encode_png)
+```
+
+All pure Rust, all build for `wasm32-unknown-unknown`. `tiny-skia` is resvg's
+own rasteriser, so the pixel backend is the same code that produces today's
+image — it is the layers *above* it that are being replaced.
+
+`cosmic-text` pulls `fontdb`, which wants a filesystem; fonts must be loaded
+from memory. If it proves awkward under `wasm32-unknown-unknown`, the lighter
+pairing is `rustybuzz` + `swash`.
+
+**No SVG anywhere in this pipeline.** Neither satori nor usvg nor resvg's
+parser survives it.
+
+### Pipeline
+
+```
+Astro Worker                                  │  Rust Worker (og-render)
+                                              │
+GET /api/og/<handle>.png                      │
+  findProfileByHandle + listQuestsByProfileId │
+  ETag "og-<handle>-<rev>", 304 short-circuit │
+  view.ts derivations → XP, level, pinned,    │
+    avatar seed, month labels                 │
+  flat JSON payload  ────service binding────▶ │  deserialize
+                                              │  taffy: build tree, compute layout
+                                              │  cosmic-text: shape runs
+                                              │  tiny-skia: paint into a Pixmap
+                                              │  Pixmap::encode_png()
+  Response(png, ETag, Cache-Control)  ◀────── │  image/png bytes
+```
+
+The finishing three lines on the Rust side are the whole "how does it become a
+PNG" question:
+
+```rust
+let pixmap: Pixmap = /* painted */;
+let png: Vec<u8> = pixmap.encode_png()?;
+Response::from_bytes(png)?.with_headers(/* image/png */)
+```
+
+`tiny-skia::Pixmap` is a premultiplied-RGBA buffer with PNG encoding built in.
+No intermediate format, no second WASM module.
 
 ### The seam
 
-The pipeline has a natural split, and it is not "move the OG route":
+The split is **derivation stays, presentation moves**, and it is not "move the
+OG route":
 
-```
-ogCard()  →  element tree  →  satori (+yoga wasm)  →  SVG  →  resvg (wasm)  →  PNG
-└───────────────── stays in the Astro Worker ──────────────┘   └── Rust Worker ──┘
-```
+- *Derivation* — XP, level, pinned comms, avatar seed, month labels. That is
+  `src/lib/sheet/view.ts`, it is **shared with the sheet**, and it stays in
+  TypeScript. The Astro Worker computes it and puts the results in the payload.
+- *Presentation* — boxes, colours, type scale, the glyph-art wash. That is
+  `ogCard.ts` (256 lines) plus `art.ts` (71 lines), and that is what is rebuilt
+  in Rust.
 
-Only **resvg** moves. satori and yoga (87 KiB) stay, because they consume the
-element tree that `ogCard.ts` builds out of the sheet's own pure derivations —
-moving those would mean duplicating the card layout in Rust and letting the
-share image drift from the sheet.
-
-So the Rust worker's contract is deliberately narrow, and has nothing to do
-with Giftro:
-
-- **In:** an SVG document (POST body) plus width/height.
-- **Out:** `image/png`.
-- **Stateless.** No D1, no KV, no auth of its own.
-
-resvg is a Rust crate natively, so `workers-rs` compiles it directly — no
-vendored WASM blob, no Emscripten loader, and none of the `nodejs_compat`
-`require('fs')` trouble documented in `src/lib/api/og.ts:5-11`.
+So the Rust worker never learns what a level *is*; it renders a payload. What
+still duplicates is the visual language — `INK`, `AQUA`, the font stack,
+spacing — so a palette change means editing two places. That is the permanent
+tax of this change, and it is deliberately the smaller of the two available
+taxes: the alternative is the card drifting from the sheet it advertises.
 
 ### Wiring
 
-A **service binding**, not a public HTTP endpoint — worker-to-worker, no
-public URL to abuse as a free SVG rasteriser, and no extra latency hop through
-the edge. `src/lib/api/og.ts` is already the only module that touches
-`workers-og`, so the change is contained to that file plus the binding.
+A **service binding**, not a public HTTP endpoint — worker-to-worker, no public
+URL to abuse as a free rasteriser, no extra latency hop through the edge.
+`src/lib/api/og.ts` is already the only module that touches `workers-og`, so
+the Astro-side change is contained to that file plus the binding.
 
-Fonts stay where they are: loaded from `env.ASSETS` and cached per isolate,
-because satori — not resvg — is what needs them.
+Fonts move with the renderer, since it is now the only thing that reads them.
+Either as the Rust worker's own static assets or `include_bytes!` — note that
+today's four TTFs total ~708 KiB and are loaded from `env.ASSETS` at runtime,
+so they cost nothing against the script limit. Embedding them changes that;
+subset them if so (JetBrains Mono is ~274 KiB per weight).
+
+### The experiment
+
+Success is **a PNG a reasonable person would not notice had changed**, at a
+size that justifies the move. Run it as a throwaway before touching
+`src/lib/api/og.ts`.
+
+1. Stand up a `workers-rs` worker that takes the payload JSON and returns PNG.
+   → verify: `wrangler dev`, curl a fixture payload, get a valid 1200×630 PNG.
+2. Rebuild the card: `taffy` tree mirroring `ogCard.ts`, `cosmic-text` runs,
+   `tiny-skia` paint. → verify: it renders without panicking on the fixtures in
+   `/preview`.
+3. Put the two images side by side for a spread of real profiles — long display
+   name, empty bio, no quests, max quests, non-ASCII characters, an org.
+   → verify: **visual judgement, not pixel equality.** Pixel equality is not
+   the goal and will not happen; different shapers, different hinting.
+4. Measure the built WASM. → verify: meaningfully under 1341 KiB with fonts
+   accounted for honestly.
+
+**Decision point.** Satisfactory on 3 and 4 → proceed. Not satisfactory →
+record why here and stop; `workers-og` keeps working and nothing is owed.
+
+### If it proceeds
+
+5. Rewrite `handleGetOgImage` to build the payload and call the binding,
+   keeping the `rev` ETag and 304 path exactly where they are.
+   → verify: existing OG tests pass, `bun run check` clean.
+6. Delete `workers-og`, and with it the `optimizeDeps.exclude` line.
+   → verify: build succeeds, bundle drops ~1624 KiB uncompressed.
+7. **Deploy the Rust worker first**, then Astro. A service binding to a missing
+   worker fails the Astro deploy; a newer rasteriser serving an older Astro
+   build just works. Version skew is benign in one direction only.
+   → verify: `/api/og/<handle>.png` on production returns the expected card.
+
+Committing fully — no `workers-og` fallback path. Keeping one keeps the entire
+1624 KiB and so keeps none of the benefit.
 
 ### Expected effect
 
-Astro Worker drops ~1341 KiB uncompressed. The Rust worker is a separate
-script with its own limit, and a resvg-only `workers-rs` build is far smaller
-than the vendored bundle.
+Astro Worker drops ~1624 KiB uncompressed (resvg 1341 + satori ~196 + yoga 88).
+The Rust worker is a separate script with its own limit, and a
+taffy/cosmic-text/tiny-skia build should land well under what it replaces —
+though it is adding a layout engine and a text shaper that currently live in
+JS, so this is a real reduction rather than a clean 1624 KiB win.
 
-### Open questions before starting
+Secondary: the card stops living inside satori's CSS subset. The triangles at
+`ogCard.ts:56-59` become drawable, along with everything else that got shaped
+around what satori would accept.
 
-- Does the SVG satori emits round-trip through resvg's Rust API identically to
-  the vendored build? Font loading and text shaping are where this would
-  differ, and the share card is text-heavy. explain this to user before implementing and wait for user answer
-- Two deploy artifacts now. Deploy order, and what a version skew looks like.
-- Keep `workers-og` as a fallback path, or commit fully? ans: commit fully
+### Considered and rejected
+
+- **Yew.** A frontend framework — compiles to WASM that drives the DOM in a
+  browser. No DOM in a Worker, and no rasteriser anywhere in it. Yew delegates
+  layout and paint to the browser, which is exactly the part that is missing.
+- **`image` / imperative `tiny-skia` alone.** Smallest binary, but no layout —
+  every coordinate by hand, and one long display name runs off the card. This
+  is the canvas problem satori exists to solve.
+- **SVG templating (`minijinja` → `usvg` → `resvg`).** Reads the most
+  declaratively and delivers no more than the above: SVG `<text>` does not
+  wrap and SVG has no flexbox, so layout is still manual, plus an XML parser.
+- **Typst / `egui` + software rendering.** Real Rust rendering stacks, far more
+  than a 1200×630 card justifies.
+- **A second *JavaScript* worker running `workers-og` unchanged.** Removes the
+  same ~1624 KiB for about a day's work and no rendering risk. Rejected only
+  because it keeps the card inside satori's subset; it remains the correct
+  fallback if the spike disappoints and the size becomes pressing.
+- **Client-side rendering into R2** — generate the card in the owner's browser
+  at save time, store the file, point `og:image` at it. Crawlers do not run JS,
+  so this cannot serve the request; it can only pre-generate. Viable, and
+  `profile.og_url` exists for exactly this, but it trades a bundle-size problem
+  for staleness (any non-browser write bumps `rev` without regenerating),
+  a third implementation of the card, and user-supplied bytes served under the
+  domain as an unfurl. Revisit **with** GIF export, which needs R2 and an
+  upload path regardless — not instead of this.
 
 ### Watch out
 
@@ -395,5 +555,7 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
 5. ~~**Fix the stale auth paragraph in `CLAUDE.md`**~~ — done.
 6. **`SOLANA_CLUSTER` is `devnet`** — flip it, rebuild, redeploy once minting is
    verified end to end.
-7. **The Rust OG worker** (§4), when the size budget or the architecture
-   warrants it.
+7. **Spike the Rust OG renderer** (§4) — build the card in `taffy` +
+   `cosmic-text` + `tiny-skia`, compare the output against today's PNG, and
+   replace `/api/og/:handle.png` only if it looks right. Not urgent; headroom
+   is 1067 of 3072 KiB.

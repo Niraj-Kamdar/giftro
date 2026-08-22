@@ -156,6 +156,24 @@ Two layers, in `src/lib/auth/`:
 Verified live: `POST /api/profile` → `401 UNAUTHORIZED`,
 `GET /api/auth/session` → `401`.
 
+### One origin, and a host-only session cookie
+
+Giftro answers on `giftro.fun` alone. The signed-in surface is `giftro.fun/app`,
+not `app.giftro.fun` — `app` is in `RESERVED_HANDLES`, so it cannot collide with
+the `/<handle>` catch-all, and the middleware host rewrite that used to serve
+the subdomain is gone.
+
+That is an auth property, not just a routing one. Supporting a second hostname
+had required `Domain=.giftro.fun` on the session cookie, which handed the
+session to **every** subdomain of the zone — including any that gets parked
+there later, by anyone, for any purpose. The cookie is host-only now.
+
+If a second hostname is ever wanted, widen the cookie in
+`cookieOptionsFromRequest` rather than at the call sites, and note that
+`verifySignIn` binds the SIWS message to the exact host that issued it
+(`src/lib/api/session.ts`), so it needs the same treatment or sign-in breaks
+on whichever host did not issue the nonce.
+
 ### Residual gaps — worth knowing, none currently exploitable
 
 **1. Ownerless profiles are claimed by the first writer.**
@@ -203,7 +221,7 @@ here.
 | `SOLANA_CLUSTER` | `devnet` | ✅ set | `devnet` or `mainnet-beta`. Anything else disables minting entirely. |
 | `GIFTRO_TREASURY` | `ARMfZBQW1ThM8GRbpSaiqBbwHpCW7JXfSrR65ivFEzWm` | ✅ set | Donation destination. Empty turns minting off. Must not be the System Program (`111…111`) — the runtime demotes it to read-only and the transfer cannot even simulate. |
 | `GIFTRO_COLLECTION` | `""` | ✅ correct empty | **Must stay empty.** Minting into a Core collection needs the collection's update authority to co-sign, i.e. a server-held hot keypair. Nothing puts assets into a collection, so a value here rejects every honest mint. |
-| `SOLANA_PUBLIC_RPC_URL` | `""` | ⚠️ **should be set** | The endpoint handed to **browsers**. Empty falls back to `https://api.devnet.solana.com`, which is aggressively rate-limited — fine for testing, not for real traffic. Must be `https://`. **Never** put the Helius URL here; its API key is in the path and this value is public. |
+| `SOLANA_PUBLIC_RPC_URL` | Helius devnet, origin-gated | ✅ set | The endpoint handed to **browsers**. Empty falls back to `https://api.devnet.solana.com`, which is aggressively rate-limited. A Helius URL is only safe here if the key is **origin-gated to `giftro.fun`** in the Helius dashboard — the key is in the query string and every browser can read it, so the gate is the whole protection. It must be a *different* key from `SOLANA_RPC_URL` — see "Two Helius keys, not one" below. |
 | `ACCESS_TEAM_DOMAIN` | `""` | ❌ **missing** | Cloudflare Access team domain, e.g. `yourteam.cloudflareaccess.com`. Empty ⇒ `/admin` 403s. |
 | `ACCESS_AUD` | `""` | ❌ **missing** | The Access application's audience tag (hex, from the Access app). Empty ⇒ `/admin` 403s. |
 
@@ -218,12 +236,38 @@ Not in any file. Set once, persist across deploys, never printed.
 | Name | Status | Meaning |
 |---|---|---|
 | `SESSION_SECRET` | ✅ set | Signs the SIWS session cookie. Unset in production ⇒ empty secret ⇒ **every session rejected**, so every authenticated write fails. Local dev falls back to a fixed dev-only string, so no `.env` edit is needed there. |
-| `SOLANA_RPC_URL` | ✅ set | The endpoint the **server** verifies mints through. **Must answer DAS methods** (`getAsset`) — the public `api.*.solana.com` endpoints do not, and verification fails `NOT_FOUND` against them. Currently a devnet Helius endpoint. Secret because provider URLs carry the API key. |
+| `SOLANA_RPC_URL` | ✅ set | The endpoint the **server** verifies mints through. **Must answer DAS methods** (`getAsset`) — the public `api.*.solana.com` endpoints do not, and verification fails `NOT_FOUND` against them. A devnet Helius endpoint on an **ungated** key, distinct from the browser key. See below. |
 
 ```bash
 bunx wrangler secret put SESSION_SECRET
 bunx wrangler secret put SOLANA_RPC_URL
 ```
+
+#### Two Helius keys, not one
+
+The browser key and the server key must be **different keys**, and the reason is
+not tidiness — one key cannot satisfy both.
+
+Origin-gating a Helius key is what makes it safe to publish in `vars`, because
+a browser always sends `Origin: https://giftro.fun`. But the Worker sends no
+`Origin` at all: `rpc()` in `src/lib/mint/das.ts` sets only `content-type`.
+A gated key therefore refuses the server. Measured against the live endpoint:
+
+| Caller | `Origin` sent | DAS `getAssetsByOwner` |
+|---|---|---|
+| Browser on giftro.fun | `https://giftro.fun` | **200** |
+| Any other site | `https://evil.example` | **401 Unauthorized** |
+| The Worker | *(none)* | **401 Unauthorized** |
+
+Note that `getHealth` returns 200 in all three cases — the gate only bites on
+DAS methods, so a naive smoke test will report a gated key as healthy while
+every mint verification fails. The symptom is a mint that succeeds on-chain and
+comes back "Could not reach Solana to check the mint".
+
+So: the **public** key is gated and disposable, the **secret** key is ungated
+and never published. Reusing the gated key server-side, or spoofing an `Origin`
+header in `das.ts` to get past the gate, both collapse that split — the gate
+stops protecting anything the moment a published key is accepted server-side.
 
 Actual values are deliberately **not recorded in this file** — it is committed.
 They live in `.dev.vars` (gitignored) for local use and in the provider
@@ -548,9 +592,13 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
 
 1. ~~**Verify `/api/og/:handle.png` on the edge**~~ — done, 200 `image/png`. §5.
 2. **Configure Cloudflare Access** — create the app, set `ACCESS_TEAM_DOMAIN`
-   and `ACCESS_AUD`, **rebuild**, redeploy. `/admin` is dead until then.
-3. **Set `SOLANA_PUBLIC_RPC_URL`** to a real browser-safe endpoint before any
-   meaningful traffic.
+   and `ACCESS_AUD`, **rebuild**, redeploy. `/admin` is dead until then. The
+   wrangler OAuth token has **no Zero Trust scope**, so the application has to
+   be created in the dashboard rather than from the CLI.
+3. ~~**Set `SOLANA_PUBLIC_RPC_URL`**~~ — done, origin-gated Helius devnet. §3.1.
+   ~~**Re-issue `SOLANA_RPC_URL` as a separate ungated key**~~ — done, and the
+   gated key it used to hold is no longer trusted server-side. Both keys are
+   devnet; **re-issue both** when `SOLANA_CLUSTER` flips to `mainnet-beta`.
 4. ~~**Gate `/<handle>/edit`** as a page~~ — done, `isSignedInNonOwner`. See §2.
 5. ~~**Fix the stale auth paragraph in `CLAUDE.md`**~~ — done.
 6. **`SOLANA_CLUSTER` is `devnet`** — flip it, rebuild, redeploy once minting is

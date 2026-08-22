@@ -93,21 +93,19 @@ export function readSession(request: Request): string | null {
   return match ? decodeURIComponent(match[1]) : null
 }
 
-export type CookieOptions = { secure: boolean; domain?: string }
+export type CookieOptions = { secure: boolean }
 
 /**
- * Scoped to `.giftro.fun` rather than the exact host in production, so any
- * subdomain of `giftro.fun` can share one session. Local dev has no such
- * subdomain split, and `Domain=localhost` is not a value browsers honour, so
- * it is omitted there — the cookie falls back to the exact host, which is
- * all one dev server needs.
+ * No `Domain` attribute, deliberately: the cookie stays host-only. Giftro
+ * answers on one hostname — the signed-in surface is `giftro.fun/app`, not a
+ * subdomain — so widening it to `.giftro.fun` would buy nothing and hand the
+ * session to every subdomain that ever gets parked on the zone. If a second
+ * hostname is ever added, widen it here rather than at the call sites, and note
+ * that `verifySignIn` binds the SIWS message to the exact host it was issued
+ * for (`src/lib/api/session.ts`), which would need the same treatment.
  */
 export function cookieOptionsFromRequest(request: Request): CookieOptions {
-  const url = new URL(request.url)
-  return {
-    secure: url.protocol === 'https:',
-    domain: url.hostname === 'giftro.fun' || url.hostname.endsWith('.giftro.fun') ? '.giftro.fun' : undefined,
-  }
+  return { secure: new URL(request.url).protocol === 'https:' }
 }
 
 /** Low-level cookie serialiser shared with the nonce cookie in `src/lib/api/session.ts`. */
@@ -119,7 +117,6 @@ export function serializeCookie(
     httpOnly?: boolean
     secure?: boolean
     sameSite?: 'Lax' | 'Strict' | 'None'
-    domain?: string
     path?: string
   },
 ): string {
@@ -127,7 +124,6 @@ export function serializeCookie(
   if (options.httpOnly) parts.push('HttpOnly')
   if (options.sameSite) parts.push(`SameSite=${options.sameSite}`)
   if (options.secure) parts.push('Secure')
-  if (options.domain) parts.push(`Domain=${options.domain}`)
   return parts.join('; ')
 }
 
@@ -137,7 +133,6 @@ export function sessionCookie(token: string, options: CookieOptions): string {
     httpOnly: true,
     sameSite: 'Lax',
     secure: options.secure,
-    domain: options.domain,
   })
 }
 
@@ -147,7 +142,6 @@ export function clearSessionCookie(options: CookieOptions): string {
     httpOnly: true,
     sameSite: 'Lax',
     secure: options.secure,
-    domain: options.domain,
   })
 }
 

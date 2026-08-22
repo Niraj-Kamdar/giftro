@@ -1,6 +1,6 @@
 ---
-// The signed-in surface. Reached at giftro.fun/app locally, and at
-// app.giftro.fun in production via the rewrite in src/middleware.ts.
+// The signed-in surface, at giftro.fun/app on every environment. `app` is in
+// RESERVED_HANDLES so it cannot collide with the /<handle> catch-all.
 export const prerender = false
 
 import Base from '../../layouts/Base.astro'

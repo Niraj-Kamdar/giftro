@@ -1,15 +1,23 @@
 ---
 // The edit surface. Needs the Worker to load the profile it is editing.
 //
-// Gated by a connected wallet matching `profile.owner_id` — enforced in the
-// PATCH/DELETE handlers (`requireProfileOwner`), not here: this page loading
-// is not the gate, saving through it is. `<Editor>` mirrors the check so a
+// Gated by a connected wallet matching `profile.owner_id`. The gate that
+// matters is in the PATCH/DELETE handlers (`requireProfileOwner`) — saving is
+// what has to be protected, not loading — and `<Editor>` mirrors it so a
 // wallet that cannot save is told so before it fills out a form.
+//
+// The check below is the third copy, and the cheapest: a visitor whose cookie
+// already proves they are somebody else is sent away before the profile and
+// its quests are rendered into HTML for them. It cannot replace either of the
+// other two, because a signed-out visitor is not a non-owner — the owner
+// arrives that way and signs in here.
 export const prerender = false
 
 import { env } from 'cloudflare:workers'
 import Base from '../../layouts/Base.astro'
 import { Editor } from '../../components/editor/Editor'
+import { isSignedInNonOwner } from '../../lib/auth/ownership'
+import { sessionConfigFromEnv } from '../../lib/auth/session'
 import { findProfileByHandle } from '../../lib/db/profile'
 import { listQuestsByProfileId } from '../../lib/db/quest'
 import { normalizeHandle } from '../../lib/validation/handle'
@@ -19,6 +27,13 @@ const profile = await findProfileByHandle(env.DB, handle)
 
 // Nothing to edit means nothing to show — send them to claim it instead.
 if (!profile) {
+  return Astro.redirect(`/${handle}`, 302)
+}
+
+// Somebody else's sheet, and we already know it. The sheet itself is public,
+// so this is a redirect rather than a 403 — there is nothing to hide, only
+// nothing to edit.
+if (await isSignedInNonOwner(profile, Astro.request, sessionConfigFromEnv(env))) {
   return Astro.redirect(`/${handle}`, 302)
 }
 

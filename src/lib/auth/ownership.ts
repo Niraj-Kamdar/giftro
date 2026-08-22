@@ -74,3 +74,33 @@ export async function requireProfileOwner(
 
   return { ok: true, profile, wallet: auth.wallet }
 }
+
+/**
+ * The page-level half of the edit gate, for `/<handle>/edit`. The API is what
+ * actually protects the data; this only decides whether it is worth rendering
+ * an editor at all.
+ *
+ * `true` for exactly one case: the request proves a wallet identity, and that
+ * wallet is not this profile's owner. The two it deliberately lets through:
+ *
+ * - **Signed out.** The owner arrives with no cookie and signs in *on this
+ *   page*. Redirecting them would make the editor unreachable.
+ * - **Ownerless profile.** Nobody is locked out of a profile nobody owns; the
+ *   first save claims it, exactly as `requireProfileOwner` does above.
+ *
+ * Both remaining cases are handled client-side by `Editor`, which mirrors this
+ * check and can offer a connect/sign-in prompt where a redirect cannot.
+ */
+export async function isSignedInNonOwner(
+  profile: Pick<Profile, 'ownerId'>,
+  request: Request,
+  config: SessionConfig,
+): Promise<boolean> {
+  if (profile.ownerId === null) return false
+
+  const token = readSession(request)
+  const session = token ? await verifySession(token, config.secret) : null
+  if (!session) return false
+
+  return profile.ownerId !== session.address
+}

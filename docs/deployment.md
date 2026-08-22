@@ -126,9 +126,9 @@ production issue, but it explains a local "no such table: profile".
 mutating endpoint authenticates. This was verified by reading each handler, not
 inferred.
 
-> `CLAUDE.md` is **stale on this point**. It says `/<handle>/edit` is ungated
-> and "the gate belongs in the PATCH/DELETE handlers when it lands". It has
-> landed. That paragraph should be rewritten.
+> `CLAUDE.md` said `/<handle>/edit` was ungated and that "the gate belongs in
+> the PATCH/DELETE handlers when it lands". It had landed; that paragraph is
+> now rewritten to describe the two layers below.
 
 | Endpoint | Method | Gate |
 |---|---|---|
@@ -169,10 +169,17 @@ writes `owner_id`, and the production database has no rows from before auth
 existed. It would become reachable if rows were ever inserted directly via
 `wrangler d1 execute`. Any such row is claimable by any signed-in wallet.
 
-**2. `/<handle>/edit` renders for anyone.** The page has no gate; the API
-behind it does. A stranger gets an editor whose every write returns 403. That
-is cosmetic, not a data risk — but it is a confusing experience and worth
-gating for that reason alone.
+**2. `/<handle>/edit` renders for a signed-out visitor.** Resolved as far as it
+can be. `Editor` always mirrored the ownership check client-side, so nobody was
+ever handed an editor that 403s on save — the original wording here was wrong
+about that. `isSignedInNonOwner` now adds a server-side redirect for a visitor
+whose cookie proves they are somebody else, before the profile and its quests
+are serialised into the page.
+
+What is left is not a gap so much as a consequence: a signed-out visitor still
+gets the page, because the owner arrives signed out and signs in on it. The
+data in that HTML is the public sheet's own, so there is nothing there a
+stranger could not read at `/<handle>`.
 
 **3. `/admin` is currently unreachable.** `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`
 are empty, and the gate fails closed — verified live, `/admin` → **403**. This
@@ -320,9 +327,9 @@ than the vendored bundle.
 
 - Does the SVG satori emits round-trip through resvg's Rust API identically to
   the vendored build? Font loading and text shaping are where this would
-  differ, and the share card is text-heavy.
+  differ, and the share card is text-heavy. explain this to user before implementing and wait for user answer
 - Two deploy artifacts now. Deploy order, and what a version skew looks like.
-- Keep `workers-og` as a fallback path, or commit fully?
+- Keep `workers-og` as a fallback path, or commit fully? ans: commit fully
 
 ### Watch out
 
@@ -369,9 +376,8 @@ is exactly where a local pass can diverge, given §4's optimizer landmine.
    and `ACCESS_AUD`, **rebuild**, redeploy. `/admin` is dead until then.
 3. **Set `SOLANA_PUBLIC_RPC_URL`** to a real browser-safe endpoint before any
    meaningful traffic.
-4. **Gate `/<handle>/edit`** as a page, so a stranger is not handed an editor
-   that 403s on save.
-5. **Fix the stale auth paragraph in `CLAUDE.md`** (§2).
+4. ~~**Gate `/<handle>/edit`** as a page~~ — done, `isSignedInNonOwner`. See §2.
+5. ~~**Fix the stale auth paragraph in `CLAUDE.md`**~~ — done.
 6. **`SOLANA_CLUSTER` is `devnet`** — flip it, rebuild, redeploy once minting is
    verified end to end.
 7. **The Rust OG worker** (§4), when the size budget or the architecture

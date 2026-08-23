@@ -8,10 +8,20 @@
 // The wallet moved to the header, where every other app puts it. What is left
 // down here is one quiet line about what this wallet owns — or, once there is
 // something to show, the card for it.
+//
+// Nothing here mounts `WalletProvider`, deliberately — the same arrangement a
+// public sheet uses. This page reads the session **cookie** (`useSession`, one
+// GET, no Privy, no adapter), and `AccountControl` in the header mounts the
+// wallet stack behind `lazy()` the moment somebody actually clicks CONNECT.
+// Wrapping the shell in the provider instead put ~134 kB of Privy in front of
+// the first paint of a page whose own copy reads "no wallet needed to look",
+// and `client:only` means nothing at all is on screen until that lands.
+//
+// `refreshSession()` runs on sign-in and `clearSession()` on sign-out (see
+// `WalletSessionProvider`), and both publish to the store `useSession` reads,
+// so this stays live once the header does mount the real thing.
 
-import { WalletProvider } from '../providers/WalletProvider'
 import { useSession } from '../../hooks/useSession'
-import { useWalletSession } from '../../hooks/useWalletSession'
 import type { Profile } from '../../lib/db/profile'
 import { Dices } from '../icons'
 import { AppHeader } from './AppHeader'
@@ -31,11 +41,10 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
   )
 }
 
-function AppShellInner() {
-  const { ready, connected, signedIn } = useWalletSession()
+export function AppShell() {
   // The same answer the header is already reading — `/api/auth/session` returns
   // the owned profile alongside the address, so there is nothing extra to ask.
-  const { checked: profileChecked, profile } = useSession()
+  const { checked, address, profile } = useSession()
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -73,48 +82,41 @@ function AppShellInner() {
         </div>
 
         <div className="mt-12">
-          <Mine
-            ready={ready}
-            connected={connected}
-            signedIn={signedIn}
-            profile={profile}
-            profileChecked={profileChecked}
-          />
+          <Mine checked={checked} address={address} profile={profile} />
         </div>
       </main>
     </div>
   )
 }
 
-/** What this wallet owns — one line, until there is a real thing to show. */
+/**
+ * What this wallet owns — one line, until there is a real thing to show.
+ *
+ * Driven by the session cookie, so the states are the three the cookie can
+ * actually answer for. The wallet-adapter's in-between state — connected but
+ * not yet signed — is not one of them: reading it would mean mounting the
+ * provider here, which is the cost this page exists without. The header is
+ * already showing VERIFY WALLET at that moment, which is the next step anyway.
+ */
 function Mine({
-  ready,
-  connected,
-  signedIn,
+  checked,
+  address,
   profile,
-  profileChecked,
 }: {
-  ready: boolean
-  connected: boolean
-  signedIn: boolean
+  checked: boolean
+  address: string | null
   profile: Profile | null
-  profileChecked: boolean
 }) {
-  if (!ready) return null
+  // Not "signed out" — the first check has not come back yet.
+  if (!checked) return null
 
-  if (!connected) {
+  if (!address) {
     return (
       <Aside>
         got one already? connect your wallet up there — or <Link href="/new">claim a handle</Link>
       </Aside>
     )
   }
-
-  if (!signedIn) {
-    return <Aside>verify your wallet up there and this is where your giftro lands</Aside>
-  }
-
-  if (!profileChecked) return <Aside>checking what this wallet owns…</Aside>
 
   if (!profile) {
     return (
@@ -125,12 +127,4 @@ function Mine({
   }
 
   return <MyProfileCard profile={profile} />
-}
-
-export function AppShell() {
-  return (
-    <WalletProvider>
-      <AppShellInner />
-    </WalletProvider>
-  )
 }

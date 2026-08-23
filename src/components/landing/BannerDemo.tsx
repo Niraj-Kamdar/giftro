@@ -16,7 +16,7 @@ export function BannerDemo() {
       ...getDefaultConfig(),
       introText: 'Hey there! I am',
       name: 'Niraj Kamdar',
-      role: 'Solana Dev',
+      role: 'Software Engineer',
       socials: [{ type: 'github', handle: 'Niraj-Kamdar', enabled: true }],
       background: { ...getDefaultConfig().background, width: 800, height: 200 },
     }),

@@ -58,7 +58,7 @@ export function SheetPeek() {
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <Chip accent="aqua" className="!text-[9px]">
-              SOLANA DEV
+              BUILDER
             </Chip>
             <Chip className="!text-[9px]">SINCE MAR 2021</Chip>
           </div>

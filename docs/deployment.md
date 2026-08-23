@@ -222,8 +222,19 @@ here.
 | `GIFTRO_TREASURY` | `ARMfZBQW1ThM8GRbpSaiqBbwHpCW7JXfSrR65ivFEzWm` | ✅ set | Donation destination. Empty turns minting off. Must not be the System Program (`111…111`) — the runtime demotes it to read-only and the transfer cannot even simulate. |
 | `GIFTRO_COLLECTION` | `""` | ✅ correct empty | **Must stay empty.** Minting into a Core collection needs the collection's update authority to co-sign, i.e. a server-held hot keypair. Nothing puts assets into a collection, so a value here rejects every honest mint. |
 | `SOLANA_PUBLIC_RPC_URL` | Helius devnet, origin-gated | ✅ set | The endpoint handed to **browsers**. Empty falls back to `https://api.devnet.solana.com`, which is aggressively rate-limited. A Helius URL is only safe here if the key is **origin-gated to `giftro.fun`** in the Helius dashboard — the key is in the query string and every browser can read it, so the gate is the whole protection. It must be a *different* key from `SOLANA_RPC_URL` — see "Two Helius keys, not one" below. |
-| `ACCESS_TEAM_DOMAIN` | `""` | ❌ **missing** | Cloudflare Access team domain, e.g. `yourteam.cloudflareaccess.com`. Empty ⇒ `/admin` 403s. |
-| `ACCESS_AUD` | `""` | ❌ **missing** | The Access application's audience tag (hex, from the Access app). Empty ⇒ `/admin` 403s. |
+| `ACCESS_TEAM_DOMAIN` | `wild-waterfall-9a7d.cloudflareaccess.com` | ✅ set | Cloudflare Access team domain, **bare hostname, no scheme** — `access.ts` builds both the JWKS URL and the expected `iss` by interpolating it. Empty ⇒ `/admin` 403s. |
+| `ACCESS_AUD` | `8aa1f2e7…6acba0` | ✅ set | The Access application's audience tag. Every application on a team is signed by the same keys, so this is the only thing separating a token minted for the admin app from one minted for any other app on the team. Empty ⇒ `/admin` 403s. |
+
+The application must front **both** `giftro.fun/admin` and
+`giftro.fun/api/admin` — Access only stamps its token on paths it sits in front
+of, so covering just the page would leave the queue refusing an admin who is
+signed in. One application covers both, which is what gives them one `aud`.
+
+One wrinkle to know: an expired session makes `/api/admin/*` answer with a
+**302 to a cross-origin login page**, not the JSON `403` the client expects, so
+a stale admin tab's fetches fail opaquely rather than reporting "signed out".
+Reloading the page fixes it. Worth handling in `client.ts` if `/admin` ever gets
+used in earnest.
 
 Both Access vars must be set together, and **require a rebuild**, not just a
 redeploy (§1.3). They are vars and not secrets deliberately: a deploy would
@@ -554,7 +565,7 @@ workerd refuses to JIT. This line stays until `workers-og` is gone entirely.
 | `/` | 200 |
 | `/robots.txt` | 200, correct disallows, `Sitemap: /sitemap.xml` |
 | `/sitemap.xml` | 200 `application/xml` |
-| `/admin` | **403** — Access gate failing closed, as designed |
+| `/admin` | **302** to the team login — Access fronting it, as designed. Was 403 while the vars were empty, which was the same gate failing closed. |
 | `/api/mint/quote` | 200 — Pyth SOL/USD live, tiers priced, treasury correct |
 | `/api/auth/nonce` | 200 |
 | `/api/auth/session` | 401 unauthenticated |
@@ -591,10 +602,10 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
 ## 6. Open items
 
 1. ~~**Verify `/api/og/:handle.png` on the edge**~~ — done, 200 `image/png`. §5.
-2. **Configure Cloudflare Access** — create the app, set `ACCESS_TEAM_DOMAIN`
-   and `ACCESS_AUD`, **rebuild**, redeploy. `/admin` is dead until then. The
-   wrangler OAuth token has **no Zero Trust scope**, so the application has to
-   be created in the dashboard rather than from the CLI.
+2. ~~**Configure Cloudflare Access**~~ — done. `/admin` and `/api/admin/*` both
+   302 to the team login, with the `aud` in the redirect matching `ACCESS_AUD`.
+   Note the wrangler OAuth token has **no Zero Trust scope**, so changes to the
+   application itself have to be made in the dashboard, not from the CLI.
 3. ~~**Set `SOLANA_PUBLIC_RPC_URL`**~~ — done, origin-gated Helius devnet. §3.1.
    ~~**Re-issue `SOLANA_RPC_URL` as a separate ungated key**~~ — done, and the
    gated key it used to hold is no longer trusted server-side. Both keys are

@@ -39,8 +39,15 @@
   //
   // SOLANA_RPC_URL is deliberately NOT here — see the secrets note below.
   "vars": {
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    // Bare hostname, no scheme: `access.ts` interpolates it into
+    // `https://${teamDomain}/cdn-cgi/access/certs` and compares the token's
+    // `iss` against `https://${teamDomain}`, so a scheme here breaks both.
+    "ACCESS_TEAM_DOMAIN": "wild-waterfall-9a7d.cloudflareaccess.com",
+    // The Giftro admin application's audience tag. Every application in a team
+    // is signed by the same keys, so this is the only thing distinguishing a
+    // token minted for the admin app from one minted for any other app on the
+    // team — `verifyAccessJwt` checks it for exactly that reason.
+    "ACCESS_AUD": "8aa1f2e7b033bf8186c82b890b2d5ec0c31d3083a9a812c8e9497e3ad66acba0",
     "SOLANA_CLUSTER": "devnet",
     // Helius devnet, origin-gated to giftro.fun in the Helius dashboard. The
     // key is in the query string and browsers can read it — the gate, not

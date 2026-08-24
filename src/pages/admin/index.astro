@@ -1,5 +1,5 @@
 ---
-// The org queue.
+// The admin dashboard.
 //
 // SSR, and not only because it reads D1: the Access gate lives in the Worker's
 // middleware, and a prerendered page would be a static file the middleware
@@ -8,14 +8,14 @@ export const prerender = false
 
 import { env } from 'cloudflare:workers'
 import Base from '../../layouts/Base.astro'
-import { OrgQueue } from '../../components/admin/OrgQueue'
+import { AdminDashboard } from '../../components/admin/AdminDashboard'
 import { Wordmark } from '../../components/Wordmark'
 import { listOrgRequests } from '../../lib/db/orgRequest'
 
 const requests = await listOrgRequests(env.DB)
 ---
 
-<Base title="Org queue — Giftro" noindex>
+<Base title="Admin — Giftro" noindex>
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
     <div class="pointer-events-none fixed inset-0 z-0">
       <div class="deco-grid absolute inset-0"></div>
@@ -27,29 +27,26 @@ const requests = await listOrgRequests(env.DB)
     </div>
 
     <header class="relative z-10 border-b border-white/8">
-      <div class="mx-auto flex max-w-3xl items-center gap-4 px-4 py-3">
+      <div class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
         <a href="/">
           <Wordmark />
         </a>
         <span class="hidden h-4 w-px bg-white/15 sm:block"></span>
         <span class="hidden font-data text-[10px] tracking-[0.24em] text-white/40 sm:block">
-          ORG QUEUE
+          ADMIN
         </span>
       </div>
     </header>
 
-    <main class="relative z-10 mx-auto max-w-3xl px-4 py-8 md:px-6">
-      <h1 class="font-display text-2xl font-bold tracking-tight md:text-3xl">ORG REQUESTS</h1>
-      {/* The count lives on the PENDING tab rather than here: this line is
-          server-rendered and would go stale the moment a decision lands. */}
+    <main class="relative z-10 mx-auto max-w-6xl px-4 py-8 md:px-6">
+      <h1 class="font-display text-2xl font-bold tracking-tight md:text-3xl">ADMIN</h1>
       <p class="mt-2 mb-7 text-[14px] leading-relaxed text-white/55">
-        Approving one creates the giftro its requester already built, at the handle
-        they asked for.
+        The org request queue, every profile, and the numbers behind them.
       </p>
 
-      {/* client:only — nothing here is worth indexing, and the queue is
+      {/* client:only — nothing here is worth indexing, and the dashboard is
           entirely interaction once it has its rows. */}
-      <OrgQueue requests={requests} client:only="react" />
+      <AdminDashboard requests={requests} client:only="react" />
     </main>
   </div>
 </Base>

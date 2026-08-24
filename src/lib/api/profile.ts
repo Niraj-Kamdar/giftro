@@ -5,10 +5,11 @@ import {
   findProfileByHandle,
   findProfileByOwnerId,
   insertProfile,
+  listProfilesPage,
   updateProfileByHandle,
 } from '../db/profile'
 import { normalizeHandle } from '../validation/handle'
-import { parseProfileCreate, parseProfilePatch } from '../validation/profile'
+import { parseProfileCreate, parseProfilePatch, PROFILE_KINDS, type ProfileKind } from '../validation/profile'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from './http'
 
 /**
@@ -49,6 +50,31 @@ export async function handleCreateProfile(
   return json(result.profile, 201, {
     location: `/api/profile/${result.profile.handle}`,
   })
+}
+
+const MAX_PAGE_SIZE = 100
+
+export async function handleListProfiles(db: D1Database, url: URL): Promise<Response> {
+  const kind = url.searchParams.get('kind')
+  if (kind !== null && !PROFILE_KINDS.includes(kind as ProfileKind)) {
+    return invalidBody([{ field: 'kind', reason: 'NOT_ALLOWED' }])
+  }
+
+  const page = Math.max(0, Number(url.searchParams.get('page') ?? '0') || 0)
+  const pageSize = Math.min(
+    MAX_PAGE_SIZE,
+    Math.max(1, Number(url.searchParams.get('pageSize') ?? '50') || 50),
+  )
+  const q = url.searchParams.get('q') ?? undefined
+
+  const { profiles, total } = await listProfilesPage(db, {
+    page,
+    pageSize,
+    q,
+    kind: (kind as ProfileKind | null) ?? undefined,
+  })
+
+  return json({ profiles, total })
 }
 
 export async function handleGetProfile(db: D1Database, handle: string): Promise<Response> {

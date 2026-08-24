@@ -31,7 +31,7 @@ const toHit = (row: SearchRow): ProfileSearchHit => ({
 })
 
 /** Backslash-escapes LIKE's own wildcards so a query containing them is literal. */
-function escapeLike(value: string): string {
+export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`)
 }
 

@@ -1,4 +1,5 @@
 import type { Comm, ProfileCreate, ProfileKind, ProfilePatch } from '../validation/profile'
+import { escapeLike } from './search'
 
 /**
  * The on-chain half of a profile, present only once it has been minted.
@@ -392,6 +393,50 @@ export async function listHandlesForSitemap(
     .all<{ handle: string; updated_at: string }>()
 
   return results.map((row) => ({ handle: row.handle, updatedAt: row.updated_at }))
+}
+
+export type ProfileListPage = { profiles: Profile[]; total: number }
+
+/**
+ * The admin grid's page fetch — search plus an optional kind filter, newest
+ * signups first. `q` matches `handle`, `display_name` or the `comms` JSON text
+ * column, since there is no dedicated socials column to search instead.
+ */
+export async function listProfilesPage(
+  db: D1Database,
+  { page, pageSize, q, kind }: { page: number; pageSize: number; q?: string; kind?: ProfileKind },
+): Promise<ProfileListPage> {
+  const conditions: string[] = []
+  const params: (string | number)[] = []
+
+  const trimmed = q?.trim()
+  if (trimmed) {
+    const like = `%${escapeLike(trimmed)}%`
+    conditions.push("(handle LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR comms LIKE ? ESCAPE '\\')")
+    params.push(like, like, like)
+  }
+  if (kind) {
+    conditions.push('kind = ?')
+    params.push(kind)
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+
+  const [{ total }, { results }] = await Promise.all([
+    db
+      .prepare(`SELECT COUNT(*) AS total FROM profile ${where}`)
+      .bind(...params)
+      .first<{ total: number }>()
+      .then((row) => row ?? { total: 0 }),
+    db
+      .prepare(
+        `SELECT * FROM profile ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      )
+      .bind(...params, pageSize, page * pageSize)
+      .all<ProfileRow>(),
+  ])
+
+  return { profiles: results.map(toProfile), total }
 }
 
 /** `true` when a row was removed; quests cascade with it. */

@@ -1,0 +1,76 @@
+---
+// Publish state lives in D1 and can flip without a rebuild, so this reads it
+// per request — same tradeoff /<handle> already makes, and for the same reason.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import { getEntry, render } from 'astro:content'
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import { findBlogPostState } from '../../lib/db/blogPost'
+import '../../styles/blog-prose.css'
+
+const slug = Astro.params.slug ?? ''
+const post = await getEntry('blog', slug)
+const state = post ? await findBlogPostState(env.DB, slug) : null
+const published = state?.published ?? false
+
+if (!post || !published) {
+  Astro.response.status = 404
+}
+
+const Content = post && published ? (await render(post)).Content : null
+---
+
+{
+  post && published && Content ? (
+    <Base
+      title={`${post.data.title} — Giftro`}
+      description={post.data.description}
+      canonical={`/blogs/${post.id}`}
+    >
+      <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+        <div class="pointer-events-none fixed inset-0 z-0">
+          <div class="deco-grid absolute inset-0"></div>
+          <div class="deco-scan absolute inset-0 opacity-40"></div>
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(155,93,229,0.12),transparent_60%)]"></div>
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+        </div>
+
+        <SiteHeader />
+
+        <main class="relative z-10 mx-auto max-w-3xl px-4 py-16 md:px-6 md:py-24">
+          <a href="/blogs" class="font-display text-[10px] tracking-[0.2em] text-white/45 hover:text-aqua-500">
+            &larr; BLOGS
+          </a>
+
+          <article class="blog-prose mt-6">
+            <Content />
+          </article>
+        </main>
+      </div>
+    </Base>
+  ) : (
+    <Base title="Not found — Giftro" description="This post doesn't exist." noindex>
+      <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+        <div class="pointer-events-none fixed inset-0 z-0">
+          <div class="deco-grid absolute inset-0"></div>
+          <div class="deco-scan absolute inset-0 opacity-40"></div>
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+        </div>
+
+        <SiteHeader />
+
+        <main class="relative z-10 mx-auto max-w-3xl px-4 py-24 text-center md:px-6">
+          <p class="font-display text-[11px] tracking-[0.2em] text-white/40">404</p>
+          <h1 class="mt-3 font-display text-2xl font-bold tracking-tight text-white">
+            No post at this address.
+          </h1>
+          <a href="/blogs" class="mt-6 inline-block font-display text-[10px] tracking-[0.2em] text-aqua-500 hover:text-white">
+            &larr; BACK TO BLOGS
+          </a>
+        </main>
+      </div>
+    </Base>
+  )
+}

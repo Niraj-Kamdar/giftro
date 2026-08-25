@@ -1,0 +1,53 @@
+---
+// Post content lives in blogs/*.md at build time; publish state lives in D1
+// so it can be toggled without a rebuild, which is what makes this SSR.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import { getCollection, type CollectionEntry } from 'astro:content'
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import { listBlogPostStates } from '../../lib/db/blogPost'
+
+const states = await listBlogPostStates(env.DB)
+const publishedSlugs = new Set(states.filter((s) => s.published).map((s) => s.slug))
+
+const entries: CollectionEntry<'blog'>[] = await getCollection('blog')
+const posts = entries
+  .filter((post) => publishedSlugs.has(post.id))
+  .sort((a, b) => a.id.localeCompare(b.id))
+---
+
+<Base title="Blogs — Giftro" description="Notes on building Giftro: rendering, performance incidents, and how the minting flow works." canonical="/blogs">
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(155,93,229,0.12),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-16 md:px-6 md:py-24">
+      <span class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500">
+        NOTES FROM THE BUILD
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight text-white md:text-4xl">Blogs</h1>
+
+      <ul class="mt-10 flex flex-col gap-4">
+        {posts.map((post) => (
+          <li class="slab cut relative overflow-hidden p-5" style="--accent: #9b5de5">
+            <div class="edge cut pointer-events-none absolute inset-0 -z-10 opacity-60"></div>
+            <a href={`/blogs/${post.id}`} class="group">
+              <h2 class="font-display text-lg font-semibold tracking-tight text-white group-hover:text-lavender-500">
+                {post.data.title}
+              </h2>
+              <p class="mt-2 text-sm leading-relaxed text-white/60">{post.data.description}</p>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </main>
+  </div>
+</Base>

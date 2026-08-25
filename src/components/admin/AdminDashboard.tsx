@@ -3,14 +3,15 @@
 // other two tabs fetch their own data once selected.
 
 import { useState } from 'react'
+import { BlogPosts } from './BlogPosts'
 import { OrgQueue } from './OrgQueue'
 import { ProfileGrid } from './ProfileGrid'
 import { StatsOverview } from './StatsOverview'
 import type { OrgRequest } from '../../lib/db/orgRequest'
 
-type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW'
+type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS'
 
-const TABS: readonly Tab[] = ['ORG QUEUE', 'PROFILES', 'OVERVIEW']
+const TABS: readonly Tab[] = ['ORG QUEUE', 'PROFILES', 'OVERVIEW', 'BLOGS']
 
 export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
   const [tab, setTab] = useState<Tab>('ORG QUEUE')
@@ -38,6 +39,7 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       {tab === 'ORG QUEUE' && <OrgQueue requests={requests} />}
       {tab === 'PROFILES' && <ProfileGrid />}
       {tab === 'OVERVIEW' && <StatsOverview />}
+      {tab === 'BLOGS' && <BlogPosts />}
     </div>
   )
 }

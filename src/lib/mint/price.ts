@@ -7,10 +7,16 @@
  * that the number the user agreed to is a number this server produced and can
  * bound. A client that picks its own exchange rate picks its own donation.
  *
- * Pyth's Hermes endpoint is the source: no key, no account, and it publishes a
- * `publish_time` we can actually refuse to trust when it goes stale. The pure
- * conversion is separated from the fetch so the arithmetic — which is the part
- * that can silently lose money — is testable without a network.
+ * Pyth's Hermes endpoint is the primary source, because it publishes a
+ * `publish_time` we can actually refuse to trust when it goes stale. It is no
+ * longer free: the Pyth Core upgrade of **26 August 2026** put Hermes behind an
+ * API key, and an unauthenticated read now 401s. That outage is what this
+ * module's fallback exists for — CoinGecko answers the same question with a
+ * coarser timestamp, so a lapsed key or a Pyth incident degrades the quote
+ * instead of taking minting down.
+ *
+ * The pure conversion is separated from the fetches so the arithmetic — which
+ * is the part that can silently lose money — is testable without a network.
  */
 
 export const LAMPORTS_PER_SOL = 1_000_000_000
@@ -19,14 +25,35 @@ export const LAMPORTS_PER_SOL = 1_000_000_000
 export const SOL_USD_FEED_ID =
   'ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d'
 
-const HERMES_LATEST = 'https://hermes.pyth.network/v2/updates/price/latest'
+/**
+ * The post-upgrade Hermes host. `hermes.pyth.network` still answers a keyed
+ * request today, but the migration names this one and the old host is the one
+ * that will be retired, so point at the target rather than the reprieve.
+ */
+const HERMES_LATEST = 'https://pyth.dourolabs.app/hermes/v2/updates/price/latest'
+
+const COINGECKO_SIMPLE = 'https://api.coingecko.com/api/v3/simple/price'
 
 /**
- * How old a price may be and still be used. SOL can move a percent in a minute;
- * it does not move enough in 60 seconds to make a $1 donation meaningfully
- * wrong, and a tighter window would fail more often than it would protect.
+ * How old a Pyth price may be and still be used. SOL can move a percent in a
+ * minute; it does not move enough in 60 seconds to make a $1 donation
+ * meaningfully wrong, and a tighter window would fail more often than it would
+ * protect.
  */
 const MAX_PRICE_AGE_SECONDS = 60
+
+/**
+ * The same bound for the fallback, and deliberately five times looser.
+ * CoinGecko's demo tier refreshes roughly once a minute and reports
+ * `last_updated_at` from *its* cache, so readings routinely arrive already 60–90
+ * seconds old — under the Pyth window this source would reject nearly every
+ * response and be no fallback at all. Five minutes of drift on a donation
+ * priced in whole dollars is worth far less than the mint it keeps working.
+ *
+ * ponytail: a fixed window, tuned to the demo tier. If the CoinGecko plan ever
+ * changes, retune it here rather than adding per-source config.
+ */
+const MAX_FALLBACK_PRICE_AGE_SECONDS = 300
 
 /**
  * A quote is only good for as long as the price behind it. The client re-fetches
@@ -35,16 +62,28 @@ const MAX_PRICE_AGE_SECONDS = 60
  */
 export const QUOTE_TTL_SECONDS = 30
 
+/** Which upstream answered. Recorded so a silent degradation is still visible. */
+export type PriceSource = 'pyth' | 'coingecko'
+
 export type SolPrice = {
   /** USD per SOL. */
   usd: number
-  /** Unix seconds — when Pyth published it, not when we read it. */
+  /** Unix seconds — when the source published it, not when we read it. */
   publishedAt: number
+  source: PriceSource
 }
 
-export type PriceResult =
-  | { ok: true; price: SolPrice }
-  | { ok: false; reason: 'UNAVAILABLE' | 'MALFORMED' | 'STALE' }
+export type PriceFailure = 'UNAVAILABLE' | 'MALFORMED' | 'STALE'
+
+export type PriceResult = { ok: true; price: SolPrice } | { ok: false; reason: PriceFailure }
+
+/** Server-side credentials for the two price sources. Both optional; see `fetchSolPrice`. */
+export type PriceKeys = {
+  /** Pyth API key. Without it Hermes 401s, so an absent key skips Pyth entirely. */
+  pyth?: string
+  /** CoinGecko demo key. Without it CoinGecko still answers, just rate-limited by IP. */
+  coingecko?: string
+}
 
 /**
  * Pyth reports a price as an integer plus a base-10 exponent (`12345678` with
@@ -89,28 +128,52 @@ export function formatSol(lamports: number): string {
 }
 
 /**
- * `fetchImpl` and `now` are injected so this can be tested against canned
- * responses, including the stale ones that are the whole reason for the check.
+ * A future timestamp is as untrustworthy as an ancient one — clock skew on
+ * either side, and no reason to price a transfer off it. Hence the symmetry.
  */
-export async function fetchSolPrice(
-  fetchImpl: typeof fetch = fetch,
-  now: () => number = Date.now,
-): Promise<PriceResult> {
-  let payload: unknown
+function isStale(publishedAt: number, maxAgeSeconds: number, now: () => number): boolean {
+  const ageSeconds = Math.floor(now() / 1000) - publishedAt
+  return ageSeconds > maxAgeSeconds || ageSeconds < -maxAgeSeconds
+}
+
+/** Reads a JSON body, collapsing every transport failure into `UNAVAILABLE`. */
+async function getJson(
+  url: string,
+  headers: Record<string, string>,
+  fetchImpl: typeof fetch,
+): Promise<{ ok: true; body: unknown } | { ok: false; reason: PriceFailure }> {
   try {
-    const response = await fetchImpl(
-      `${HERMES_LATEST}?ids[]=${SOL_USD_FEED_ID}&parsed=true&encoding=hex`,
-      { headers: { accept: 'application/json' } },
-    )
+    const response = await fetchImpl(url, { headers: { accept: 'application/json', ...headers } })
     if (!response.ok) return { ok: false, reason: 'UNAVAILABLE' }
-    payload = await response.json()
+    return { ok: true, body: await response.json() }
   } catch {
     // Network failure, DNS, timeout — all the same to the caller, which is
     // going to refuse to quote either way.
     return { ok: false, reason: 'UNAVAILABLE' }
   }
+}
 
-  const parsed = (payload as { parsed?: unknown })?.parsed
+/**
+ * `fetchImpl` and `now` are injected so this can be tested against canned
+ * responses, including the stale ones that are the whole reason for the check.
+ */
+export async function fetchPythPrice(
+  apiKey: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<PriceResult> {
+  // Hermes 401s without a key, so an unkeyed deployment should spend the
+  // round trip on the fallback instead of on a certain rejection.
+  if (!apiKey) return { ok: false, reason: 'UNAVAILABLE' }
+
+  const fetched = await getJson(
+    `${HERMES_LATEST}?ids[]=${SOL_USD_FEED_ID}&parsed=true&encoding=hex`,
+    { authorization: `Bearer ${apiKey}` },
+    fetchImpl,
+  )
+  if (!fetched.ok) return fetched
+
+  const parsed = (fetched.body as { parsed?: unknown })?.parsed
   const entry = Array.isArray(parsed) ? parsed[0] : undefined
   const priceField = (entry as { price?: unknown })?.price as
     | { price?: unknown; expo?: unknown; publish_time?: unknown }
@@ -127,12 +190,72 @@ export async function fetchSolPrice(
   const usd = decodePythPrice(priceField.price, priceField.expo)
   if (usd === null) return { ok: false, reason: 'MALFORMED' }
 
-  const ageSeconds = Math.floor(now() / 1000) - priceField.publish_time
-  // A future timestamp is as untrustworthy as an ancient one — clock skew on
-  // either side, and no reason to price a transfer off it.
-  if (ageSeconds > MAX_PRICE_AGE_SECONDS || ageSeconds < -MAX_PRICE_AGE_SECONDS) {
+  if (isStale(priceField.publish_time, MAX_PRICE_AGE_SECONDS, now)) {
     return { ok: false, reason: 'STALE' }
   }
 
-  return { ok: true, price: { usd, publishedAt: priceField.publish_time } }
+  return { ok: true, price: { usd, publishedAt: priceField.publish_time, source: 'pyth' } }
+}
+
+/**
+ * The fallback. CoinGecko sends a plain USD number rather than Pyth's
+ * mantissa-and-exponent pair, so there is no exponent to misread here — but the
+ * number is still someone's money, so it gets the same finite-and-positive
+ * check the decoder applies.
+ *
+ * The key travels as a header, not the query parameter CoinGecko also accepts:
+ * URLs end up in logs and error traces, and headers do not.
+ */
+export async function fetchCoingeckoPrice(
+  apiKey: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<PriceResult> {
+  const fetched = await getJson(
+    `${COINGECKO_SIMPLE}?ids=solana&vs_currencies=usd&include_last_updated_at=true`,
+    apiKey ? { 'x-cg-demo-api-key': apiKey } : {},
+    fetchImpl,
+  )
+  if (!fetched.ok) return fetched
+
+  const solana = (fetched.body as { solana?: unknown })?.solana as
+    | { usd?: unknown; last_updated_at?: unknown }
+    | undefined
+
+  if (typeof solana?.usd !== 'number' || typeof solana.last_updated_at !== 'number') {
+    return { ok: false, reason: 'MALFORMED' }
+  }
+  if (!Number.isFinite(solana.usd) || solana.usd <= 0) return { ok: false, reason: 'MALFORMED' }
+
+  if (isStale(solana.last_updated_at, MAX_FALLBACK_PRICE_AGE_SECONDS, now)) {
+    return { ok: false, reason: 'STALE' }
+  }
+
+  return {
+    ok: true,
+    price: { usd: solana.usd, publishedAt: solana.last_updated_at, source: 'coingecko' },
+  }
+}
+
+/**
+ * Pyth first, CoinGecko if Pyth cannot answer.
+ *
+ * Both failures are logged rather than collapsed, because the 503 the caller
+ * returns says only "no price" — which is how a vendor putting its API behind a
+ * key looked identical to a passing blip until a user screenshotted it. The
+ * reported reason is the fallback's: it is the last thing tried, and the one
+ * whose failure actually decided the outcome.
+ */
+export async function fetchSolPrice(
+  keys: PriceKeys = {},
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<PriceResult> {
+  const pyth = await fetchPythPrice(keys.pyth, fetchImpl, now)
+  if (pyth.ok) return pyth
+  console.warn(`[mint] pyth price unavailable: ${pyth.reason}`)
+
+  const fallback = await fetchCoingeckoPrice(keys.coingecko, fetchImpl, now)
+  if (!fallback.ok) console.warn(`[mint] coingecko price unavailable: ${fallback.reason}`)
+  return fallback
 }

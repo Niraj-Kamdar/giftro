@@ -24,7 +24,22 @@ describe('mintConfigFromEnv', () => {
       publicRpcUrl: 'https://api.devnet.solana.com',
       treasury: TREASURY,
       collection: null,
+      // Unset here; the price sources degrade rather than fail closed.
+      priceKeys: { pyth: undefined, coingecko: undefined },
     })
+  })
+
+  it('reads the price-source keys, treating blank as absent', () => {
+    expect(
+      mintConfigFromEnv({ ...VALID, PYTH_API_KEY: ' pyth-key ', COINGECKO_API_KEY: '  ' })
+        ?.priceKeys,
+    ).toEqual({ pyth: 'pyth-key', coingecko: undefined })
+  })
+
+  it('still configures minting with no price keys at all', () => {
+    // They are credentials for an upstream, not part of where minting points.
+    // An unkeyed deployment quotes off CoinGecko's anonymous tier.
+    expect(mintConfigFromEnv(VALID)).not.toBeNull()
   })
 
   it('refuses the System Program as a treasury', () => {

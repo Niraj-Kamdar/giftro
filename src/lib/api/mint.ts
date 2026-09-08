@@ -58,7 +58,7 @@ export async function handleGetMintQuote(
 ): Promise<Response> {
   if (!config) return apiError(503, 'MINT_UNAVAILABLE', MINT_OFF)
 
-  const price = await fetchSolPrice(fetchImpl, now)
+  const price = await fetchSolPrice(config.priceKeys, fetchImpl, now)
   if (!price.ok) {
     // No price, no quote. Showing a stale or guessed rate would be showing
     // someone a number their wallet is then going to disagree with.

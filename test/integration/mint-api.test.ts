@@ -28,12 +28,15 @@ const COLLECTION = 'CoLLXK5YQyJv1s2GkmvNH9dCVKn5FZgnUqx9tYAXPvJm'
 const SIGNATURE =
   '5j7s6NiJS3JAkvgkoc18WVAsiSaci2pxB2A6ueCJP4tprA2TFg9wSyTLeYouxPBJEMzJinENTkpA52YStRW5Dia7'
 
+const PYTH_KEY = 'test-pyth-key'
+
 const CONFIG: MintServerConfig = {
   cluster: 'devnet',
   rpcUrl: 'https://rpc.test/das',
   publicRpcUrl: 'https://api.devnet.solana.com',
   treasury: 'TREZ5vB9pXvqPhFYPD4T8xQ2fYyYbTLKZ8dqVJ3nMwR',
   collection: COLLECTION,
+  priceKeys: { pyth: PYTH_KEY, coingecko: 'test-cg-key' },
 }
 
 let session: Awaited<ReturnType<typeof createSessionFixture>>
@@ -308,8 +311,10 @@ describe('GET /api/mint/quote', () => {
       treasury: CONFIG.treasury,
       collection: COLLECTION,
     })
-    // The server's own DAS endpoint is not the browser's business.
+    // The server's own DAS endpoint is not the browser's business, and neither
+    // are the upstream price credentials.
     expect(JSON.stringify(quote.config)).not.toContain('rpc.test')
+    expect(await (await handleGetMintQuote(CONFIG, hermes, now)).text()).not.toContain(PYTH_KEY)
     expect(quote.expiresAt).toBeGreaterThan(NOW_SECONDS)
   })
 

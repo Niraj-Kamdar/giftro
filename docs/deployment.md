@@ -248,11 +248,51 @@ Not in any file. Set once, persist across deploys, never printed.
 |---|---|---|
 | `SESSION_SECRET` | ✅ set | Signs the SIWS session cookie. Unset in production ⇒ empty secret ⇒ **every session rejected**, so every authenticated write fails. Local dev falls back to a fixed dev-only string, so no `.env` edit is needed there. |
 | `SOLANA_RPC_URL` | ✅ set | The endpoint the **server** verifies mints through. **Must answer DAS methods** (`getAsset`) — the public `api.*.solana.com` endpoints do not, and verification fails `NOT_FOUND` against them. A devnet Helius endpoint on an **ungated** key, distinct from the browser key. See below. |
+| `PYTH_API_KEY` | ✅ set | Prices `GET /api/mint/quote`. Hermes went behind an API key in the **Pyth Core upgrade of 26 Aug 2026**; unset (or rejected) means Pyth is skipped and every quote is priced off the CoinGecko fallback. See below. |
+| `COINGECKO_API_KEY` | optional | Demo-tier key for the fallback. CoinGecko answers unkeyed too, so this only lifts the anonymous per-IP rate limit. |
 
 ```bash
 bunx wrangler secret put SESSION_SECRET
 bunx wrangler secret put SOLANA_RPC_URL
+bunx wrangler secret put PYTH_API_KEY
+bunx wrangler secret put COINGECKO_API_KEY
 ```
+
+#### The SOL price has two sources, and the primary one is now paid
+
+`src/lib/mint/price.ts` asks Pyth first and CoinGecko second. The fallback is
+not decoration — it exists because the primary source acquired a paywall
+overnight and took minting with it.
+
+On **26 August 2026** the Pyth Core upgrade put Hermes behind an API key.
+`giftro.fun/api/mint/quote` began answering `503 MINT_UNAVAILABLE` — *"Could not
+get a current SOL price"* — for every visitor, which blocks minting at step one
+since nothing can be signed without a quote. Nothing in the deploy had changed;
+the vendor had. Migration, per Pyth's own docs, is the base URL
+`hermes.pyth.network` → `pyth.dourolabs.app/hermes` plus
+`Authorization: Bearer $PYTH_API_KEY`. Routes and response shapes are unchanged.
+
+Three things worth knowing before touching this:
+
+- **The two sources have different staleness windows, deliberately.** Pyth gets
+  60 seconds; CoinGecko gets 300. CoinGecko's demo tier serves from a ~60s cache
+  and stamps `last_updated_at` from *that*, so readings routinely arrive 60–90
+  seconds old. Under Pyth's window the fallback would reject nearly every
+  response and never actually fire. Narrowing it "for consistency" silently
+  removes the fallback.
+- **The keys never reach the browser.** They live on `MintServerConfig`, and
+  `publicMintConfig` builds the client's copy field by field rather than
+  spreading, so a new server-only field cannot leak by being forgotten. An
+  integration test asserts the quote body does not contain the Pyth key.
+- **An unkeyed deployment still mints.** Price keys are the one part of the mint
+  config that does *not* fail closed: no key means a degraded price, not a dead
+  button. `mintConfigFromEnv` returns a config regardless.
+
+Both failures are logged as `[mint] <source> price unavailable: <reason>` before
+the 503. That line is the only difference between diagnosing this class of
+outage in seconds and waiting for a user to screenshot a network tab — the 503
+itself says only "no price", so a vendor turning on auth looks exactly like a
+passing blip.
 
 #### Two Helius keys, not one
 

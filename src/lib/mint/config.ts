@@ -23,6 +23,8 @@
  * chose.
  */
 
+import type { PriceKeys } from './price'
+
 export type Cluster = 'devnet' | 'mainnet-beta'
 
 export type MintServerConfig = {
@@ -33,6 +35,13 @@ export type MintServerConfig = {
   publicRpcUrl: string
   /** Base58 address that receives donations. */
   treasury: string
+  /**
+   * Credentials for the SOL/USD sources the quote is priced from. Unlike the
+   * rest of this config they are **not** fail-closed: an unkeyed deployment
+   * falls back to CoinGecko's rate-limited anonymous tier, which is degraded
+   * but still a real price. See `price.ts`.
+   */
+  priceKeys: PriceKeys
   /**
    * The Core collection minted sheets belong to.
    *
@@ -56,6 +65,8 @@ export type MintServerEnv = {
   SOLANA_PUBLIC_RPC_URL?: string
   GIFTRO_TREASURY?: string
   GIFTRO_COLLECTION?: string
+  PYTH_API_KEY?: string
+  COINGECKO_API_KEY?: string
 }
 
 /** The cluster's own endpoint — always correct, aggressively rate-limited. */
@@ -123,6 +134,10 @@ export function mintConfigFromEnv(env: MintServerEnv): MintServerConfig | null {
     publicRpcUrl: publicRpcUrl || DEFAULT_RPC[cluster],
     treasury,
     collection: isLikelyAddress(collection) ? collection : null,
+    priceKeys: {
+      pyth: env.PYTH_API_KEY?.trim() || undefined,
+      coingecko: env.COINGECKO_API_KEY?.trim() || undefined,
+    },
   }
 }
 

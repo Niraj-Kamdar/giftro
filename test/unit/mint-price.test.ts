@@ -6,11 +6,13 @@
  * response shapes rather than trusted to read correctly.
  */
 
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LAMPORTS_PER_SOL,
   SOL_USD_FEED_ID,
   decodePythPrice,
+  fetchCoingeckoPrice,
+  fetchPythPrice,
   fetchSolPrice,
   formatSol,
   usdCentsToLamports,
@@ -100,21 +102,82 @@ function stubFetch(payload: unknown, ok = true): typeof fetch {
     new Response(JSON.stringify(payload), { status: ok ? 200 : 503 })) as unknown as typeof fetch
 }
 
-describe('fetchSolPrice', () => {
-  const NOW_SECONDS = 1_800_000_000
-  const now = () => NOW_SECONDS * 1000
 
+/** CoinGecko's `simple/price` shape, trimmed the same way. */
+function coingeckoResponse(usd: number, lastUpdatedAt: number) {
+  return { solana: { usd, last_updated_at: lastUpdatedAt } }
+}
+
+type Route = [fragment: string, respond: (init: RequestInit | undefined) => Response]
+
+/**
+ * A fetch that answers by URL, so the fallback chain can be tested for *which*
+ * upstream it actually called. Anything unrouted throws rather than returning a
+ * default — a test that hits an unexpected host should fail, not pass quietly.
+ */
+function routedFetch(...routes: Route[]): typeof fetch {
+  return (async (input: unknown, init?: RequestInit) => {
+    const url = String(input)
+    const hit = routes.find(([fragment]) => url.includes(fragment))
+    if (!hit) throw new Error(`unexpected fetch: ${url}`)
+    return hit[1](init)
+  }) as unknown as typeof fetch
+}
+
+const json = (payload: unknown, status = 200) =>
+  new Response(JSON.stringify(payload), { status })
+
+const NOW_SECONDS = 1_800_000_000
+const now = () => NOW_SECONDS * 1000
+const PYTH_KEY = 'test-pyth-key'
+
+describe('fetchPythPrice', () => {
   it('reads a fresh price', async () => {
-    const result = await fetchSolPrice(
+    const result = await fetchPythPrice(
+      PYTH_KEY,
       stubFetch(hermesResponse('21712345678', -8, NOW_SECONDS - 2)),
       now,
     )
     expect(result.ok).toBe(true)
-    if (result.ok) expect(result.price.usd).toBeCloseTo(217.12345678, 8)
+    if (result.ok) {
+      expect(result.price.usd).toBeCloseTo(217.12345678, 8)
+      expect(result.price.source).toBe('pyth')
+    }
+  })
+
+  /**
+   * The regression test for the outage: Hermes went behind an API key on
+   * 26 Aug 2026 and every unauthenticated quote started 401ing in production.
+   * Both halves matter — the upgraded host and the bearer token.
+   */
+  it('sends the API key as a bearer token to the upgraded Hermes host', async () => {
+    let seenUrl = ''
+    let seenInit: RequestInit | undefined
+    const capturing = (async (input: unknown, init?: RequestInit) => {
+      seenUrl = String(input)
+      seenInit = init
+      return json(hermesResponse('21712345678', -8, NOW_SECONDS - 2))
+    }) as unknown as typeof fetch
+
+    expect((await fetchPythPrice(PYTH_KEY, capturing, now)).ok).toBe(true)
+    expect(seenUrl).toContain('https://pyth.dourolabs.app/hermes/v2/updates/price/latest')
+    expect(seenUrl).toContain(SOL_USD_FEED_ID)
+    expect((seenInit?.headers as Record<string, string>).authorization).toBe(`Bearer ${PYTH_KEY}`)
+  })
+
+  it('does not spend a request when there is no key to send', async () => {
+    const forbidden = (async () => {
+      throw new Error('should not have been called')
+    }) as unknown as typeof fetch
+    expect(await fetchPythPrice(undefined, forbidden, now)).toEqual({
+      ok: false,
+      reason: 'UNAVAILABLE',
+    })
   })
 
   it('refuses a price older than the window', async () => {
-    const result = await fetchSolPrice(
+    const result = await fetchPythPrice(
+      PYTH_KEY,
       stubFetch(hermesResponse('21712345678', -8, NOW_SECONDS - 3600)),
       now,
     )
@@ -122,7 +185,8 @@ describe('fetchSolPrice', () => {
   })
 
   it('refuses a price from the future, which means a clock is wrong', async () => {
-    const result = await fetchSolPrice(
+    const result = await fetchPythPrice(
+      PYTH_KEY,
       stubFetch(hermesResponse('21712345678', -8, NOW_SECONDS + 3600)),
       now,
     )
@@ -130,23 +194,28 @@ describe('fetchSolPrice', () => {
   })
 
   it('reports a non-200 as unavailable', async () => {
-    const result = await fetchSolPrice(stubFetch({}, false), now)
-    expect(result).toEqual({ ok: false, reason: 'UNAVAILABLE' })
+    expect(await fetchPythPrice(PYTH_KEY, stubFetch({}, false), now)).toEqual({
+      ok: false,
+      reason: 'UNAVAILABLE',
+    })
   })
 
   it('reports a thrown fetch as unavailable rather than propagating', async () => {
     const throwing = (async () => {
       throw new Error('network down')
     }) as unknown as typeof fetch
-    expect(await fetchSolPrice(throwing, now)).toEqual({ ok: false, reason: 'UNAVAILABLE' })
+    expect(await fetchPythPrice(PYTH_KEY, throwing, now)).toEqual({
+      ok: false,
+      reason: 'UNAVAILABLE',
+    })
   })
 
   it('reports an unexpected body as malformed', async () => {
-    expect(await fetchSolPrice(stubFetch({ parsed: [] }), now)).toEqual({
+    expect(await fetchPythPrice(PYTH_KEY, stubFetch({ parsed: [] }), now)).toEqual({
       ok: false,
       reason: 'MALFORMED',
     })
-    expect(await fetchSolPrice(stubFetch({ nonsense: true }), now)).toEqual({
+    expect(await fetchPythPrice(PYTH_KEY, stubFetch({ nonsense: true }), now)).toEqual({
       ok: false,
       reason: 'MALFORMED',
     })
@@ -158,9 +227,155 @@ describe('fetchSolPrice', () => {
     const payload = {
       parsed: [{ price: { price: 21712345678, expo: -8, publish_time: NOW_SECONDS } }],
     }
-    expect(await fetchSolPrice(stubFetch(payload), now)).toEqual({
+    expect(await fetchPythPrice(PYTH_KEY, stubFetch(payload), now)).toEqual({
       ok: false,
       reason: 'MALFORMED',
     })
+  })
+})
+
+describe('fetchCoingeckoPrice', () => {
+  it('reads a price and its timestamp', async () => {
+    const result = await fetchCoingeckoPrice(
+      'cg-key',
+      stubFetch(coingeckoResponse(103.24, NOW_SECONDS - 10)),
+      now,
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.price.usd).toBeCloseTo(103.24, 2)
+      expect(result.price.publishedAt).toBe(NOW_SECONDS - 10)
+      expect(result.price.source).toBe('coingecko')
+    }
+  })
+
+  it('sends the demo key as a header, keeping it out of the URL', async () => {
+    let seenUrl = ''
+    let seenInit: RequestInit | undefined
+    const capturing = (async (input: unknown, init?: RequestInit) => {
+      seenUrl = String(input)
+      seenInit = init
+      return json(coingeckoResponse(103.24, NOW_SECONDS - 10))
+    }) as unknown as typeof fetch
+
+    await fetchCoingeckoPrice('cg-key', capturing, now)
+    expect(seenUrl).not.toContain('cg-key')
+    expect((seenInit?.headers as Record<string, string>)['x-cg-demo-api-key']).toBe('cg-key')
+  })
+
+  /**
+   * The reason the fallback has its own window. CoinGecko's demo tier serves
+   * from a ~60s cache, so a reading this old is routine — under Pyth's 60s
+   * bound the fallback would reject almost everything and never fire.
+   */
+  it('accepts a reading that would be too old for Pyth', async () => {
+    const result = await fetchCoingeckoPrice(
+      'cg-key',
+      stubFetch(coingeckoResponse(103.24, NOW_SECONDS - 90)),
+      now,
+    )
+    expect(result.ok).toBe(true)
+  })
+
+  it('still refuses one past its own window', async () => {
+    const result = await fetchCoingeckoPrice(
+      'cg-key',
+      stubFetch(coingeckoResponse(103.24, NOW_SECONDS - 600)),
+      now,
+    )
+    expect(result).toEqual({ ok: false, reason: 'STALE' })
+  })
+
+  it('refuses a nonsensical price rather than pricing a mint off it', async () => {
+    for (const bad of [0, -5]) {
+      expect(await fetchCoingeckoPrice('k', stubFetch(coingeckoResponse(bad, NOW_SECONDS)), now)) //
+        .toEqual({ ok: false, reason: 'MALFORMED' })
+    }
+    expect(await fetchCoingeckoPrice('k', stubFetch({ solana: {} }), now)).toEqual({
+      ok: false,
+      reason: 'MALFORMED',
+    })
+  })
+})
+
+describe('fetchSolPrice', () => {
+  const keys = { pyth: PYTH_KEY, coingecko: 'cg-key' }
+  const hermes = 'dourolabs'
+  const coingecko = 'coingecko'
+
+  beforeEach(() => {
+    // The chain logs each failed source on the way past; that is deliberate,
+    // but it should not spray through the test output.
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  it('prefers Pyth and never calls the fallback when it answers', async () => {
+    const result = await fetchSolPrice(
+      keys,
+      routedFetch(
+        [hermes, () => json(hermesResponse('21712345678', -8, NOW_SECONDS - 2))],
+        [
+          coingecko,
+          () => {
+            throw new Error('fallback should not have been called')
+          },
+        ],
+      ),
+      now,
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.price.source).toBe('pyth')
+  })
+
+  /** Exactly the production outage: Hermes 401s, and a mint still gets a quote. */
+  it('falls back to CoinGecko when Hermes rejects the key', async () => {
+    const result = await fetchSolPrice(
+      keys,
+      routedFetch(
+        [hermes, () => new Response('unauthorized', { status: 401 })],
+        [coingecko, () => json(coingeckoResponse(103.24, NOW_SECONDS - 90))],
+      ),
+      now,
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.price.source).toBe('coingecko')
+      expect(result.price.usd).toBeCloseTo(103.24, 2)
+    }
+  })
+
+  it('falls back when Pyth is stale, not just when it errors', async () => {
+    const result = await fetchSolPrice(
+      keys,
+      routedFetch(
+        [hermes, () => json(hermesResponse('21712345678', -8, NOW_SECONDS - 3600))],
+        [coingecko, () => json(coingeckoResponse(103.24, NOW_SECONDS - 10))],
+      ),
+      now,
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.price.source).toBe('coingecko')
+  })
+
+  it('reaches the fallback with no Pyth key at all', async () => {
+    const result = await fetchSolPrice(
+      { coingecko: 'cg-key' },
+      routedFetch([coingecko, () => json(coingeckoResponse(103.24, NOW_SECONDS - 10))]),
+      now,
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.price.source).toBe('coingecko')
+  })
+
+  it('refuses to quote when both sources are down', async () => {
+    const result = await fetchSolPrice(
+      keys,
+      routedFetch(
+        [hermes, () => new Response('unauthorized', { status: 401 })],
+        [coingecko, () => new Response('nope', { status: 503 })],
+      ),
+      now,
+    )
+    expect(result).toEqual({ ok: false, reason: 'UNAVAILABLE' })
   })
 })

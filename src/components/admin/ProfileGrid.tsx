@@ -6,7 +6,7 @@
 // `successCallback(rows, total)` is what puts the exact row count in the
 // grid's own pager, so no separate count display is needed.
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { AgGridReact } from 'ag-grid-react'
 import {
   InfiniteRowModelModule,
@@ -113,34 +113,28 @@ export function ProfileGrid() {
   const filtersRef = useRef({ search, kind })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const datasource = useMemo<IDatasource>(
-    () => ({
-      getRows: async ({ startRow, successCallback, failCallback }) => {
-        const { search, kind } = filtersRef.current
-        const params = new URLSearchParams({
-          page: String(Math.floor(startRow / PAGE_SIZE)),
-          pageSize: String(PAGE_SIZE),
-        })
-        if (search.trim()) params.set('q', search.trim())
-        if (kind !== 'ALL') params.set('kind', kind)
+  const datasource: IDatasource = {
+    getRows: async ({ startRow, successCallback, failCallback }) => {
+      const { search, kind } = filtersRef.current
+      const params = new URLSearchParams({
+        page: String(Math.floor(startRow / PAGE_SIZE)),
+        pageSize: String(PAGE_SIZE),
+      })
+      if (search.trim()) params.set('q', search.trim())
+      if (kind !== 'ALL') params.set('kind', kind)
 
-        const result = await api.get<{ profiles: Profile[]; total: number }>(
-          `/api/admin/profiles?${params}`,
-        )
-        if (!result.ok) return failCallback()
-        successCallback(result.value.profiles, result.value.total)
-      },
-    }),
-    [],
-  )
-
-  const onGridReady = useCallback(
-    (event: GridReadyEvent<Profile>) => {
-      gridApiRef.current = event.api
-      event.api.setGridOption('datasource', datasource)
+      const result = await api.get<{ profiles: Profile[]; total: number }>(
+        `/api/admin/profiles?${params}`,
+      )
+      if (!result.ok) return failCallback()
+      successCallback(result.value.profiles, result.value.total)
     },
-    [datasource],
-  )
+  }
+
+  const onGridReady = (event: GridReadyEvent<Profile>) => {
+    gridApiRef.current = event.api
+    event.api.setGridOption('datasource', datasource)
+  }
 
   // Any filter change invalidates the whole cache — a new page 0 fetch, not a
   // patch of what is currently showing.

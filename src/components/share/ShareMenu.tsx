@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, Copy, MarkIcon, Share2 } from '../icons'
 import { MARKS } from '../../lib/comms'
 import { absoluteUrl, discordSnippet, embedSnippet, xIntentUrl } from '../../lib/share'
+import { isEditableTarget, hasOpenModal } from '../../lib/shortcuts'
 
 type CopyKind = 'link' | 'discord' | 'embed'
 
@@ -106,6 +107,22 @@ export function ShareMenu({
     },
     [],
   )
+
+  // F-147: `s` opens the share menu, the shortcut the help modal lists. Bound
+  // to the document so it works before the trigger has focus; ignored while
+  // typing so it cannot steal a letter from a form.
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key.toLowerCase() !== 's') return
+      if (isEditableTarget(event.target as HTMLElement | null)) return
+      if (hasOpenModal()) return
+      setOpen(true)
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const copy = async (kind: CopyKind) => {
     const text =

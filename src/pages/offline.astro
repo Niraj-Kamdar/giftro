@@ -1,0 +1,110 @@
+---
+// The shell the service worker shows when a navigation cannot reach the
+// network. Static and standalone on purpose: it has to render with nothing
+// but itself, so the styles are inline rather than a Tailwind chunk that may
+// never have been cached. `offline` is reserved in RESERVED_HANDLES.
+export const prerender = true
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Offline — Giftro</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(155, 93, 229, 0.16), transparent 60%),
+          #04040a;
+        color: #fff;
+        font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 26rem; }
+      .mark { display: flex; align-items: center; gap: 0.625rem; }
+      .mark img { width: 1.25rem; height: 1.25rem; }
+      .mark span {
+        font-family: 'Chakra Petch', system-ui, sans-serif;
+        font-size: 0.875rem;
+        font-weight: 700;
+        letter-spacing: 0.32em;
+      }
+      .tag {
+        display: inline-block;
+        margin-top: 2rem;
+        border: 1px solid rgba(0, 245, 212, 0.35);
+        background: rgba(0, 245, 212, 0.08);
+        padding: 0.25rem 0.625rem;
+        color: #00f5d4;
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 0.5625rem;
+        letter-spacing: 0.2em;
+      }
+      h1 {
+        margin: 1rem 0 0.75rem;
+        font-family: 'Chakra Petch', system-ui, sans-serif;
+        font-size: 1.75rem;
+        letter-spacing: -0.01em;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 0.875rem;
+        line-height: 1.6;
+      }
+      .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      a {
+        display: inline-flex;
+        min-height: 2.75rem;
+        align-items: center;
+        padding: 0 1rem;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: rgba(255, 255, 255, 0.8);
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 0.6875rem;
+        letter-spacing: 0.12em;
+        text-decoration: none;
+      }
+      a.primary {
+        border-color: transparent;
+        background: linear-gradient(90deg, #00f5d4, #00bbf9, #9b5de5);
+        color: #000;
+        font-weight: 700;
+      }
+      a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      @media (prefers-reduced-motion: no-preference) {
+        main { animation: rise 0.35s ease-out both; }
+        @keyframes rise {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: none; }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark">
+        <img src="/giftro.svg" alt="" aria-hidden="true" />
+        <span>GIFTRO</span>
+      </div>
+      <span class="tag">OFFLINE</span>
+      <h1>No signal, no problem.</h1>
+      <p>
+        This page is the one copy Giftro keeps on your device. Everything else needs the
+        network, so nothing private is ever replayed from a cache.
+      </p>
+      <div class="actions">
+        <a class="primary" href="/">TRY THE HOME PAGE</a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -68,6 +68,8 @@ export const RATE_LIMIT_POLICIES = {
   'recovery:request': { limit: 5, windowSeconds: 60 },
   /** One token guess per second is already generous for a 256-bit link. */
   'recovery:verify': { limit: 10, windowSeconds: 60 },
+  /** Anonymous free-text writes: enough for a real note, not for a script. */
+  feedback: { limit: 5, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>
 
 export type RateLimitBucket = keyof typeof RATE_LIMIT_POLICIES

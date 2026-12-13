@@ -1,6 +1,7 @@
 ---
 import '../index.css'
 import '../styles/sheet.css'
+import { UtilityDock } from '../components/UtilityDock'
 
 interface Props {
   title: string
@@ -20,18 +21,24 @@ const FONT_HREF =
   'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&display=swap'
 
 const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
+
+// The floating dock is site chrome, so the embeddable widget opts out: an
+// iframe on somebody else's article gets the sheet and nothing around it.
+const showDock = !Astro.url.pathname.startsWith('/embed')
 ---
 
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    {/* The PNGs shipped with the logo and nothing pointed at them: Safari and
-        the Android home screen both ignore an SVG icon. */}
-    <link rel="icon" type="image/svg+xml" href="/vp.svg" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/vp16.png" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/vp64.png" />
-    <link rel="apple-touch-icon" href="/vp128.png" />
+    {/* SVG for the tab, PNG for everything that ignores it (Safari's pinned
+        tabs, the iOS home screen, Android's manifest icons). The manifest is
+        what makes the app installable; the service worker is registered at
+        the bottom of body. */}
+    <link rel="icon" type="image/svg+xml" href="/giftro.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     {/*
@@ -44,6 +51,26 @@ const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : u
     <link rel="stylesheet" href={FONT_HREF} media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href={FONT_HREF} /></noscript>
     <meta name="theme-color" content="#9b5de5" />
+    <meta name="color-scheme" content="dark" />
+    {/*
+      Applies the remembered high-contrast choice before first paint. Inline
+      on purpose: a module would land after the first frame and flash the
+      default theme. It only writes an attribute; index.css does the rest.
+    */}
+    <script is:inline>
+      ;(function () {
+        try {
+          var stored = localStorage.getItem('giftro.contrast.v1')
+          var prefers =
+            window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches
+          if (stored === 'high' || (stored === null && prefers)) {
+            document.documentElement.dataset.contrast = 'high'
+          }
+        } catch (error) {
+          // Storage blocked: the CSS media query still honours the OS setting.
+        }
+      })()
+    </script>
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     {canonicalUrl && <link rel="canonical" href={canonicalUrl.href} />}
@@ -63,5 +90,28 @@ const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : u
   </head>
   <body>
     <slot />
+    {showDock && <UtilityDock client:load />}
+
+    {/*
+      The service worker is registered inline rather than from an island: it
+      has to happen on every page, it costs no React, and there is nothing to
+      wait for. Skipped in dev (localhost) because a worker serving stale shell
+      assets while Vite re-bundles is the classic "why is my change not there";
+      production is https, which is the only place a worker registers anyway.
+    */}
+    <script is:inline>
+      if (
+        'serviceWorker' in navigator &&
+        location.protocol === 'https:' &&
+        location.hostname !== 'localhost' &&
+        location.hostname !== '127.0.0.1'
+      ) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {
+            // No worker is a fine outcome: the site works without one.
+          })
+        })
+      }
+    </script>
   </body>
 </html>

@@ -158,3 +158,43 @@ body {
     animation: none !important;
   }
 }
+
+/*
+ * High contrast (F-140).
+ *
+ * The design is dark with deliberately faint secondary text, so "more
+ * contrast" means lifting the muted greys and the hairline borders, not
+ * inverting anything. Two triggers share the same treatment: the OS setting,
+ * and `data-contrast="high"` on <html>, written by the dock toggle (and
+ * restored before paint by the inline script in Base.astro).
+ *
+ * Matching on `[class*='text-white/']` rather than listing every opacity is
+ * deliberate: this is a blunt reading aid, and the tokens are generated
+ * utilities that change as components do. It never matches `text-white`
+ * itself, so opaque text is untouched, and it cannot match an accent colour.
+ */
+@media (prefers-contrast: more) {
+  [class*='text-white/'] {
+    color: #fff;
+  }
+
+  [class*='border-white/'] {
+    border-color: rgb(255 255 255 / 0.45);
+  }
+
+  :focus-visible {
+    outline-width: 3px;
+  }
+}
+
+:root[data-contrast='high'] [class*='text-white/'] {
+  color: #fff;
+}
+
+:root[data-contrast='high'] [class*='border-white/'] {
+  border-color: rgb(255 255 255 / 0.45);
+}
+
+:root[data-contrast='high'] :focus-visible {
+  outline-width: 3px;
+}

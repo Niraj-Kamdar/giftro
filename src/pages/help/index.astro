@@ -1,0 +1,94 @@
+---
+// F-143: the help index. SSR rather than static because the search is a plain
+// GET form -- `?q=` has to be read per request, and doing it on the server
+// means the page needs no JavaScript at all, which is the right cost for a
+// help page on a slow phone.
+export const prerender = false
+
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import { ArrowRight, Search } from '../../components/icons'
+import { HELP_TOPICS, helpSearch } from '../../lib/help/topics'
+
+const query = Astro.url.searchParams.get('q')?.trim() ?? ''
+const results = helpSearch(query)
+---
+
+<Base
+  title={query ? `Help: ${query} — Giftro` : 'Help centre — Giftro'}
+  description="Getting started, claiming a handle, org badges, minting, Aura, and account recovery."
+  canonical={query ? undefined : '/help'}
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
+      <h1 class="font-display text-3xl font-bold tracking-tight md:text-4xl">HELP CENTRE</h1>
+      <p class="mt-2 font-data text-[11px] tracking-[0.14em] text-white/35">
+        START HERE · SIX TOPICS · SEARCH THE WHOLE TEXT
+      </p>
+
+      <form method="get" action="/help" role="search" class="mt-8 flex gap-2">
+        <label for="help-q" class="sr-only">Search help</label>
+        <div class="cut-sm flex min-h-11 flex-1 items-center gap-2 border border-white/12 bg-black/30 px-3">
+          <Search className="h-3.5 w-3.5 shrink-0 text-white/35" />
+          <input
+            id="help-q"
+            name="q"
+            value={query}
+            placeholder="a handle, minting, recovery…"
+            autocomplete="off"
+            class="min-h-11 min-w-0 flex-1 bg-transparent font-data text-[13px] text-white outline-none placeholder:text-white/35"
+          />
+        </div>
+        <button
+          type="submit"
+          class="cut-sm flex min-h-11 items-center justify-center bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-4 font-display text-[10px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
+        >
+          SEARCH
+        </button>
+      </form>
+
+      <p class="mt-4 font-data text-[10px] tracking-[0.12em] text-white/35">
+        {query
+          ? `${results.length} TOPIC${results.length === 1 ? '' : 'S'} MATCH “${query}”`
+          : `${HELP_TOPICS.length} TOPICS`}
+        {query && <a href="/help" class="ml-3 text-aqua-500 hover:underline">CLEAR</a>}
+      </p>
+
+      <ul class="mt-5 space-y-2">
+        {results.map((topic) => (
+          <li>
+            <a
+              href={`/help/${topic.slug}`}
+              class="cut-sm group flex min-h-14 items-center gap-3 border border-white/10 bg-black/30 px-4 py-3 transition hover:border-aqua-500/40 hover:bg-aqua-500/6"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="block font-display text-[13px] text-white">{topic.title}</span>
+                <span class="block font-data text-[10px] leading-relaxed text-white/45">
+                  {topic.summary}
+                </span>
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-white/30 transition group-hover:text-aqua-500" />
+            </a>
+          </li>
+        ))}
+      </ul>
+
+      {results.length === 0 && (
+        <div class="cut-sm mt-5 border border-white/10 bg-black/30 p-4">
+          <p class="font-data text-[11px] leading-relaxed text-white/55">
+            Nothing matched. Try a shorter phrase, or browse all six topics from{' '}
+            <a href="/help" class="text-aqua-500 hover:underline">the index</a>.
+          </p>
+        </div>
+      )}
+    </main>
+  </div>
+</Base>

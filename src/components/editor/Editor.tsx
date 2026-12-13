@@ -6,7 +6,7 @@
 // cannot save is told so up front instead of filling out a form that fails
 // at the last step.
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AccountControl } from '../account/AccountControl'
 import {
   WalletGateConnect,
@@ -27,6 +27,7 @@ import { avatarSeed, publicQuests } from '../../lib/sheet/view'
 import { deriveCompleteness, type Completeness } from '../../lib/sheet/completeness'
 import { resolveSections } from '../../lib/sheet/sections'
 import type { ProfileSection } from '../../lib/validation/profile'
+import { isEditableTarget, hasOpenModal } from '../../lib/shortcuts'
 import {
   appearanceForSave,
   LAYOUTS,
@@ -47,6 +48,8 @@ import { Choice, ColorField, Field, FormError, PrimaryButton } from '../forms/co
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 import { MintCallout } from '../mint/MintLauncher'
+import { Tour } from '../Tour'
+import type { TourStep } from '../../lib/tour'
 import { AnalyticsPanel } from './AnalyticsPanel'
 import { QuestEditor } from './QuestEditor'
 import { SectionsEditor } from './SectionsEditor'
@@ -155,12 +158,30 @@ function EditorForm({
     [profile, identity],
   )
 
-  const openTab = (next: Tab) => {
+  const openTab = useCallback((next: Tab) => {
     setTab(next)
     // replaceState rather than assigning location.hash: the same link should
     // reopen the same tab, without pushing a history entry per click.
     window.history.replaceState(null, '', `#${next}`)
-  }
+  }, [])
+
+  // F-147: 1-5 switch tabs, matching the order of TABS and the shortcut help.
+  // Ignored while typing, and with a modifier held so ⌘1 stays the browser's.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (isEditableTarget(event.target as HTMLElement | null)) return
+      if (hasOpenModal()) return
+
+      const next = TABS[Number(event.key) - 1]
+      if (!next) return
+      event.preventDefault()
+      openTab(next.id)
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [openTab])
 
   // F-013: derived from the drafts, so the meter moves as you type rather than
   // only after a save -- and it can never disagree with what the form shows.
@@ -184,6 +205,16 @@ function EditorForm({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  // F-142: the tour names a tab per step, so it both highlights and opens it.
+  const [tourStep, setTourStep] = useState<TourStep | null>(null)
+  const handleTourStep = useCallback(
+    (step: TourStep | null) => {
+      setTourStep(step)
+      if (step?.tab) openTab(step.tab as Tab)
+    },
+    [openTab],
+  )
 
   const saveProfile = async (
     patch: Record<string, unknown>,
@@ -313,6 +344,10 @@ function EditorForm({
                 tab === id
                   ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
                   : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
+              } ${
+                tourStep?.tab === id
+                  ? 'ring-2 ring-aqua-500 ring-offset-2 ring-offset-[#04040a]'
+                  : ''
               }`}
             >
               <Icon className="h-3 w-3" />
@@ -323,6 +358,8 @@ function EditorForm({
             </button>
           ))}
         </nav>
+
+        <Tour onStep={handleTourStep} onDone={() => setTourStep(null)} />
 
         {tab === 'identity' && (
           <section>

@@ -120,8 +120,7 @@ export async function notifyOrgRequestDecision(
   const { request, createdProfile } = input
   if (!request.ownerId) return
 
-  const target =
-    (await findProfileByOwnerId(db, request.ownerId)) ?? createdProfile ?? null
+  const target = (await findProfileByOwnerId(db, request.ownerId)) ?? createdProfile ?? null
   if (!target) return
 
   if (request.status === 'APPROVED') {
@@ -154,5 +153,56 @@ export async function notifyProfileMinted(db: D1Database, profile: Profile): Pro
     title: 'Profile minted',
     body: `${profile.handle} is now soulbound on Solana.`,
     href: `/${profile.handle}`,
+  })
+}
+
+/**
+ * F-129: an admin reclaimed the handle. Sent TO the incumbent, after the
+ * rename, so its href is the new handle -- a notice that links to the URL that
+ * no longer belongs to them would be worse than none.
+ */
+export async function notifyHandleReclaimed(
+  db: D1Database,
+  input: { profile: Profile; previousHandle: string },
+): Promise<void> {
+  await notify(db, {
+    profileId: input.profile.id,
+    kind: 'HANDLE_RECLAIMED',
+    title: `Your handle ${input.previousHandle} was reclaimed`,
+    body: `An admin review moved you to giftro.fun/${input.profile.handle}. Your profile, quests and badges are unchanged.`,
+    href: `/${input.profile.handle}`,
+  })
+}
+
+/**
+ * F-130: the two impersonation outcomes that say something to a person.
+ * `DISMISS` says nothing (there is nothing to act on) and `RENAME` already
+ * sent `HANDLE_RECLAIMED` to the renamed profile.
+ */
+export async function notifyImpersonationReview(
+  db: D1Database,
+  input: {
+    profileId: string
+    outcome: 'REQUEST_CHANGE' | 'VERIFY_REAL'
+    /** The impostor's handle for VERIFY_REAL, the recipient's for REQUEST_CHANGE. */
+    handle: string
+  },
+): Promise<void> {
+  const copy =
+    input.outcome === 'REQUEST_CHANGE'
+      ? {
+          title: 'Change your profile',
+          body: `An admin reviewed a report about giftro.fun/${input.handle} and asked you to change the name or bio that impersonates someone.`,
+        }
+      : {
+          title: 'You were verified as the real account',
+          body: `An admin reviewed your report about giftro.fun/${input.handle} and confirmed you are the real one.`,
+        }
+
+  await notify(db, {
+    profileId: input.profileId,
+    kind: 'IMPERSONATION_REVIEW',
+    ...copy,
+    href: `/${input.handle}`,
   })
 }

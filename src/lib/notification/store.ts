@@ -18,6 +18,10 @@ export type NotificationKind =
   | 'ORG_REQUEST_APPROVED'
   | 'ORG_REQUEST_REJECTED'
   | 'PROFILE_MINTED'
+  // F-129/F-130. The CHECK in migration 0023 lists these too; the two must
+  // agree or an insert fails at the database.
+  | 'HANDLE_RECLAIMED'
+  | 'IMPERSONATION_REVIEW'
 
 export type Notification = {
   id: string

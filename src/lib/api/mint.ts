@@ -25,11 +25,7 @@ import type { SessionConfig } from '../auth/session'
 import { requireProfileOwner } from '../auth/ownership'
 import { type ProfileMintWrite, findProfileByHandle, recordProfileMint } from '../db/profile'
 import { findProfileAsset, verifyMintedAsset } from '../mint/das'
-import {
-  DONATION_TIERS,
-  MAX_DONATION_CENTS,
-  isStorableDonation,
-} from '../mint/donation'
+import { DONATION_TIERS, MAX_DONATION_CENTS, isStorableDonation } from '../mint/donation'
 import {
   type MintServerConfig,
   isLikelyAddress,
@@ -38,6 +34,7 @@ import {
 } from '../mint/config'
 import { QUOTE_TTL_SECONDS, fetchSolPrice, usdCentsToLamports } from '../mint/price'
 import { notifyProfileMinted } from '../notification/notify'
+import { screenAddress } from '../db/moderation'
 import { normalizeHandle } from '../validation/handle'
 import { apiError, json, notFound, readJsonBody } from './http'
 
@@ -115,6 +112,21 @@ export async function handlePostMint(
     return json(owned.profile, 200)
   }
 
+  // F-133: the payment boundary. A denylisted wallet is refused before
+  // anything is verified or recorded, and an unreadable list refuses too
+  // (fail closed) -- see lib/moderation/sanctions.ts for why this differs
+  // from the rate limiter's fail-open.
+  const screening = await screenAddress(db, owned.wallet.walletAddress)
+  if (!screening.allowed) {
+    return screening.reason === 'LISTED'
+      ? apiError(403, 'FORBIDDEN', 'This wallet cannot be used for paid minting.')
+      : apiError(
+          503,
+          'MINT_UNAVAILABLE',
+          'Minting is temporarily unavailable. Try again in a moment.',
+        )
+  }
+
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
 
@@ -144,9 +156,7 @@ export async function handlePostMint(
   return json(recorded.profile, 201)
 }
 
-type ResolvedMint =
-  | { ok: true; mint: ProfileMintWrite }
-  | { ok: false; reason: string }
+type ResolvedMint = { ok: true; mint: ProfileMintWrite } | { ok: false; reason: string }
 
 /**
  * The fast path: the client just minted and says what it minted. Cheaper than a
@@ -227,7 +237,11 @@ function mintVerificationError(reason: string): Response {
     RPC_UNAVAILABLE: [503, 'Could not reach Solana to check the mint. Try again in a moment.'],
   }
   const [status, message] = messages[reason] ?? [502, 'Could not verify the mint.']
-  return apiError(status, reason === 'RPC_UNAVAILABLE' ? 'MINT_UNAVAILABLE' : 'MINT_UNVERIFIED', message)
+  return apiError(
+    status,
+    reason === 'RPC_UNAVAILABLE' ? 'MINT_UNAVAILABLE' : 'MINT_UNVERIFIED',
+    message,
+  )
 }
 
 type MintBody = {

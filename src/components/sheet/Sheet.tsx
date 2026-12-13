@@ -2,24 +2,30 @@
 // `/[handle]` route renders and the only thing that knows the panel order.
 
 import { useMemo, useState, type ReactNode } from 'react'
+import type { BadgeOnSheet } from '../../lib/db/badge'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { cardFromProfile } from '../../lib/card/render'
 import { useIsOwner } from '../../hooks/useIsOwner'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import { deriveProgression, pinnedQuests, profileUrl } from '../../lib/sheet/view'
+import { badgeAuraTotal } from '../../lib/validation/badge'
 import { MintCallout } from '../mint/MintLauncher'
-import { BadgeWall, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
+import { IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
+import { BadgeWall } from './badges'
 import { BannerPanel } from './shared'
 import { Shell } from './Shell'
 
 export function Sheet({
   profile: served,
   quests,
+  badges = [],
   nav,
 }: {
   profile: Profile
   quests: Quest[]
+  /** Issued claims, already filtered to claimed and unrevoked. */
+  badges?: BadgeOnSheet[]
   /** Extra top-bar controls. Only /preview uses this, for its sheet switcher. */
   nav?: ReactNode
 }) {
@@ -79,14 +85,14 @@ export function Sheet({
         editHref={tabHref('banner')}
         bannerUrl={profile.bannerUrl}
       />
-      <ProgressionStrip progression={progression} />
+      <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAuraTotal(badges)} />
       <QuestLog
         pinned={pinned}
         total={quests.length}
         totalXp={progression.totalXp}
         editHref={tabHref('quests')}
       />
-      <BadgeWall />
+      <BadgeWall badges={badges} />
       <ShareStrip url={url} card={card} profile={profile} isOwner={isOwner} onMinted={setMinted} />
     </Shell>
   )

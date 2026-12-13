@@ -1,0 +1,157 @@
+---
+// A public badge, addressed by its id. F-062 grows an on-chain verification
+// step here later; today it is the off-chain record plus who issued it.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import { findPublicBadgeById } from '../../lib/db/badge'
+import { badgeAura } from '../../lib/validation/badge'
+
+const badge = await findPublicBadgeById(env.DB, Astro.params.id ?? '')
+
+if (!badge) {
+  Astro.response.status = 404
+}
+
+const shortWallet = (wallet: string) => `${wallet.slice(0, 4)}…${wallet.slice(-4)}`
+const claimed = badge?.status === 'CLAIMED'
+---
+
+{
+  badge ? (
+    <Base
+      title={`${badge.name} — Giftro`}
+      description={`${badge.kind} badge issued by @${badge.issuerHandle} on Giftro.`}
+      noindex={!claimed}
+    >
+      <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+        <div class="pointer-events-none fixed inset-0 z-0">
+          <div class="deco-grid absolute inset-0"></div>
+          <div class="deco-scan absolute inset-0 opacity-40"></div>
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(254,228,64,0.10),transparent_60%)]"></div>
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+        </div>
+
+        <SiteHeader />
+
+        <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+          <a
+            href={`/${badge.issuerHandle}`}
+            class="font-display text-[10px] tracking-[0.2em] text-white/45 hover:text-aqua-500"
+          >
+            &larr; @{badge.issuerHandle}
+          </a>
+
+          <div class="cut edge mt-6 p-px">
+            <div class="cut glass grain relative p-5 md:p-7">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="cut-sm border border-banana-500/45 bg-banana-500/12 px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] text-banana-500">
+                  {badge.kind}
+                </span>
+                <span
+                  class={`cut-sm border px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] ${
+                    claimed
+                      ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
+                      : 'border-white/15 bg-white/6 text-white/60'
+                  }`}
+                >
+                  {badge.status}
+                </span>
+                <span class="font-data text-[10px] text-white/55">
+                  +{badgeAura(badge.kind)} AURA
+                </span>
+              </div>
+
+              <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-4xl">
+                {badge.name}
+              </h1>
+              {badge.description && (
+                <p class="mt-3 max-w-xl text-[14px] leading-relaxed text-white/60">
+                  {badge.description}
+                </p>
+              )}
+
+              <dl class="mt-6 grid gap-x-6 gap-y-3 border-t border-white/8 pt-5 font-data text-[11px] sm:grid-cols-2">
+                <div>
+                  <dt class="text-[9px] tracking-[0.2em] text-white/40">ISSUER</dt>
+                  <dd class="mt-0.5 text-white/80">
+                    <a href={`/${badge.issuerHandle}`} class="hover:text-aqua-500">
+                      @{badge.issuerHandle}
+                    </a>
+                    {badge.issuerVerified && <span class="ml-1.5 text-aqua-500">✓ verified</span>}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[9px] tracking-[0.2em] text-white/40">RECIPIENT</dt>
+                  <dd class="mt-0.5 text-white/80">
+                    {badge.recipientHandle
+                      ? `@${badge.recipientHandle}`
+                      : badge.recipientWallet
+                        ? shortWallet(badge.recipientWallet)
+                        : '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[9px] tracking-[0.2em] text-white/40">ISSUED</dt>
+                  <dd class="mt-0.5 text-white/80">{badge.issuedAt.slice(0, 10)}</dd>
+                </div>
+                <div>
+                  <dt class="text-[9px] tracking-[0.2em] text-white/40">CLAIMED</dt>
+                  <dd class="mt-0.5 text-white/80">
+                    {badge.claimedAt ? badge.claimedAt.slice(0, 10) : 'not yet'}
+                  </dd>
+                </div>
+              </dl>
+
+              {badge.note && (
+                <p class="mt-5 border-l-2 border-banana-500/50 pl-3 font-data text-[11px] leading-relaxed text-white/55">
+                  {badge.note}
+                </p>
+              )}
+
+              {badge.mintAddress && (
+                <p class="mt-5 font-data text-[10px] text-white/40">
+                  ON-CHAIN · {badge.mintAddress}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {badge.status === 'PENDING' && (
+            <p class="mt-4 text-center font-data text-[11px] text-white/55">
+              Not claimed yet.{' '}
+              <a href="/claim" class="text-aqua-500 hover:text-white">
+                The wallet it was issued to claims it here.
+              </a>
+            </p>
+          )}
+        </main>
+      </div>
+    </Base>
+  ) : (
+    <Base title="Not found — Giftro" description="No badge at this address." noindex>
+      <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+        <div class="pointer-events-none fixed inset-0 z-0">
+          <div class="deco-grid absolute inset-0"></div>
+          <div class="deco-scan absolute inset-0 opacity-40"></div>
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+        </div>
+        <SiteHeader />
+        <main class="relative z-10 mx-auto max-w-3xl px-4 py-24 text-center md:px-6">
+          <p class="font-display text-[11px] tracking-[0.2em] text-white/40">404</p>
+          <h1 class="mt-3 font-display text-2xl font-bold tracking-tight text-white">
+            No badge at this address.
+          </h1>
+          <a
+            href="/"
+            class="mt-6 inline-block font-display text-[10px] tracking-[0.2em] text-aqua-500 hover:text-white"
+          >
+            &larr; BACK TO GIFTRO
+          </a>
+        </main>
+      </div>
+    </Base>
+  )
+}

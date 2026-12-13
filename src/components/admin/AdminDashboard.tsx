@@ -12,15 +12,16 @@ import { lazy, Suspense, useState } from 'react'
 import { BlogPosts } from './BlogPosts'
 import { OrgQueue } from './OrgQueue'
 import { StatsOverview } from './StatsOverview'
+import { OrgVerification } from '../org/OrgVerification'
 import type { OrgRequest } from '../../lib/db/orgRequest'
 
 const ProfileGrid = lazy(() =>
   import('./ProfileGrid').then((module) => ({ default: module.ProfileGrid })),
 )
 
-type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS'
+type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS' | 'ORGS'
 
-const TABS: readonly Tab[] = ['ORG QUEUE', 'PROFILES', 'OVERVIEW', 'BLOGS']
+const TABS: readonly Tab[] = ['ORG QUEUE', 'PROFILES', 'OVERVIEW', 'BLOGS', 'ORGS']
 
 export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
   const [tab, setTab] = useState<Tab>('ORG QUEUE')
@@ -53,6 +54,7 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       )}
       {tab === 'OVERVIEW' && <StatsOverview />}
       {tab === 'BLOGS' && <BlogPosts />}
+      {tab === 'ORGS' && <OrgVerification />}
     </div>
   )
 }

@@ -21,6 +21,12 @@ export type ApiErrorCode =
   | 'UNAUTHORIZED'
   /** The connected wallet already owns a profile — one per wallet. */
   | 'ALREADY_HAS_PROFILE'
+  /** The named row already exists (a template name, an org member). */
+  | 'ALREADY_EXISTS'
+  /** This template was already issued to this recipient. */
+  | 'ALREADY_ISSUED'
+  /** The badge is not in a state that can be claimed (already claimed, revoked, or no profile). */
+  | 'NOT_CLAIMABLE'
   /** Minting is not configured on this deployment, or its price feed is down. */
   | 'MINT_UNAVAILABLE'
   /** The chain does not agree the claimed asset is a mint of this profile. */

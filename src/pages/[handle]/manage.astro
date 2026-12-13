@@ -1,0 +1,39 @@
+---
+// The org console. SSR because it reads the profile from D1, and because the
+// page-level half of the gate needs the session cookie.
+//
+// The gate below only sends away a visitor whose cookie already proves they
+// are neither the owner nor a member. The real gate is `requireOrgAccess` in
+// the API handlers; this just avoids rendering a console nobody can use.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import { OrgConsole } from '../../components/org/OrgConsole'
+import { sessionConfigFromEnv, verifyRequestSession } from '../../lib/auth/session'
+import { findOrgMember } from '../../lib/db/badge'
+import { findProfileByHandle } from '../../lib/db/profile'
+import { normalizeHandle } from '../../lib/validation/handle'
+
+const handle = normalizeHandle(Astro.params.handle ?? '')
+const profile = await findProfileByHandle(env.DB, handle)
+
+if (!profile) {
+  return Astro.redirect(`/${handle}`, 302)
+}
+
+const session = await verifyRequestSession(Astro.request, sessionConfigFromEnv(env))
+
+// A signed-in stranger gets the sheet, not a console. Signed-out visitors stay:
+// the owner or a member may be about to sign in here.
+if (session && profile.ownerId !== null && profile.ownerId !== session.address) {
+  const member = await findOrgMember(env.DB, profile.id, session.address)
+  if (!member) return Astro.redirect(`/${handle}`, 302)
+}
+---
+
+<Base title={`Managing ${profile.displayName} — Giftro`} noindex>
+  {/* client:only — the console is a wallet-gated set of forms, worth nothing
+      to a crawler and only usable after a sign-in. */}
+  <OrgConsole profile={profile} client:only="react" />
+</Base>

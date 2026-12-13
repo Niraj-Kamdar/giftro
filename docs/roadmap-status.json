@@ -58,6 +58,7 @@
     "F-060",
     "F-061",
     "F-062",
+    "F-063",
     "F-064",
     "F-065",
     "F-066",
@@ -78,6 +79,10 @@
     "F-087",
     "F-088",
     "F-089",
+    "F-092",
+    "F-093",
+    "F-100",
+    "F-102",
     "F-103",
     "F-105",
     "F-106",
@@ -233,6 +238,10 @@
     "F-034": "Waves, hashed invite codes, redemption and admin APIs exist; the AdminDashboard tab to issue them is not built.",
     "F-035": "Tokens, /recover, single-use verification and the outbox are built; no email is sent and the address is unverified.",
     "F-124": "The sandbox seam and docs exist (flags, configurable SDK base URL); no hosted sandbox, fixture serving or sandbox key scope is built.",
-    "X-116": "A scheduled uptime probe runs against the deployed site; paging, a status page and error tracking are not provisioned."
+    "X-116": "A scheduled uptime probe runs against the deployed site; paging, a status page and error tracking are not provisioned.",
+    "F-095": "The mint dialog and sheet carry cluster warnings; the org console minting surface does not.",
+    "F-097": "Profile minting records the full funnel; badge minting is not instrumented.",
+    "F-098": "The on-ramp seam and admin setting exist; no provider is configured, so no card payment is possible.",
+    "F-101": "SNS names resolve and render on the badge recipient, but not on the sheet, settings or org console."
   }
 }

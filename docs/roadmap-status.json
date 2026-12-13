@@ -65,9 +65,11 @@
     "F-116",
     "F-117",
     "F-118",
+    "F-119",
     "F-120",
     "F-121",
     "F-122",
+    "F-123",
     "F-125",
     "F-126",
     "F-127",
@@ -162,6 +164,7 @@
     "F-049": "The public weekly digest page is built; the newsletter does not send (no email provider is bound).",
     "F-034": "Waves, hashed invite codes, redemption and admin APIs exist; the AdminDashboard tab to issue them is not built.",
     "F-035": "Tokens, /recover, single-use verification and the outbox are built; no email is sent and the address is unverified.",
-    "F-041": "The org page shows stats, badge templates and recent quests; the member roster is not shown."
+    "F-041": "The org page shows stats, badge templates and recent quests; the member roster is not shown.",
+    "F-124": "The sandbox seam and docs exist (flags, configurable SDK base URL); no hosted sandbox, fixture serving or sandbox key scope is built."
   }
 }

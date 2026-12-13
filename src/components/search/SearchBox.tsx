@@ -13,7 +13,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowRight, Loader2, Search, Sparkles, X } from '../icons'
 import { Avatar } from '../sheet/avatar'
-import { api } from '../../lib/api/client'
+import { api, type ApiResult } from '../../lib/api/client'
 import { useHandleCheck, type HandleCheckState } from '../../hooks/useHandleCheck'
 import { HANDLE_REJECTION_MESSAGES } from '../../lib/validation/handle'
 
@@ -112,8 +112,32 @@ export function SearchBox({
   // The key of the request the panel currently represents. A response for an
   // older query (or an older kind/sort) is dropped rather than painted.
   const requestKeyRef = useRef('')
+  // Page 2, fetched on intent (hovering or focusing "load more") rather than
+  // eagerly, so a search nobody expands still costs one request. Keyed by the
+  // full URL, so a stale entry can never answer a different query.
+  const moreCacheRef = useRef(new Map<string, Promise<ApiResult<SearchPayload>>>())
+  // Profiles whose HTML has already been prefetched. A Set rather than a DOM
+  // query: a prefetch link is appended once and then left alone.
+  const prefetchedRef = useRef(new Set<string>())
   const id = useId()
   const [check] = useHandleCheck(query)
+
+  // Astro's own prefetch script binds its hover strategy to the anchors that
+  // exist at page load, so a result rendered after a search would never get
+  // one. This is the small fallback for exactly those links: a <link
+  // rel="prefetch"> the browser fetches at idle priority, deduped per handle.
+  // Focus is covered too, so keyboard navigation warms the same page.
+  const prefetchProfile = (handle: string) => {
+    if (typeof document === 'undefined') return
+    const href = `/${encodeURIComponent(handle)}`
+    if (prefetchedRef.current.has(href)) return
+    prefetchedRef.current.add(href)
+    const link = document.createElement('link')
+    link.rel = 'prefetch'
+    link.href = href
+    link.as = 'document'
+    document.head.appendChild(link)
+  }
 
   // A saved search opens as /app?q=…&kind=…&sort=…, so the box adopts those on
   // mount. In an effect rather than the initial state: this component also
@@ -136,9 +160,13 @@ export function SearchBox({
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
     const trimmed = query.trim()
     const key = `${trimmed}\u0000${kind}\u0000${sort}`
     requestKeyRef.current = key
+    // A new query invalidates every prefetched page: they are keyed by URL, so
+    // they could never be served, but keeping them only grows the map.
+    moreCacheRef.current.clear()
 
     if (!trimmed) {
       // Deferred rather than set synchronously: an effect that sets state on
@@ -163,7 +191,9 @@ export function SearchBox({
           page: '1',
           pageSize: String(PAGE_SIZE),
         })
-        const result = await api.get<SearchPayload>(`/api/search?${params}`)
+        const result = await api.get<SearchPayload>(`/api/search?${params}`, {
+          signal: controller.signal,
+        })
         if (cancelled || requestKeyRef.current !== key) return
         if (!result.ok) {
           setHits([])
@@ -182,24 +212,46 @@ export function SearchBox({
     return () => {
       cancelled = true
       clearTimeout(timer)
+      // Superseded keystrokes stop costing a request and a response body.
+      controller.abort()
     }
   }, [query, kind, sort])
 
-  const loadMore = () => {
+  /** The next page's URL, or null when there is nothing more to load. */
+  const nextPageUrl = (): string | null => {
     const trimmed = query.trim()
-    if (!trimmed || !meta || loadingMore || meta.page >= meta.pageCount) return
+    if (!trimmed || !meta || meta.page >= meta.pageCount) return null
+    const params = new URLSearchParams({
+      q: trimmed,
+      kind,
+      sort,
+      page: String(meta.page + 1),
+      pageSize: String(PAGE_SIZE),
+    })
+    return `/api/search?${params}`
+  }
+
+  /**
+   * Intent, not eagerness: the request starts when a pointer or a focus lands
+   * on "load more", so the common case -- a search that is read and left --
+   * still sends exactly one request.
+   */
+  const prefetchMore = () => {
+    const url = nextPageUrl()
+    if (!url || moreCacheRef.current.has(url)) return
+    moreCacheRef.current.set(url, api.get<SearchPayload>(url))
+  }
+
+  const loadMore = () => {
+    const url = nextPageUrl()
+    if (!url || loadingMore) return
 
     const key = requestKeyRef.current
     setLoadingMore(true)
     void (async () => {
-      const params = new URLSearchParams({
-        q: trimmed,
-        kind,
-        sort,
-        page: String(meta.page + 1),
-        pageSize: String(PAGE_SIZE),
-      })
-      const result = await api.get<SearchPayload>(`/api/search?${params}`)
+      const prefetched = moreCacheRef.current.get(url)
+      moreCacheRef.current.delete(url)
+      const result = prefetched ? await prefetched : await api.get<SearchPayload>(url)
       setLoadingMore(false)
       if (requestKeyRef.current !== key || !result.ok) return
 
@@ -447,8 +499,14 @@ export function SearchBox({
                     href={`/${row.hit.handle}`}
                     aria-label={`Open ${row.hit.displayName}'s giftro at ${row.hit.handle}`}
                     aria-current={isActive(index) ? 'true' : undefined}
-                    onMouseEnter={() => setActive(index)}
-                    onFocus={() => setActive(index)}
+                    onMouseEnter={() => {
+                      setActive(index)
+                      prefetchProfile(row.hit.handle)
+                    }}
+                    onFocus={() => {
+                      setActive(index)
+                      prefetchProfile(row.hit.handle)
+                    }}
                     className={`group flex items-center gap-3 border-b border-white/8 px-3 py-2.5 transition last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aqua-500 ${
                       isActive(index) ? 'bg-white/6' : ''
                     }`}
@@ -530,6 +588,8 @@ export function SearchBox({
                     <button
                       type="button"
                       onClick={loadMore}
+                      onMouseEnter={prefetchMore}
+                      onFocus={prefetchMore}
                       disabled={loadingMore}
                       className="inline-flex min-h-9 items-center gap-1 text-aqua-500 transition hover:text-white disabled:opacity-50"
                     >

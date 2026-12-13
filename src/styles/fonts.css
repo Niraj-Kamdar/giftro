@@ -1,0 +1,52 @@
+/*
+ * The two families the site draws with, self-hosted.
+ *
+ * Subset from the same TTFs the OG renderer reads (public/fonts), over the
+ * Latin range Google Fonts calls `latin` plus the arrows and box glyphs the
+ * sheet itself uses. Anything outside it -- a display name in Cyrillic or
+ * kana -- falls through to the family's own fallback, exactly as it did when
+ * the fonts came from fonts.gstatic.com with the same subsetting.
+ *
+ * Why self-host at all: the old <link> was a cross-origin CSS request that
+ * blocked first paint (hence the `media="print" onload` hack), and the font
+ * files behind it were discovered only after that CSS parsed. Here the faces
+ * are in the site's own stylesheet and the regular weights are preloaded by
+ * Base.astro, so the request order is one origin, one round trip earlier.
+ *
+ * Weight ranges map the four static faces onto the five weights the design
+ * asks for: 500 draws with 400, 600 with 700. That is the closest available
+ * pair rather than a synthetic in-between, and it is why the ranges are
+ * declared rather than a single weight per face.
+ */
+
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/chakra-petch-400-0f9e0c2a.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url('/fonts/chakra-petch-700-8331a854.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-400-58eed335.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-700-b9ed4e65.woff2') format('woff2');
+}

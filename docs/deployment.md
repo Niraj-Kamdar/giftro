@@ -909,3 +909,24 @@ tables.
 
 The same commands take `--local` for the dev database. Keep backups off the
 machine that holds the only copy of the database.
+
+## 11. Streaming SSR for the sheet: evaluated, not enabled
+
+X-104 asked whether the sheet should stream. Measured on the local dev server
+(warm, local D1): `/<handle>` is **17.5 ms to first byte and 17.6 ms total**
+for a 213 KB sheet, and the 304 path is 10.8 ms with no body. TTFB is already
+the whole document, so nothing is streaming today and there is very little to
+win by making it.
+
+The page awaits three stages before it can render: profile + quests (one D1
+batch), the Aura sources (one parallel round), then similar profiles. The
+above-the-fold sheet needs the first two — level, meter and breakdown are in
+the header — and the ETag needs the quests before any header can be sent. So
+streaming could only defer the similar-profiles rail and the history chart.
+Astro's server islands would do exactly that, but each deferred island is
+another request, another hydration and another render on a page whose whole
+job is a fast first paint, to save a couple of milliseconds of D1. A streamed
+response also gives up the ability to turn a late failure into a 500 page.
+
+Decision: **not enabled**. Revisit if a section acquires a genuinely slow
+source (an external API, a large render) rather than a local query.

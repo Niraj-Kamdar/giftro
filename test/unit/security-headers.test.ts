@@ -37,15 +37,18 @@ describe('securityHeaders', () => {
     expect(directive(csp, 'script-src')).toContain("'wasm-unsafe-eval'")
     expect(directive(csp, 'style-src')).toContain("'unsafe-inline'")
 
-    // Privy, the Solana RPC, CoinGecko and Google Fonts.
+    // Privy, the Solana RPC and CoinGecko.
     expect(directive(csp, 'script-src')).toContain('https://*.privy.io')
     expect(directive(csp, 'connect-src')).toContain('https://*.privy.io')
     expect(directive(csp, 'connect-src')).toContain('https://*.helius-rpc.com')
     expect(directive(csp, 'connect-src')).toContain('https://*.solana.com')
     expect(directive(csp, 'connect-src')).toContain('https://*.coingecko.com')
-    expect(directive(csp, 'style-src')).toContain('https://fonts.googleapis.com')
-    expect(directive(csp, 'font-src')).toContain('https://fonts.gstatic.com')
     expect(directive(csp, 'frame-src')).toContain('https://*.privy.io')
+
+    // Every font is self-hosted now, so no Google Fonts origin is allowed.
+    expect(directive(csp, 'style-src')).not.toContain('fonts.googleapis.com')
+    expect(directive(csp, 'font-src')).not.toContain('fonts.gstatic.com')
+    expect(directive(csp, 'font-src')).toContain("'self'")
   })
 
   it('does not ship the dev escapes to production', () => {

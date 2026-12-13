@@ -8,9 +8,8 @@ import { env } from 'cloudflare:workers'
 import Base from '../layouts/Base.astro'
 import { Sheet } from '../components/sheet/Sheet'
 import Unclaimed from '../components/Unclaimed.astro'
-import { findProfileByHandle } from '../lib/db/profile'
+import { findProfileWithQuestsByHandle } from '../lib/db/profile'
 import { findAliasTarget } from '../lib/db/account'
-import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
 import { ledgerAuraByProfile } from '../lib/db/auraLedger'
@@ -19,7 +18,12 @@ import DiscoveryList from '../components/discovery/DiscoveryList.astro'
 import { baseAuraFromAccounts } from '../lib/aura/score'
 import { listLedger } from '../lib/aura/vouchStore'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
-import { pendingPublishAt, profileEtag, publicQuests } from '../lib/sheet/view'
+import {
+  pendingPublishAt,
+  profileEtag,
+  publicQuests,
+  sheetCacheHeaders,
+} from '../lib/sheet/view'
 
 const requested = Astro.params.handle ?? ''
 const handle = normalizeHandle(requested)
@@ -30,7 +34,10 @@ if (requested !== handle && validateHandle(handle).ok) {
   return Astro.redirect(`/${handle}`, 301)
 }
 
-const profile = await findProfileByHandle(env.DB, handle)
+// One D1 round trip for the profile and its quests: the quest statement
+// resolves the profile by handle itself, so the two go out as one batch.
+const sheet = await findProfileWithQuestsByHandle(env.DB, handle)
+const profile = sheet?.profile ?? null
 
 // F-032: a renamed profile's old URL keeps working. Checked only on a miss, so
 // a live profile always wins over an alias, and 301 because the move is
@@ -48,13 +55,13 @@ if (!profile) {
 // `rev` is bumped by every write that changes what this profile renders,
 // quests included, so it is a complete version stamp for the page. Turning it
 // into an ETag is what makes a repeat visit a 304 instead of a re-render, and
-// it is why the schema carries the column at all.
-const CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=600'
+// it is why the schema carries the column at all. The cache policy lives beside
+// the tag in view.ts so the 304 and the 200 can never disagree about it.
 
 // F-009, F-011: the sheet shows what is published. The full list is read once
 // here because the page also needs to know whether anything is scheduled --
 // the ETag cannot answer that, and a second query would.
-const allQuests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+const allQuests = sheet?.quests ?? []
 const quests = publicQuests(allQuests)
 // Folded into the ETag, not just the cache header: after a scheduled quest
 // fires the page changes with no write, so the tag has to stop matching.
@@ -65,18 +72,19 @@ if (profile) {
     ? `W/"${profile.handle}-${profile.rev}-${nextPublish}"`
     : profileEtag(profile)
 
+  const cacheHeaders = sheetCacheHeaders(etag)
+
   if (Astro.request.headers.get('if-none-match') === etag) {
-    return new Response(null, {
-      status: 304,
-      headers: { ETag: etag, 'Cache-Control': CACHE_CONTROL },
-    })
+    // The 304 keeps the same headers as the 200 -- ETag so the next request can
+    // match again, and the CDN pair so the revalidated response is re-cached
+    // rather than merely not re-sent.
+    return new Response(null, { status: 304, headers: cacheHeaders })
   }
 
   // Sheets are ungated and public, so the edge may hold them; the browser
   // revalidates every time and gets a body-less 304 when nothing moved. An
   // edit shows up immediately for its author because `rev` moved.
-  Astro.response.headers.set('ETag', etag)
-  Astro.response.headers.set('Cache-Control', CACHE_CONTROL)
+  for (const [name, value] of cacheHeaders) Astro.response.headers.set(name, value)
 }
 
 // Every Aura source the sheet renders, read in one round trip. Each one is
@@ -199,9 +207,15 @@ const oembedHref = profile
   can be spoofed. The server dedupes per visitor per day, so the ceiling on
   what one caller can inflate is one row.
 */}
-<script>
+<script data-astro-rerun>
   import { installSheetAnalytics } from '../lib/analytics/beacon'
 
-  installSheetAnalytics()
+  // ClientRouter swaps the document without a reload, so this runs again on
+  // every sheet it lands on. Uninstall the previous listeners first, or each
+  // navigation would add another click handler and emit the click twice.
+  /** @type {Window & { __giftroSheetAnalytics?: () => void }} */
+  const sheetWindow = window
+  sheetWindow.__giftroSheetAnalytics?.()
+  sheetWindow.__giftroSheetAnalytics = installSheetAnalytics()
 </script>
 

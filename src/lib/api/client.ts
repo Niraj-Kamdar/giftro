@@ -56,6 +56,7 @@ async function send<T>(
   method: string,
   path: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<ApiResult<T>> {
   let response: Response
   try {
@@ -64,6 +65,9 @@ async function send<T>(
       credentials: 'same-origin',
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // Only a caller that supersedes its own request (search, as you type)
+      // needs this; everything else leaves it undefined.
+      signal,
     })
   } catch {
     return {
@@ -103,7 +107,8 @@ async function send<T>(
 }
 
 export const api = {
-  get: <T>(path: string) => send<T>('GET', path),
+  get: <T>(path: string, options?: { signal?: AbortSignal }) =>
+    send<T>('GET', path, undefined, options?.signal),
   post: <T>(path: string, body: unknown) => send<T>('POST', path, body),
   patch: <T>(path: string, body: unknown) => send<T>('PATCH', path, body),
   // DELETE can carry a body (unlike GET/HEAD), and unblocking needs to name

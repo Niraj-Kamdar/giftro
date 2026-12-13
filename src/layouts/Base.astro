@@ -1,6 +1,8 @@
 ---
 import '../index.css'
 import '../styles/sheet.css'
+import '../styles/fonts.css'
+import { ClientRouter } from 'astro:transitions'
 import { UtilityDock } from '../components/UtilityDock'
 
 interface Props {
@@ -17,9 +19,6 @@ interface Props {
 
 const { title, description, image, canonical, noindex, ogType = 'website' } = Astro.props
 
-const FONT_HREF =
-  'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&display=swap'
-
 const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
 
 // The floating dock is site chrome, so the embeddable widget opts out: an
@@ -31,6 +30,18 @@ const showDock = !Astro.url.pathname.startsWith('/embed')
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {/*
+      Client-side navigation between pages, with the browser's own View
+      Transitions where it has them. The site is multi-page by design (each
+      sheet has its own URL), but moving from a sheet to a search result and
+      back is the common path and used to be a full document load each way.
+      Astro's own viewtransitions.css turns the animation off under
+      prefers-reduced-motion, and the router still swaps the document without
+      animating there -- the preference removes motion, not navigation.
+      ClientRouter also turns on Astro's prefetch script, which warms a link
+      on hover/focus before it is clicked.
+    */}
+    <ClientRouter />
     {/* SVG for the tab, PNG for everything that ignores it (Safari's pinned
         tabs, the iOS home screen, Android's manifest icons). The manifest is
         what makes the app installable; the service worker is registered at
@@ -39,17 +50,35 @@ const showDock = !Astro.url.pathname.startsWith('/embed')
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     {/*
-      Loaded async rather than as a plain stylesheet: a cross-origin CSS fetch
-      blocks first paint, and a sheet's content is already in the HTML. The
-      `display=swap` in the URL means text draws in the fallback face straight
-      away and reflows once the real one lands.
+      The faces themselves are declared in styles/fonts.css and served from
+      /fonts, so there is no third-party CSS round trip to hide from the parser
+      any more. Preloading the two weights first paint actually uses starts the
+      font fetch beside the stylesheet rather than after it; `crossorigin` is
+      required for a font even on the same origin, and a preload whose
+      attributes differ from the real request is a wasted fetch.
     */}
-    <link rel="preload" as="style" href={FONT_HREF} />
-    <link rel="stylesheet" href={FONT_HREF} media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href={FONT_HREF} /></noscript>
+    <link
+      rel="preload"
+      href="/fonts/chakra-petch-400-0f9e0c2a.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/fonts/chakra-petch-700-8331a854.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/fonts/jetbrains-mono-400-58eed335.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
     <meta name="theme-color" content="#9b5de5" />
     <meta name="color-scheme" content="dark" />
     {/*

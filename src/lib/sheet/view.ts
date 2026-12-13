@@ -390,3 +390,34 @@ export function profileUrl(handle: string, origin: string = SITE_HOST): string {
 export function profileEtag(profile: Pick<Profile, 'handle' | 'rev'>): string {
   return `W/"${profile.handle}-${profile.rev}"`
 }
+
+/**
+ * What a browser is allowed to do with a sheet: nothing but revalidate. The
+ * body is one `rev` away from being wrong, so a fresh copy is never served from
+ * the browser's own cache without asking.
+ */
+export const SHEET_CACHE_CONTROL = 'public, max-age=0, must-revalidate'
+
+/**
+ * What the edge is allowed to do: a minute fresh, then ten minutes of serving
+ * the old body while it fetches a new one in the background. Short freshness is
+ * the point -- an edit is visible almost immediately -- and the long stale
+ * window is what keeps a popular sheet from re-rendering on every request.
+ */
+export const SHEET_CDN_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=600'
+
+/**
+ * The headers both the 200 and the 304 of a sheet carry.
+ *
+ * One function, so the two responses cannot drift: a 304 without the CDN
+ * directive would be revalidated but never re-cached, and a 200 without the
+ * ETag could never become a 304. The ETag is the caller's, because a scheduled
+ * quest folds a publish time into it.
+ */
+export function sheetCacheHeaders(etag: string): Headers {
+  const headers = new Headers()
+  headers.set('ETag', etag)
+  headers.set('Cache-Control', SHEET_CACHE_CONTROL)
+  headers.set('Cloudflare-CDN-Cache-Control', SHEET_CDN_CACHE_CONTROL)
+  return headers
+}

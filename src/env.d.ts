@@ -33,6 +33,14 @@ declare global {
        * `ASSETS`, and this one is what the adapter's entrypoint fetches.
        */
       ASSETS: Fetcher
+      /**
+       * The Cloudflare Images binding. The adapter injects it when the image
+       * service is the binding-based one (the default), but `wrangler types`
+       * only sees `wrangler.jsonc`, where an injected binding never appears --
+       * hence the optional declaration. Absent means `/media` serves the
+       * original bytes, which is what local dev and the tests do.
+       */
+      IMAGES?: import('./lib/media/variants').ImagesBindingLike
     }
   }
 

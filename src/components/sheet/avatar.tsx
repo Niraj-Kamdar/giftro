@@ -6,6 +6,7 @@
 // or an account menu pays for the portrait and nothing else.
 
 import { useState, type ReactNode } from 'react'
+import { AVATAR_WIDTH, mediaVariant } from '../../lib/media/variants'
 import { GlyphArt } from './glyph'
 
 export function Avatar({
@@ -79,7 +80,14 @@ export function Avatar({
       <div className="hex absolute inset-[19%] overflow-hidden bg-black">
         {showImage ? (
           <img
-            src={src!}
+            // An uploaded portrait can be megabytes; the hex never shows more
+            // than 176 CSS px. The variant is served by /media through the
+            // Images binding when the deployment has one, and is the original
+            // URL's bytes when it does not -- so this is a hint, not a
+            // dependency. 1x/2x rather than a fixed width keeps a small screen
+            // from downloading the retina one.
+            src={mediaVariant(src!)}
+            srcSet={`${mediaVariant(src!, AVATAR_WIDTH / 2)} 1x, ${mediaVariant(src!, AVATAR_WIDTH)} 2x`}
             alt=""
             className="h-full w-full object-cover"
             loading="lazy"

@@ -251,10 +251,25 @@ export function renderTextOnly(
   }
 }
 
+/**
+ * The drawing buffer the GIF encoder renders into.
+ *
+ * `OffscreenCanvas` where the browser has one: the export draws hundreds of
+ * frames into this and only ever reads pixels back out of it, so it never
+ * needs to be in the document. The DOM canvas stays as the fallback (and is
+ * what jsdom gives the tests), and the context is typed as the 2D context the
+ * renderer already speaks so callers do not have to know which one they got.
+ */
 export function createOffscreenCanvas(width: number, height: number): {
-  canvas: HTMLCanvasElement
+  canvas: HTMLCanvasElement | OffscreenCanvas
   ctx: CanvasRenderingContext2D
 } {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const canvas = new OffscreenCanvas(width, height)
+    const ctx = canvas.getContext('2d')
+    if (ctx) return { canvas, ctx: ctx as unknown as CanvasRenderingContext2D }
+  }
+
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

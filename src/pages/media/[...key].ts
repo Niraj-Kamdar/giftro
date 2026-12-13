@@ -5,4 +5,4 @@ import { handleGetMedia } from '../../lib/api/media'
 export const prerender = false
 
 export const GET: APIRoute = ({ params, request }) =>
-  handleGetMedia(env.MEDIA, params.key ?? '', request)
+  handleGetMedia(env.MEDIA, params.key ?? '', request, env.IMAGES)

@@ -4,10 +4,9 @@
  * The CSP is a pragmatic allowlist, not a tight one, because three things on
  * this site genuinely need room:
  *
- * - Astro emits inline hydration scripts and inline styles, and the font
- *   stylesheet in `Base.astro` uses an inline `onload` handler, so
+ * - Astro emits inline hydration scripts and inline styles, so
  *   `script-src`/`style-src` need `'unsafe-inline'` today. Removing it means
- *   hashes or nonces threaded through Astro's output and that handler rewritten.
+ *   hashes or nonces threaded through Astro's output.
  * - Privy (embedded wallets) loads and frames its own origin, hence
  *   `https://*.privy.io` in script/connect/frame.
  * - The wallet stack and the GIF exporter use WebAssembly, which needs
@@ -15,8 +14,8 @@
  *
  * What must be tightened later:
  *
- * - Drop `'unsafe-inline'` from `script-src` once the font `onload` hack is
- *   replaced (X-066) and Astro is run with a CSP nonce or hash.
+ * - Drop `'unsafe-inline'` from `script-src` once Astro is run with a CSP
+ *   nonce or hash.
  * - Narrow `img-src https:` to the origins actually used once avatars are
  *   uploaded rather than seeded.
  * - Add `require-trusted-types-for 'script'` if the React surface ever starts
@@ -64,7 +63,7 @@ export function securityHeaders({
 
   const scriptSrc = [
     "'self'",
-    // Astro's inline hydration scripts, plus the inline font `onload`.
+    // Astro's inline hydration scripts.
     "'unsafe-inline'",
     // WASM compilation for the wallet stack and gif.js/gifsicle. Not `eval`.
     "'wasm-unsafe-eval'",
@@ -97,10 +96,10 @@ export function securityHeaders({
     "form-action 'self'",
     "manifest-src 'self'",
     `script-src ${scriptSrc.join(' ')}`,
-    // Tailwind and Astro both emit inline <style>; the display fonts come from
-    // Google Fonts, and the OG renderer's TTFs are self-hosted under /fonts.
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
-    `font-src 'self' data: https://fonts.gstatic.com`,
+    // Tailwind and Astro both emit inline <style>. Every font is self-hosted
+    // under /fonts now, so neither Google Fonts origin is needed.
+    `style-src 'self' 'unsafe-inline'`,
+    `font-src 'self' data:`,
     "img-src 'self' data: blob: https:",
     `connect-src ${connectSrc.join(' ')}`,
     `frame-src 'self' ${PRIVY}`,

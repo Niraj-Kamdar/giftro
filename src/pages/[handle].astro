@@ -11,6 +11,8 @@ import Unclaimed from '../components/Unclaimed.astro'
 import { findProfileByHandle } from '../lib/db/profile'
 import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
+import { listLinkedAccountsByProfileId } from '../lib/db/aura'
+import { baseAuraFromAccounts } from '../lib/aura/score'
 import { profileEtag } from '../lib/sheet/view'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
 
@@ -51,6 +53,10 @@ if (profile) {
 const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
 // Claimed badges only; a pending claim is not on the sheet yet.
 const badges = profile ? await listBadgesByProfileId(env.DB, profile.id) : []
+// Base Aura is derived here, from the raw signals, exactly as the level meter
+// derives quest and badge Aura. The stored `score` column is never read.
+const linkedAccounts = profile ? await listLinkedAccountsByProfileId(env.DB, profile.id) : []
+const baseAura = baseAuraFromAccounts(linkedAccounts)
 
 // Lookups normalise but do not validate: an unclaimable handle is a 404, not a
 // 400, so the response never reveals which handles are reserved.
@@ -99,7 +105,7 @@ const oembedHref = profile
           in it randomises before mount. Not client:idle either: the banner
           canvas is the first thing on the page and only animates after mount,
           so deferring hydration would leave the hero blank on a busy thread. */}
-      <Sheet profile={profile} quests={quests} badges={badges} client:load />
+      <Sheet profile={profile} quests={quests} badges={badges} baseAura={baseAura} client:load />
     </Base>
   ) : (
     <Base title={title} description={description} noindex>

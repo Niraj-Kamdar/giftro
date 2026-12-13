@@ -13,22 +13,25 @@
 // `requireProfileOwner`. This page only ever renders the profile the cookie
 // already owns.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AccountControl } from '../account/AccountControl'
 import {
   ArrowLeft,
   ArrowUpRight,
   Check,
   Copy,
+  Github,
   Loader2,
   LogOut,
   Mail,
   Pencil,
   Save,
   Share2,
+  Sparkles,
   Trash2,
   User,
   Wallet,
+  X,
 } from '../icons'
 import { Avatar } from '../sheet/avatar'
 import { Wordmark } from '../Wordmark'
@@ -44,6 +47,27 @@ import {
   type ChecklistStored,
 } from '../../lib/onboarding/checklist'
 import { avatarSeed, formatMonth } from '../../lib/sheet/view'
+import type { AuraAccountView, AuraRefreshError, AuraState } from '../../lib/aura/accounts'
+
+/** One phrasing per refresh outcome, shared by every account row. */
+const AURA_ERROR_TEXT: Record<AuraRefreshError['reason'], string> = {
+  INVALID_USERNAME: 'That is not a GitHub username.',
+  NOT_FOUND: 'GitHub has no such user.',
+  RATE_LIMITED: 'GitHub is rate-limiting requests.',
+  UNAVAILABLE: 'GitHub did not answer. Try again.',
+  BIO_MISMATCH: 'The token is not in your GitHub bio yet.',
+  ALREADY_LINKED: 'That GitHub account is already linked to another giftro.',
+  UNSUPPORTED: 'That provider is not supported yet.',
+}
+
+function auraErrorText(error: AuraRefreshError): string {
+  const base = AURA_ERROR_TEXT[error.reason]
+  if (error.reason === 'RATE_LIMITED' && error.retryAfterSeconds !== undefined) {
+    const minutes = Math.max(1, Math.ceil(error.retryAfterSeconds / 60))
+    return `${base} Try again in ${minutes} min.`
+  }
+  return base
+}
 
 export function Settings({
   profile,
@@ -80,6 +104,28 @@ export function Settings({
   const [copied, setCopied] = useState<string | null>(null)
   const [stored, setStored] = useState<ChecklistStored>(() => readChecklist(storage))
 
+  // Aura links load from the API rather than arriving as a prop: this page is
+  // already behind the session gate, and the endpoint is the same one every
+  // other surface reads, so there is one source of truth for the state.
+  const [aura, setAura] = useState<AuraState | null>(null)
+  const [github, setGithub] = useState('')
+  const [auraBusy, setAuraBusy] = useState<'load' | 'link' | 'refresh' | 'unlink' | null>('load')
+  const [auraError, setAuraError] = useState('')
+  const [auraFields, setAuraFields] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    void api.get<AuraState>('/api/aura/accounts').then((result) => {
+      if (cancelled) return
+      setAuraBusy(null)
+      if (result.ok) setAura(result.value)
+      else setAuraError(result.error.message)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const copy = (what: string, value: string) => {
     void navigator.clipboard.writeText(value).then(
       () => {
@@ -91,6 +137,57 @@ export function Settings({
       // unhandled rejection.
       () => {},
     )
+  }
+
+  const linkGitHub = async () => {
+    setAuraBusy('link')
+    setAuraError('')
+    setAuraFields({})
+
+    const result = await api.post<AuraState>('/api/aura/link', {
+      provider: 'GITHUB',
+      username: github,
+    })
+    setAuraBusy(null)
+
+    if (!result.ok) {
+      setAuraError(result.error.message)
+      setAuraFields(result.error.fields)
+      return
+    }
+
+    setAura(result.value)
+    setGithub('')
+  }
+
+  const refreshAura = async () => {
+    setAuraBusy('refresh')
+    setAuraError('')
+
+    const result = await api.post<AuraState>('/api/aura/refresh', undefined)
+    setAuraBusy(null)
+
+    if (!result.ok) {
+      setAuraError(result.error.message)
+      return
+    }
+
+    setAura(result.value)
+  }
+
+  const unlinkAccount = async (provider: string) => {
+    setAuraBusy('unlink')
+    setAuraError('')
+
+    const result = await api.delete<AuraState>(`/api/aura/link/${provider}`)
+    setAuraBusy(null)
+
+    if (!result.ok) {
+      setAuraError(result.error.message)
+      return
+    }
+
+    setAura(result.value)
   }
 
   const saveEmail = async (next: string | null) => {
@@ -307,6 +404,94 @@ export function Settings({
             </Section>
 
             <Section
+              title="AURA"
+              icon={<Sparkles className="h-3 w-3" />}
+              blurb="Aura is derived, never stored: the sum of your quests, the badges orgs issue you, and what a linked GitHub account proves. Linking is proven by a token in your bio and refreshed only when you ask."
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-white/8 pb-3">
+                <span className="font-display text-[10px] tracking-[0.18em] text-white/80">
+                  BASE AURA
+                </span>
+                <span className="font-data text-xl text-lavender-500">
+                  {(aura?.baseAura ?? 0).toLocaleString()}
+                </span>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {aura === null ? (
+                  <div className="flex items-center gap-2 font-data text-[10px] text-white/55">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> loading linked accounts
+                  </div>
+                ) : aura.accounts.length === 0 ? (
+                  <p className="font-data text-[10px] leading-relaxed text-white/55">
+                    No accounts linked yet. GitHub is the only one that can be verified
+                    today.
+                  </p>
+                ) : (
+                  aura.accounts.map((account) => (
+                    <AuraAccountRow
+                      key={account.provider}
+                      account={account}
+                      busy={auraBusy !== null}
+                      copied={copied}
+                      onCopy={copy}
+                      onRefresh={() => void refreshAura()}
+                      onUnlink={() => void unlinkAccount(account.provider)}
+                    />
+                  ))
+                )}
+              </div>
+
+              {aura?.errors.map((error, index) => (
+                <p
+                  key={`${error.provider}-${error.reason}-${index}`}
+                  className="mt-2 font-data text-[10px] text-banana-500"
+                >
+                  {error.provider}: {auraErrorText(error)}
+                </p>
+              ))}
+
+              <div className="mt-4 border-t border-white/8 pt-4">
+                <Field label="LINK GITHUB" hint="username only" error={auraFields.username}>
+                  <TextInput
+                    value={github}
+                    onChange={setGithub}
+                    placeholder="octocat"
+                    maxLength={64}
+                  />
+                </Field>
+                {auraError && (
+                  <div className="mt-3">
+                    <FormError message={auraError} />
+                  </div>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <PrimaryButton
+                    onClick={() => void linkGitHub()}
+                    disabled={auraBusy !== null || !github.trim()}
+                  >
+                    {auraBusy === 'link' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Github className="h-3.5 w-3.5" />
+                    )}
+                    {auraBusy === 'link' ? 'LINKING' : 'LINK'}
+                  </PrimaryButton>
+                  <span className="font-data text-[10px] text-white/55">
+                    X linking is not available yet.
+                  </span>
+                </div>
+              </div>
+
+              <a
+                href="/methodology"
+                className="mt-4 inline-flex items-center gap-1.5 font-data text-[10px] text-white/55 transition hover:text-white/80"
+              >
+                HOW AURA IS COUNTED <ArrowUpRight className="h-3 w-3" />
+              </a>
+            </Section>
+
+            <Section
               title="DANGER ZONE"
               tone="danger"
               icon={<Trash2 className="h-3 w-3" />}
@@ -418,6 +603,88 @@ export function Settings({
           </aside>
         </div>
       </main>
+    </div>
+  )
+}
+
+function AuraAccountRow({
+  account,
+  busy,
+  copied,
+  onCopy,
+  onRefresh,
+  onUnlink,
+}: {
+  account: AuraAccountView
+  busy: boolean
+  copied: string | null
+  onCopy: (what: string, value: string) => void
+  onRefresh: () => void
+  onUnlink: () => void
+}) {
+  const ProviderIcon = account.provider === 'GITHUB' ? Github : X
+  const phrase = account.challenge ? `giftro:${account.challenge}` : null
+
+  return (
+    <div className="cut-sm border border-white/10 bg-black/30 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <ProviderIcon className="h-3.5 w-3.5 text-white/60" />
+        <span className="font-display text-[10px] tracking-[0.18em] text-white/80">
+          {account.provider}
+        </span>
+        <span className="font-data text-[10px] text-white/55">@{account.username}</span>
+        <span className="flex-1" />
+        <span
+          className={`font-display text-[9px] tracking-[0.18em] ${
+            account.verified ? 'text-aqua-500' : 'text-banana-500'
+          }`}
+        >
+          {account.verified ? 'VERIFIED' : 'NOT VERIFIED'}
+        </span>
+      </div>
+
+      {account.verified ? (
+        <p className="mt-2 font-data text-[10px] leading-relaxed text-white/55">
+          +{account.score.toLocaleString()} base Aura
+          {account.refreshedAt
+            ? ` · refreshed ${
+                formatMonth(account.refreshedAt.slice(0, 10)) ??
+                account.refreshedAt.slice(0, 10)
+              }`
+            : ''}
+        </p>
+      ) : phrase ? (
+        <div className="mt-2">
+          <p className="font-data text-[10px] leading-relaxed text-white/55">
+            Put this in your GitHub bio, then press REFRESH:
+          </p>
+          <button
+            type="button"
+            onClick={() => onCopy('challenge', phrase)}
+            className="cut-sm mt-1.5 flex w-full items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-2 text-left transition hover:border-white/25"
+          >
+            <span className="min-w-0 flex-1 font-data text-[11px] text-white/70">{phrase}</span>
+            {copied === 'challenge' ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 shrink-0 text-white/55" />
+            )}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-2 font-data text-[10px] text-white/55">
+          Verification was never started. Link the account again.
+        </p>
+      )}
+
+      <div className="mt-2 flex flex-wrap gap-2">
+        <SecondaryButton onClick={onRefresh} disabled={busy}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} REFRESH
+        </SecondaryButton>
+        <SecondaryButton onClick={onUnlink} disabled={busy}>
+          <Trash2 className="h-3.5 w-3.5" /> UNLINK
+        </SecondaryButton>
+      </div>
     </div>
   )
 }

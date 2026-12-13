@@ -8,10 +8,10 @@ import type { Quest } from '../../lib/db/quest'
 import { cardFromProfile } from '../../lib/card/render'
 import { useIsOwner } from '../../hooks/useIsOwner'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
-import { deriveProgression, pinnedQuests, profileUrl } from '../../lib/sheet/view'
+import { deriveProgression, pinnedQuests, profileUrl, questAuraTotal } from '../../lib/sheet/view'
 import { badgeAuraTotal } from '../../lib/validation/badge'
 import { MintCallout } from '../mint/MintLauncher'
-import { IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
+import { AuraPanel, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
 import { BadgeWall } from './badges'
 import { BannerPanel } from './shared'
 import { Shell } from './Shell'
@@ -20,12 +20,18 @@ export function Sheet({
   profile: served,
   quests,
   badges = [],
+  baseAura = 0,
   nav,
 }: {
   profile: Profile
   quests: Quest[]
   /** Issued claims, already filtered to claimed and unrevoked. */
   badges?: BadgeOnSheet[]
+  /**
+   * The linked-account half of Aura, derived from stored GitHub signals by
+   * `lib/aura` on the server. A number here, never a stored Aura.
+   */
+  baseAura?: number
   /** Extra top-bar controls. Only /preview uses this, for its sheet switcher. */
   nav?: ReactNode
 }) {
@@ -38,7 +44,11 @@ export function Sheet({
 
   const isOwner = useIsOwner(profile)
   const badgeAura = useMemo(() => badgeAuraTotal(badges), [badges])
-  const progression = useMemo(() => deriveProgression(quests, badgeAura), [quests, badgeAura])
+  const questAura = useMemo(() => questAuraTotal(quests), [quests])
+  const progression = useMemo(
+    () => deriveProgression(quests, badgeAura, baseAura),
+    [quests, badgeAura, baseAura],
+  )
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
   const card = useMemo(() => cardFromProfile(profile), [profile])
 
@@ -87,6 +97,7 @@ export function Sheet({
         bannerUrl={profile.bannerUrl}
       />
       <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAura} />
+      <AuraPanel baseAura={baseAura} questAura={questAura} badgeAura={badgeAura} />
       <QuestLog
         pinned={pinned}
         total={quests.length}

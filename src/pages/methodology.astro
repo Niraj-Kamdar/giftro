@@ -1,0 +1,223 @@
+---
+// The public explanation of every number Aura is made of.
+//
+// The rates are imported rather than typed in: this page is the promise the
+// score keeps, and a promise that can drift from the code is worse than none.
+// Static, because none of it depends on a request.
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { GITHUB_SCORE_CAP, GITHUB_SIGNAL_WEIGHTS } from '../lib/aura/score'
+import { QUEST_XP, XP_PER_LEVEL } from '../lib/sheet/view'
+import { BADGE_AURA } from '../lib/validation/badge'
+
+const githubSignals = Object.values(GITHUB_SIGNAL_WEIGHTS)
+const quests = Object.entries(QUEST_XP)
+const badges = Object.entries(BADGE_AURA)
+---
+
+<Base
+  title="Aura methodology — Giftro"
+  description="Every source of Aura, the rate it counts at, and what does not count."
+  canonical="/methodology"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
+      <h1 class="font-display text-3xl font-bold tracking-tight md:text-4xl">AURA METHODOLOGY</h1>
+      <p class="mt-2 font-data text-[11px] tracking-[0.14em] text-white/35">
+        EVERY SOURCE · EVERY RATE · WHAT DOES NOT COUNT
+      </p>
+
+      <div class="mt-10 space-y-4 text-[15px] leading-relaxed text-white/60">
+        <div class="section">
+          <h2>What Aura is</h2>
+          <p>
+            A credibility signal, not an attention score. It is meant to answer one
+            question about a builder: <em>is this person's work real?</em> So it counts
+            things that are expensive to fake or that somebody else had to issue, and it
+            never counts things you can simply buy.
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>The number</h2>
+          <p>
+            Aura is the sum of three live sources: <strong>base</strong> from verified
+            linked accounts, <strong>quests</strong> you posted, and <strong>badges</strong>
+            orgs issued you. Vouches are designed but <strong>not live yet</strong>, so they
+            contribute nothing today.
+          </p>
+          <p>
+            Levels are flat: every <strong>{XP_PER_LEVEL.toLocaleString()}</strong> Aura is
+            one level, starting at level 1. The bar on a sheet shows progress inside the
+            current level, not against the total.
+          </p>
+          <p>
+            Nothing is stored as an Aura number. The database keeps quests, badges and
+            raw GitHub signals; the total is computed every time it is read. That means
+            a formula change re-scores everyone at once, and no client can submit a
+            number.
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>Base · GitHub</h2>
+          <p>
+            The only provider that can be verified today. You enter a username, Giftro
+            gives you a short token, and you put <code>giftro:&lt;token&gt;</code> in your
+            GitHub bio. On refresh the server fetches your public profile itself and
+            accepts the link only if the bio contains that token. There is no OAuth, no
+            GitHub password and no stored GitHub token.
+          </p>
+          <div class="overflow-x-auto">
+            <table class="mt-3 w-full border-collapse font-data text-[11px]">
+              <thead>
+                <tr class="border-b border-white/10 text-left text-white/80">
+                  <th class="py-2 pr-3 font-normal">SIGNAL</th>
+                  <th class="py-2 pr-3 font-normal">RATE</th>
+                  <th class="py-2 font-normal">CAP</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  githubSignals.map((signal) => (
+                    <tr class="border-b border-white/5">
+                      <td class="py-2 pr-3">{signal.label}</td>
+                      <td class="py-2 pr-3">
+                        {signal.per} per {signal.unit}
+                      </td>
+                      <td class="py-2">{signal.cap}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-3">
+            The four signals together cap at <strong>{GITHUB_SCORE_CAP}</strong>. Stars
+            come from one repositories call and count the first page only; if that call
+            fails the link still verifies, with stars counted as unknown (zero). Account
+            age is whole years since the account was created.
+          </p>
+          <p>
+            One GitHub account can back only one Giftro profile. Unlink at any time from
+            settings; the stored signals go with the link.
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>Quests</h2>
+          <p>Flat rates for work you posted, by type:</p>
+          <ul class="mt-1 list-disc pl-5">
+            {
+              quests.map(([type, xp]) => (
+                <li>
+                  <strong>{type}</strong> · {xp}
+                </li>
+              ))
+            }
+          </ul>
+          <p class="mt-2">
+            Every quest counts, pinned or not. Pinning is curation for the sheet, not a
+            multiplier, so hiding one cannot deflate a level and showing one cannot
+            inflate it.
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>Badges</h2>
+          <p>
+            Issued by organisations, never typed by you. Each kind is worth a flat
+            amount:
+          </p>
+          <ul class="mt-1 list-disc pl-5">
+            {
+              badges.map(([kind, aura]) => (
+                <li>
+                  <strong>{kind}</strong> · {aura}
+                </li>
+              ))
+            }
+          </ul>
+          <p class="mt-2">
+            A revoked badge simply stops existing on your sheet, so it stops counting.
+            There is no column to leave stale.
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>Vouches · not live</h2>
+          <p>
+            The design (see the vouch cycle in the roadmap) lets profiles spend votes on
+            other profiles, with the outcome clipped per cycle. It is not implemented, so
+            the sheet shows the row as <strong>NOT LIVE</strong> rather than a zero that
+            would read as "you have no vouches".
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>What does not count</h2>
+          <ul class="mt-1 list-disc pl-5">
+            <li>Paying. There is no purchase that moves your own number.</li>
+            <li>An unverified link. A challenge nobody completed is not a claim.</li>
+            <li>X / Twitter, for now: there is no trustworthy public data source yet.</li>
+            <li>Pinning, likes or views. They are not signals of work being real.</li>
+          </ul>
+        </div>
+
+        <div class="section">
+          <h2>Why the rates are public</h2>
+          <p>
+            A score you cannot audit is a score you have to take on faith. Every rate
+            above lives in code you can read: <code>src/lib/aura/score.ts</code> for the
+            base, <code>src/lib/sheet/view.ts</code> for quests, and
+            <code>src/lib/validation/badge.ts</code> for badges. This page imports the
+            same constants, so it cannot quietly disagree with them.
+          </p>
+        </div>
+      </div>
+    </main>
+  </div>
+</Base>
+
+<style>
+  .section + .section {
+    margin-top: 2.25rem;
+  }
+
+  .section h2 {
+    margin-bottom: 0.4rem;
+    color: rgb(255 255 255 / 0.85);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .section p + p {
+    margin-top: 0.6rem;
+  }
+
+  .section strong {
+    color: rgb(255 255 255 / 0.8);
+    font-weight: 600;
+  }
+
+  .section code {
+    color: rgb(0 245 212 / 0.85);
+    font-size: 0.9em;
+  }
+
+  .section em {
+    color: rgb(255 255 255 / 0.75);
+  }
+</style>

@@ -84,6 +84,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
   calls.length = 0
   fetchMock.mockClear()
+  // Prefetch links outlive the component on purpose; the next test starts clean.
+  document.head.querySelectorAll('link[rel="prefetch"]').forEach((link) => link.remove())
 })
 
 describe('SearchBox', () => {
@@ -136,6 +138,51 @@ describe('SearchBox', () => {
     expect(screen.getByText('ALPHA 9')).toBeTruthy()
     expect(screen.getByText('10 of 10')).toBeTruthy()
     expect(searchCalls().at(-1)?.searchParams.get('page')).toBe('2')
+  })
+
+  it('prefetches a profile on result hover and focus, once per handle', async () => {
+    render(<SearchBox />)
+    await type('alpha')
+
+    const [first, second] = screen.getAllByRole('link')
+    fireEvent.mouseOver(first)
+    const prefetched = () =>
+      [...document.head.querySelectorAll('link[rel="prefetch"]')].map((link) =>
+        link.getAttribute('href'),
+      )
+
+    expect(prefetched()).toEqual(['/alpha-1'])
+
+    // Focus is the keyboard path to the same link, and must not double-fetch.
+    fireEvent.focus(first)
+    expect(prefetched()).toEqual(['/alpha-1'])
+
+    fireEvent.focus(second)
+    expect(prefetched()).toEqual(['/alpha-1', '/alpha-2'])
+  })
+
+  it('prefetches the next page on intent and reuses it on click', async () => {
+    render(<SearchBox />)
+    await type('alpha')
+
+    const before = searchCalls().length
+    const more = screen.getByRole('button', { name: /load more/i })
+
+    fireEvent.mouseOver(more)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(searchCalls()).toHaveLength(before + 1)
+    expect(searchCalls().at(-1)?.searchParams.get('page')).toBe('2')
+
+    fireEvent.click(more)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    // The click consumed the prefetched response rather than asking again.
+    expect(searchCalls()).toHaveLength(before + 1)
+    expect(screen.getByText('10 of 10')).toBeTruthy()
   })
 
   it('shows an empty state and closes the panel on Escape', async () => {

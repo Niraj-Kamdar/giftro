@@ -21,6 +21,7 @@ import {
 import { Avatar } from '../sheet/avatar'
 import { Portal } from '../Portal'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
+import { NotificationPreferences } from '../notifications/NotificationPreferences'
 import { avatarSeed, profileUrl } from '../../lib/sheet/view'
 import type { Profile } from '../../lib/db/profile'
 
@@ -218,6 +219,8 @@ export function AccountMenu({
               SETTINGS
             </a>
           )}
+
+          {profile && <NotificationPreferences />}
 
           <button
             type="button"

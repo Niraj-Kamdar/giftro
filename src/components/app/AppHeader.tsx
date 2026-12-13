@@ -9,6 +9,7 @@
 
 import { Wordmark } from '../Wordmark'
 import { AccountControl } from '../account/AccountControl'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 export function AppHeader() {
   return (
@@ -18,6 +19,7 @@ export function AppHeader() {
           <Wordmark />
         </a>
         <span className="flex-1" />
+        <NotificationBell />
         <AccountControl />
       </div>
     </header>

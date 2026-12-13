@@ -7,6 +7,7 @@
 // pieces are separate components so each keeps its own state, tests and copy.
 
 import { ContrastToggle } from './ContrastToggle'
+import { FeedbackWidget } from './FeedbackWidget'
 import { PwaInstall } from './PwaInstall'
 import { ShortcutsHelp } from './ShortcutsHelp'
 
@@ -19,6 +20,7 @@ export function UtilityDock() {
           <ContrastToggle />
           <ShortcutsHelp />
         </div>
+        <FeedbackWidget />
       </div>
     </div>
   )

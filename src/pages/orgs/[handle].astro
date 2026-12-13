@@ -9,7 +9,7 @@ import Base from '../../layouts/Base.astro'
 import SiteHeader from '../../components/SiteHeader.astro'
 import { Avatar } from '../../components/sheet/avatar'
 import { findProfileByHandle } from '../../lib/db/profile'
-import { listQuestsByProfileId } from '../../lib/db/quest'
+import { listPublicQuestsByProfileId } from '../../lib/db/quest'
 import { listBadgeTemplates } from '../../lib/db/badge'
 import { normalizeHandle } from '../../lib/validation/handle'
 import { orgLandingPath } from '../../lib/discovery/urls'
@@ -22,7 +22,7 @@ const profile = await findProfileByHandle(env.DB, handle)
 if (!profile) Astro.response.status = 404
 if (profile && profile.kind !== 'ORG') return Astro.redirect(`/${profile.handle}`, 302)
 
-const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+const quests = profile ? await listPublicQuestsByProfileId(env.DB, profile.id) : []
 const templates = profile ? await listBadgeTemplates(env.DB, profile.id) : []
 const issued = templates.reduce((sum, template) => sum + template.issuedCount, 0)
 ---

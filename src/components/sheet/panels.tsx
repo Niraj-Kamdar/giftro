@@ -5,7 +5,9 @@
 import {
   ArrowUpRight,
   BadgeCheck,
+  MapPin,
   Plus,
+  Printer,
   ScrollText,
   Sparkles,
   TrendingUp,
@@ -19,6 +21,7 @@ import { auraBreakdown } from '../../lib/aura/score'
 import { MintButton } from '../mint/MintLauncher'
 import {
   auraHistory,
+  availabilityLabel,
   avatarSeed,
   formatMonth,
   linkLabel,
@@ -26,10 +29,14 @@ import {
   questHref,
   questXp,
   statusLabel,
+  timezoneLabel,
   type AuraLedgerMovement,
   type Progression,
 } from '../../lib/sheet/view'
 import { resolveAppearance } from '../../lib/sheet/appearance'
+import { resolveSections } from '../../lib/sheet/sections'
+import { safeHttpUrl, safeMediaUrl } from '../../lib/validation/url'
+import { MarkdownBody } from './markdown'
 import {
   ACCENT,
   Chip,
@@ -106,11 +113,30 @@ export function IdentityBlock({
             {profile.title && <Chip accent="aqua">{profile.title}</Chip>}
             <Chip accent="lavender">LVL {progression.level}</Chip>
             {joined && <Chip>SINCE {joined}</Chip>}
+            {availabilityLabel(profile.availability) && (
+              <Chip accent="banana">{availabilityLabel(profile.availability)}</Chip>
+            )}
           </div>
 
           <h1 className="glitch font-display text-4xl leading-none font-bold tracking-tight break-words text-white md:text-6xl">
             <Scramble text={profile.displayName} />
+            {profile.pronouns && (
+              <span className="ml-3 font-data text-sm font-normal tracking-normal text-white/55">
+                {profile.pronouns}
+              </span>
+            )}
           </h1>
+
+          {(profile.location || profile.timezone) && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-data text-[10px] tracking-widest text-white/55">
+              {profile.location && (
+                <span className="flex items-center gap-1">
+                  <MapPin className="h-3 w-3" /> {profile.location}
+                </span>
+              )}
+              {profile.timezone && <span>{timezoneLabel(profile.timezone)}</span>}
+            </div>
+          )}
 
           {profile.bio && (
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/65">{profile.bio}</p>
@@ -366,8 +392,24 @@ export function QuestCard({ quest }: { quest: Quest }) {
   const href = questHref(quest.link)
   const date = questDateLabel(quest)
 
-  const inner = (
-    <>
+  // F-008: every stored URL is re-checked on the way out. The image may be one
+  // of our own /media uploads, the other two must be absolute web URLs.
+  const media = quest.media ?? null
+  const image = safeMediaUrl(media?.imageUrl)
+  const repo = safeHttpUrl(media?.repo)
+  const mediaLink = safeHttpUrl(media?.linkUrl)
+  const details = quest.details?.trim() ?? ''
+
+  // One link out of the card, at most: the quest's own link wins, then a repo,
+  // then a link preview. The footer link is only rendered when the title is
+  // not already an anchor, so a card never carries two links to the same place.
+  const footerHref = href ? null : (repo ?? mediaLink)
+
+  const style = { '--accent': ACCENT[accent] } as React.CSSProperties
+  const className = 'slab cut-sm group relative flex flex-col gap-2 overflow-hidden p-3 pl-4'
+
+  return (
+    <div style={style} className={className}>
       <span className="tick absolute inset-y-0 left-0 w-[2px]" />
 
       <div className="flex items-center gap-2">
@@ -382,9 +424,22 @@ export function QuestCard({ quest }: { quest: Quest }) {
           <Icon name={QUEST_ICON[quest.type]} className="h-3.5 w-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-display text-sm font-semibold tracking-[0.12em] text-white">
-            {quest.title}
-          </h3>
+          {href ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="block min-w-0"
+            >
+              <h3 className="truncate font-display text-sm font-semibold tracking-[0.12em] text-white">
+                {quest.title}
+              </h3>
+            </a>
+          ) : (
+            <h3 className="truncate font-display text-sm font-semibold tracking-[0.12em] text-white">
+              {quest.title}
+            </h3>
+          )}
           <div className="flex items-center gap-2 font-data text-[9px] tracking-widest">
             <span className={STATUS_TONE[quest.status]}>[{statusLabel(quest.status)}]</span>
             {date && <span className="text-white/55">{date}</span>}
@@ -400,6 +455,27 @@ export function QuestCard({ quest }: { quest: Quest }) {
 
       {quest.blurb && <p className="text-[12px] leading-snug text-white/55">{quest.blurb}</p>}
 
+      {image && (
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          className="cut-sm max-h-40 w-full border border-white/10 object-cover"
+        />
+      )}
+
+      {/* F-018: the long body folds away on a card wall, and unfolds in print
+          (the print stylesheet opens it), so the detail is there without
+          making every quest three times taller. */}
+      {details && (
+        <details className="group/details min-w-0">
+          <summary className="cursor-pointer list-none font-display text-[9px] tracking-[0.18em] text-white/55 transition hover:text-white/80">
+            ▸ DETAILS
+          </summary>
+          <MarkdownBody source={details} className="mt-2 border-t border-white/8 pt-2" />
+        </details>
+      )}
+
       <div className="mt-auto flex items-end gap-2">
         <div className="flex flex-1 flex-wrap gap-1.5">
           {quest.stack.map((item) => (
@@ -411,29 +487,76 @@ export function QuestCard({ quest }: { quest: Quest }) {
             </span>
           ))}
         </div>
-        {href && (
-          <span className="flex shrink-0 items-center gap-1 font-data text-[10px] text-white/55 transition group-hover:text-white/80">
-            {linkLabel(quest.link)}
+        {footerHref && (
+          <a
+            href={footerHref}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="flex shrink-0 items-center gap-1 font-data text-[10px] text-white/55 transition hover:text-white/80"
+          >
+            {linkLabel(media?.repo ?? media?.linkUrl ?? null)}
             <ArrowUpRight className="h-3 w-3 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-          </span>
+          </a>
         )}
       </div>
-    </>
-  )
-
-  const style = { '--accent': ACCENT[accent] } as React.CSSProperties
-  const className = 'slab cut-sm group relative flex flex-col gap-2 overflow-hidden p-3 pl-4'
-
-  // A quest without a link is not a link — an <a href="#"> that scrolls to the
-  // top when clicked is worse than plain text.
-  return href ? (
-    <a href={href} target="_blank" rel="noreferrer noopener" style={style} className={className}>
-      {inner}
-    </a>
-  ) : (
-    <div style={style} className={className}>
-      {inner}
     </div>
+  )
+}
+
+/* ── 03b · FREE-FORM SECTIONS (F-007) ──────────────────────────────────── */
+
+/**
+ * The hand-written blocks beyond quests and comms. Resolved from the opaque
+ * column on every render, so a stale or hand-edited row degrades to fewer
+ * sections rather than an exception.
+ */
+export function SectionsBlock({ sections }: { sections: Profile['sections'] }) {
+  const resolved = resolveSections(sections)
+  if (resolved.length === 0) return null
+
+  return (
+    <Panel className="lg:col-span-12" accent="sky" delay={280}>
+      <PanelHead
+        icon={<ScrollText className="h-3.5 w-3.5" />}
+        title="SECTIONS"
+        meta={`${resolved.length} CUSTOM`}
+        accent="sky"
+      />
+      <div className="grid gap-2 p-3 md:grid-cols-2">
+        {resolved.map((section, index) => (
+          <section key={`${section.title}-${index}`} className="slab cut-sm space-y-2 p-3">
+            <h3 className="font-display text-[11px] tracking-[0.18em] text-white/80">
+              {section.title}
+            </h3>
+            {section.body && <MarkdownBody source={section.body} />}
+            {section.mediaUrl && (
+              <img
+                src={section.mediaUrl}
+                alt=""
+                loading="lazy"
+                className="cut-sm max-h-48 w-full border border-white/10 object-cover"
+              />
+            )}
+            {section.links.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {section.links.map((link) => (
+                  <a
+                    key={`${link.label}-${link.url}`}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="cut-sm inline-flex items-center gap-1 border border-white/10 bg-black/30 px-2 py-1 font-data text-[10px] text-white/60 transition hover:border-white/25 hover:text-white"
+                  >
+                    {link.label}
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    </Panel>
   )
 }
 
@@ -471,10 +594,21 @@ export function ShareStrip({
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="flex flex-wrap justify-center gap-2" data-print-hide>
           <ShareMenu url={url} title={`${profile.displayName} on Giftro`} />
           {/* The printable half of sharing: same link, on card stock. */}
           <CardDownloadButton card={card} className="px-4 py-2 text-[11px]" />
+          {/* F-019: the browser's own print dialog, against the print
+              stylesheet in styles/sheet.css -- which is what turns the dark
+              screen sheet into ink-on-paper. No PDF library: "Save as PDF" is
+              already a destination in that dialog. */}
+          <GhostButton
+            accent="sky"
+            onClick={() => window.print()}
+            className="px-4 py-2 text-[11px]"
+          >
+            <Printer className="h-3 w-3" /> PRINT
+          </GhostButton>
           <MintButton profile={profile} isOwner={isOwner} onMinted={onMinted} />
         </div>
       </div>

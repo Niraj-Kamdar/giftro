@@ -18,8 +18,8 @@ import { findSimilarProfiles } from '../lib/db/discovery'
 import DiscoveryList from '../components/discovery/DiscoveryList.astro'
 import { baseAuraFromAccounts } from '../lib/aura/score'
 import { listLedger } from '../lib/aura/vouchStore'
-import { profileEtag } from '../lib/sheet/view'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
+import { pendingPublishAt, profileEtag, publicQuests } from '../lib/sheet/view'
 
 const requested = Astro.params.handle ?? ''
 const handle = normalizeHandle(requested)
@@ -51,8 +51,19 @@ if (!profile) {
 // it is why the schema carries the column at all.
 const CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=600'
 
+// F-009, F-011: the sheet shows what is published. The full list is read once
+// here because the page also needs to know whether anything is scheduled --
+// the ETag cannot answer that, and a second query would.
+const allQuests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+const quests = publicQuests(allQuests)
+// Folded into the ETag, not just the cache header: after a scheduled quest
+// fires the page changes with no write, so the tag has to stop matching.
+const nextPublish = pendingPublishAt(allQuests)
+
 if (profile) {
-  const etag = profileEtag(profile)
+  const etag = nextPublish
+    ? `W/"${profile.handle}-${profile.rev}-${nextPublish}"`
+    : profileEtag(profile)
 
   if (Astro.request.headers.get('if-none-match') === etag) {
     return new Response(null, {
@@ -77,15 +88,14 @@ if (profile) {
 //                 `score` column is never read)
 //   ledger     -> the vouch sum, which may be negative
 // The ledger rows themselves are the history chart, newest first.
-const [quests, badges, linkedAccounts, ledgerAura, ledgerHistory] = profile
+const [badges, linkedAccounts, ledgerAura, ledgerHistory] = profile
   ? await Promise.all([
-      listQuestsByProfileId(env.DB, profile.id),
       listBadgesByProfileId(env.DB, profile.id),
       listLinkedAccountsByProfileId(env.DB, profile.id),
       ledgerAuraByProfile(env.DB, profile.id),
       listLedger(env.DB, profile.id, 60),
     ])
-  : [[], [], [], new Map<string, number>(), []]
+  : [[], [], new Map<string, number>(), []]
 
 const baseAura = baseAuraFromAccounts(linkedAccounts)
 const vouchAura = profile ? (ledgerAura.get(profile.id) ?? 0) : 0

@@ -150,6 +150,7 @@ export type SheetPanel =
   | 'progression'
   | 'aura'
   | 'quests'
+  | 'sections'
   | 'badges'
   | 'share'
 
@@ -159,12 +160,12 @@ export type SheetPanel =
  * hide a quest log or a badge wall that the standard one shows.
  */
 export const PANEL_ORDER: Record<LayoutId, readonly SheetPanel[]> = {
-  standard: ['identity', 'banner', 'progression', 'aura', 'quests', 'badges', 'share'],
+  standard: ['identity', 'banner', 'progression', 'aura', 'quests', 'sections', 'badges', 'share'],
   // Denser read: the numbers sit directly under the identity, and the banner
   // (the tallest panel) moves below them.
-  compact: ['identity', 'progression', 'aura', 'banner', 'quests', 'badges', 'share'],
+  compact: ['identity', 'progression', 'aura', 'banner', 'quests', 'sections', 'badges', 'share'],
   // The work first: what you built and what you were issued, before the maths.
-  showcase: ['identity', 'banner', 'quests', 'badges', 'progression', 'aura', 'share'],
+  showcase: ['identity', 'banner', 'quests', 'sections', 'badges', 'progression', 'aura', 'share'],
 }
 
 export function panelOrder(layout: LayoutId): readonly SheetPanel[] {

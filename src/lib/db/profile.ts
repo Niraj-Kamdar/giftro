@@ -1,4 +1,11 @@
-import type { Comm, ProfileCreate, ProfileKind, ProfilePatch } from '../validation/profile'
+import type {
+  AvailabilityStatus,
+  Comm,
+  ProfileCreate,
+  ProfileKind,
+  ProfilePatch,
+  ProfileSection,
+} from '../validation/profile'
 import { escapeLike } from './search'
 
 /**
@@ -59,6 +66,16 @@ export type Profile = {
    * Profiles by hand; the row mapper always sets it.
    */
   appearance?: Record<string, unknown> | null
+  /**
+   * F-014, F-015, F-007. Optional on the type for the same reason
+   * `appearance` is: fixtures and callers that predate the columns build
+   * Profiles by hand, and the row mapper is what always sets them.
+   */
+  pronouns?: string | null
+  location?: string | null
+  timezone?: string | null
+  availability?: AvailabilityStatus | null
+  sections?: ProfileSection[] | null
   /** The wallet address that can edit this profile. `null` until claimed. */
   ownerId: string | null
   /** `null` until minted, which is the normal state — minting is optional. */
@@ -83,6 +100,11 @@ export type ProfileRow = {
   banner_url: string | null
   og_url: string | null
   appearance: string | null
+  pronouns: string | null
+  location: string | null
+  timezone: string | null
+  availability: string | null
+  sections: string | null
   owner_id: string | null
   mint_asset: string | null
   mint_signature: string | null
@@ -106,11 +128,16 @@ const PATCH_COLUMNS = {
   bannerUrl: 'banner_url',
   ogUrl: 'og_url',
   appearance: 'appearance',
+  pronouns: 'pronouns',
+  location: 'location',
+  timezone: 'timezone',
+  availability: 'availability',
+  sections: 'sections',
 } as const satisfies Record<string, string>
 
 type PatchKey = keyof typeof PATCH_COLUMNS
 
-const JSON_KEYS = new Set<PatchKey>(['comms', 'bannerConfig', 'appearance'])
+const JSON_KEYS = new Set<PatchKey>(['comms', 'bannerConfig', 'appearance', 'sections'])
 
 function encode(key: PatchKey, value: unknown): string | number | null {
   if (JSON_KEYS.has(key)) return value === null ? null : JSON.stringify(value)
@@ -160,6 +187,11 @@ export function toProfile(row: ProfileRow): Profile {
     bannerUrl: row.banner_url,
     ogUrl: row.og_url,
     appearance: decodeJson<Record<string, unknown> | null>(row.appearance, null),
+    pronouns: row.pronouns,
+    location: row.location,
+    timezone: row.timezone,
+    availability: (row.availability as AvailabilityStatus | null) ?? null,
+    sections: decodeJson<ProfileSection[] | null>(row.sections, null),
     ownerId: row.owner_id,
     mint: toProfileMint(row),
     rev: row.rev,
@@ -292,8 +324,10 @@ export function insertProfileStatement(
     .prepare(
       `INSERT INTO profile (
          id, handle, kind, display_name, title, bio, seed, joined_on,
-         comms, banner_config, banner_url, og_url, appearance, owner_id, rev, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         comms, banner_config, banner_url, og_url, appearance,
+         pronouns, location, timezone, availability, sections,
+         owner_id, rev, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
        RETURNING *`,
     )
     .bind(
@@ -310,6 +344,11 @@ export function insertProfileStatement(
       input.bannerUrl ?? null,
       input.ogUrl ?? null,
       input.appearance ? JSON.stringify(input.appearance) : null,
+      input.pronouns ?? null,
+      input.location ?? null,
+      input.timezone ?? null,
+      input.availability ?? null,
+      input.sections ? JSON.stringify(input.sections) : null,
       ownerId,
       now,
       now,

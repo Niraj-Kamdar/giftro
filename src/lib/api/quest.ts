@@ -5,11 +5,12 @@ import {
   deleteQuestById,
   findQuestById,
   insertQuest,
-  listQuestsByProfileId,
+  listPublicQuestsByProfileId,
   updateQuestById,
 } from '../db/quest'
 import { normalizeHandle } from '../validation/handle'
 import { parseQuestCreate, parseQuestPatch } from '../validation/quest'
+import { isQuestPublic } from '../sheet/view'
 import { invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
@@ -23,7 +24,9 @@ export async function handleListQuests(db: D1Database, handle: string): Promise<
   const profile = await findProfileByHandle(db, normalizeHandle(handle))
   if (!profile) return notFound('profile')
 
-  return json(await listQuestsByProfileId(db, profile.id))
+  // Public listing only. The owner's full list -- drafts included -- is read by
+  // the editor page server-side, behind the ownership gate, not from here.
+  return json(await listPublicQuestsByProfileId(db, profile.id))
 }
 
 export async function handleCreateQuest(
@@ -49,9 +52,29 @@ export async function handleCreateQuest(
   return json(written.value, 201, { location: `/api/quest/${written.value.id}` })
 }
 
-export async function handleGetQuest(db: D1Database, id: string): Promise<Response> {
+/**
+ * A single quest. Public quests are readable by anyone; a draft, unlisted or
+ * scheduled one is 404 to the world and readable only by its owner.
+ *
+ * `request`/`config` are optional so this stays callable from a test with no
+ * session -- and the absent-session path is the public one, never a bypass.
+ */
+export async function handleGetQuest(
+  db: D1Database,
+  id: string,
+  request?: Request,
+  config?: SessionConfig,
+): Promise<Response> {
   const quest = await findQuestById(db, id)
-  return quest ? json(quest) : notFound('quest')
+  if (!quest) return notFound('quest')
+  if (isQuestPublic(quest)) return json(quest)
+  if (!request || !config) return notFound('quest')
+
+  const profile = await findProfileById(db, quest.profileId)
+  const owned = await requireProfileOwner(db, profile!, request, config)
+  // 404 rather than 403 for somebody else's hidden quest: whether it exists
+  // is exactly what it is being hidden for.
+  return owned.ok ? json(quest) : notFound('quest')
 }
 
 /** Looks up the profile a quest belongs to, for the ownership check. */

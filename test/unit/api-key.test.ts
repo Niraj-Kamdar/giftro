@@ -61,8 +61,15 @@ describe('hashing and verification', () => {
 
     expect(await verifyApiKeySecret(key, secretHash)).toBe(true)
     expect(await verifyApiKeySecret(other.key, secretHash)).toBe(false)
-    // Same prefix, wrong secret: the prefix alone must buy nothing.
-    expect(await verifyApiKeySecret(`${key.slice(0, -1)}0`, secretHash)).toBe(false)
+    // Same prefix, wrong secret: the prefix alone must buy nothing. The last
+    // character is flipped rather than overwritten with '0', because a key
+    // that already ends in '0' would otherwise be compared with itself.
+    expect(
+      await verifyApiKeySecret(
+        `${key.slice(0, -1)}${key.endsWith('0') ? '1' : '0'}`,
+        secretHash,
+      ),
+    ).toBe(false)
   })
 
   it('rejects a malformed stored hash instead of throwing', async () => {

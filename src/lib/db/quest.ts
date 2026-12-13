@@ -1,4 +1,11 @@
-import type { QuestCreate, QuestPatch, QuestStatus, QuestType } from '../validation/quest'
+import type {
+  QuestCreate,
+  QuestMedia,
+  QuestPatch,
+  QuestStatus,
+  QuestType,
+  QuestVisibility,
+} from '../validation/quest'
 
 export type Quest = {
   id: string
@@ -15,6 +22,16 @@ export type Quest = {
   datedOn: string | null
   pinned: boolean
   sort: number
+  /**
+   * F-009, F-011, F-008, F-018. Optional for the same reason `tags` is:
+   * fixtures written before these columns still typecheck, and "absent"
+   * reads exactly like the column default -- public, published, no media.
+   */
+  visibility?: QuestVisibility
+  draft?: boolean
+  publishAt?: string | null
+  media?: QuestMedia | null
+  details?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -32,6 +49,11 @@ type QuestRow = {
   dated_on: string | null
   pinned: number
   sort: number
+  visibility: QuestVisibility
+  draft: number
+  publish_at: string | null
+  media: string | null
+  details: string | null
   created_at: string
   updated_at: string
 }
@@ -47,13 +69,20 @@ const PATCH_COLUMNS = {
   datedOn: 'dated_on',
   pinned: 'pinned',
   sort: 'sort',
+  visibility: 'visibility',
+  draft: 'draft',
+  publishAt: 'publish_at',
+  media: 'media',
+  details: 'details',
 } as const satisfies Record<string, string>
 
 type PatchKey = keyof typeof PATCH_COLUMNS
 
 function encode(key: PatchKey, value: unknown): string | number | null {
-  if (key === 'stack' || key === 'tags') return JSON.stringify(value)
-  if (key === 'pinned') return value ? 1 : 0
+  if (key === 'stack' || key === 'tags' || key === 'media') {
+    return value === null ? null : JSON.stringify(value)
+  }
+  if (key === 'pinned' || key === 'draft') return value ? 1 : 0
   return value as string | number | null
 }
 
@@ -82,8 +111,28 @@ function toQuest(row: QuestRow): Quest {
     datedOn: row.dated_on,
     pinned: row.pinned === 1,
     sort: row.sort,
+    visibility: row.visibility ?? 'PUBLIC',
+    draft: row.draft === 1,
+    publishAt: row.publish_at ?? null,
+    media: parseMedia(row.media),
+    details: row.details ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  }
+}
+
+/** Written by this module, so a malformed value degrades to "no media". */
+function parseMedia(raw: string | null): QuestMedia | null {
+  if (!raw) return null
+  try {
+    const value = JSON.parse(raw) as unknown
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+    const record = value as Record<string, unknown>
+    const url = (key: string) =>
+      typeof record[key] === 'string' ? (record[key] as string) : null
+    return { imageUrl: url('imageUrl'), linkUrl: url('linkUrl'), repo: url('repo') }
+  } catch {
+    return null
   }
 }
 
@@ -135,6 +184,57 @@ export async function findQuestById(db: D1Database, id: string): Promise<Quest |
   return row ? toQuest(row) : null
 }
 
+/**
+ * What every public surface should show: not a draft, not unlisted, and not
+ * scheduled for later. The same rule as `isQuestPublic` in `lib/sheet/view`,
+ * kept here as SQL so the public pages do not ship private rows to JavaScript
+ * just to filter them out.
+ *
+ * `now` is an ISO timestamp, compared as text -- which is why `publish_at` is
+ * always normalised to UTC ISO on write.
+ */
+export async function listPublicQuestsByProfileId(
+  db: D1Database,
+  profileId: string,
+  now = new Date().toISOString(),
+): Promise<Quest[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM quest
+        WHERE profile_id = ?
+          AND draft = 0
+          AND visibility = 'PUBLIC'
+          AND (publish_at IS NULL OR publish_at <= ?)
+        ORDER BY pinned DESC, sort, created_at`,
+    )
+    .bind(profileId, now)
+    .all<QuestRow>()
+
+  return results.map(toQuest)
+}
+
+/**
+ * Whether this profile has a quest that will appear later without a write --
+ * the one thing a read-time publish check cannot express in a static ETag. The
+ * page uses it to stop answering 304s until the schedule has fired.
+ */
+export async function hasScheduledQuests(
+  db: D1Database,
+  profileId: string,
+  now = new Date().toISOString(),
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM quest
+        WHERE profile_id = ? AND draft = 0 AND visibility = 'PUBLIC'
+          AND publish_at IS NOT NULL AND publish_at > ?
+        LIMIT 1`,
+    )
+    .bind(profileId, now)
+    .first()
+  return row !== null
+}
+
 /** New quests land at the end of the list unless the caller pins a `sort`. */
 export async function insertQuest(
   db: D1Database,
@@ -146,11 +246,12 @@ export async function insertQuest(
     .prepare(
       `INSERT INTO quest (
          id, profile_id, type, status, title, blurb, stack, tags, link, dated_on,
-         pinned, sort, created_at, updated_at
+         pinned, sort, visibility, draft, publish_at, media, details,
+         created_at, updated_at
        ) VALUES (
          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          COALESCE(?, (SELECT MAX(sort) + 1 FROM quest WHERE profile_id = ?), 0),
-         ?, ?
+         ?, ?, ?, ?, ?, ?, ?
        )
        RETURNING *`,
     )
@@ -168,6 +269,11 @@ export async function insertQuest(
       input.pinned ? 1 : 0,
       input.sort ?? null,
       profileId,
+      input.visibility ?? 'PUBLIC',
+      input.draft ? 1 : 0,
+      input.publishAt ?? null,
+      input.media ? JSON.stringify(input.media) : null,
+      input.details ?? null,
       now,
       now,
     )

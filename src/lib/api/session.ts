@@ -9,16 +9,22 @@ import type { KvLike } from '../security/kv'
 import {
   clearSessionCookie,
   cookieOptionsFromRequest,
+  forgetSession,
   issueSession,
+  listSessions,
   readSession,
+  recordSession,
+  revokeOtherSessions,
   revokeSession,
   sessionCookie,
   serializeCookie,
+  touchSession,
+  verifyRequestSession,
   verifySession,
   type SessionConfig,
 } from '../auth/session'
 import { findProfileByOwnerId } from '../db/profile'
-import { apiError, readJsonBody } from './http'
+import { apiError, json, readJsonBody } from './http'
 
 const NONCE_COOKIE = 'giftro-nonce'
 /** Matches `MAX_AGE_MS` in `siws.ts` — a nonce that outlives the message it guards is pointless. */
@@ -32,7 +38,7 @@ const NONCE_TTL_SECONDS = 5 * 60
 const MAX_MESSAGE_LENGTH = 1024
 const MAX_SIGNATURE_LENGTH = 256
 
-function readNonceCookie(request: Request): string | null {
+export function readNonceCookie(request: Request): string | null {
   const cookie = request.headers.get('cookie') ?? ''
   const match = /(?:^|;\s*)giftro-nonce=([^;]+)/.exec(cookie)
   return match ? decodeURIComponent(match[1]) : null
@@ -185,10 +191,12 @@ export async function handleVerify(
     const previous = await verifySession(previousToken, config.secret)
     if (previous && previous.address !== fields.address) {
       await revokeSession(config, previousToken)
+      await forgetSession(config, previousToken)
     }
   }
 
   const token = await issueSession(fields.address, config.secret)
+  await recordSession(config, token, request.headers.get('user-agent'))
   const profile = await findProfileByOwnerId(db, fields.address)
 
   return jsonWithCookies({ address: fields.address, profile }, 200, [
@@ -197,6 +205,64 @@ export async function handleVerify(
   ])
 }
 
-export function handleLogout(request: Request): Response {
+/**
+ * Signs out this browser: the cookie is cleared, and the token is revoked and
+ * dropped from the session list so the device disappears from F-023's view
+ * immediately rather than at expiry. Both KV halves are best effort by design
+ * (a store outage must not trap somebody signed in).
+ */
+export async function handleLogout(
+  request: Request,
+  config?: SessionConfig,
+): Promise<Response> {
+  const token = readSession(request)
+  if (token && config) {
+    await revokeSession(config, token)
+    await forgetSession(config, token)
+  }
+
   return jsonWithCookies({ ok: true }, 200, [clearSessionCookie(cookieOptionsFromRequest(request))])
+}
+
+/* ── F-023: where am I signed in ──────────────────────────────────────── */
+
+/** `GET /api/account/sessions` -- every live device for this cookie's wallet. */
+export async function handleListSessions(
+  request: Request,
+  config: SessionConfig,
+): Promise<Response> {
+  const auth = await verifyRequestSession(request, config)
+  if (!auth) return apiError(401, 'UNAUTHORIZED', 'Sign in with your wallet to do this.')
+
+  const token = readSession(request)!
+  // Also the write path for lastSeenAt, throttled in the auth layer.
+  await touchSession(config, token)
+
+  return json({ sessions: await listSessions(config, token) })
+}
+
+/**
+ * `POST /api/account/sessions/revoke-others` -- ends every other device and
+ * re-issues this one. The replacement cookie is set here, so the caller stays
+ * signed in; a client that ignores `Set-Cookie` revokes itself too, which is
+ * the safe direction.
+ */
+export async function handleRevokeOtherSessions(
+  request: Request,
+  config: SessionConfig,
+): Promise<Response> {
+  const auth = await verifyRequestSession(request, config)
+  if (!auth) return apiError(401, 'UNAUTHORIZED', 'Sign in with your wallet to do this.')
+
+  const token = readSession(request)!
+  const fresh = await revokeOtherSessions(
+    config,
+    token,
+    request.headers.get('user-agent'),
+  )
+  if (!fresh) return apiError(401, 'UNAUTHORIZED', 'Sign in with your wallet to do this.')
+
+  return jsonWithCookies({ ok: true }, 200, [
+    sessionCookie(fresh, cookieOptionsFromRequest(request)),
+  ])
 }

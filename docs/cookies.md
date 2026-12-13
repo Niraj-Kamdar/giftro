@@ -37,11 +37,16 @@ the short-lived things around it:
 - spent sign-in nonces, for the 5-minute freshness window;
 - rate-limit counters, per client and window;
 - session revocations - a fingerprint of a revoked token, or a timestamp
-  cutoff for every session of an address. Never the bearer token itself.
+  cutoff for every session of an address. Never the bearer token itself;
+- the list of live sessions per address (a fingerprint, when it was created and
+  last seen, and a short browser/OS summary) so `/settings` can show them and
+  revoke the others. The raw user agent is never stored, and neither is the
+  token.
 
-Signing out clears the cookie and answers `{ ok: true }`. Deleting a profile
-revokes every session for its wallet; signing in with a different wallet
-revokes the old cookie's token.
+Signing out clears the cookie and answers `{ ok: true }`, and also revokes that
+token and drops it from the list. Deleting a profile revokes every session for
+every wallet that controlled it; signing in with a different wallet revokes the
+old cookie's token.
 
 ## What is not stored
 

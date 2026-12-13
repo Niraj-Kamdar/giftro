@@ -113,26 +113,26 @@ export function ProfileGrid() {
   const filtersRef = useRef({ search, kind })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const datasource = useMemo<IDatasource>(
-    () => ({
-      getRows: async ({ startRow, successCallback, failCallback }) => {
-        const { search, kind } = filtersRef.current
-        const params = new URLSearchParams({
-          page: String(Math.floor(startRow / PAGE_SIZE)),
-          pageSize: String(PAGE_SIZE),
-        })
-        if (search.trim()) params.set('q', search.trim())
-        if (kind !== 'ALL') params.set('kind', kind)
+  const getRows = useCallback<IDatasource['getRows']>(
+    async ({ startRow, successCallback, failCallback }) => {
+      const { search, kind } = filtersRef.current
+      const params = new URLSearchParams({
+        page: String(Math.floor(startRow / PAGE_SIZE)),
+        pageSize: String(PAGE_SIZE),
+      })
+      if (search.trim()) params.set('q', search.trim())
+      if (kind !== 'ALL') params.set('kind', kind)
 
-        const result = await api.get<{ profiles: Profile[]; total: number }>(
-          `/api/admin/profiles?${params}`,
-        )
-        if (!result.ok) return failCallback()
-        successCallback(result.value.profiles, result.value.total)
-      },
-    }),
+      const result = await api.get<{ profiles: Profile[]; total: number }>(
+        `/api/admin/profiles?${params}`,
+      )
+      if (!result.ok) return failCallback()
+      successCallback(result.value.profiles, result.value.total)
+    },
     [],
   )
+
+  const datasource = useMemo<IDatasource>(() => ({ getRows }), [getRows])
 
   const onGridReady = useCallback(
     (event: GridReadyEvent<Profile>) => {

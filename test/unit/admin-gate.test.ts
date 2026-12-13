@@ -15,14 +15,19 @@ import type { AccessConfig, AccessIdentity } from '../../src/lib/auth/access'
 const CONFIG: AccessConfig = { teamDomain: 'giftro.cloudflareaccess.com', aud: 'admin-aud' }
 const IDENTITY: AccessIdentity = { email: 'admin@giftro.fun', subject: 'admin-1' }
 
-const request = (pathname: string, headers: HeadersInit = {}) =>
-  new Request(`https://giftro.fun${pathname}`, { headers })
+const request = (pathname: string, init: RequestInit = {}) =>
+  new Request(`https://giftro.fun${pathname}`, init)
 
 function gate(overrides: Partial<AdminGateOptions> = {}) {
   const loadConfig = vi.fn(async () => CONFIG)
   const verify = vi.fn(async () => IDENTITY)
   const options: AdminGateOptions = { dev: false, loadConfig, verify, ...overrides }
-  return { run: (pathname: string, headers?: HeadersInit) => adminGate(request(pathname, headers), pathname, options), loadConfig, verify }
+  return {
+    run: (pathname: string, init?: RequestInit) =>
+      adminGate(request(pathname, init), pathname, options),
+    loadConfig,
+    verify,
+  }
 }
 
 describe('isAdminPath', () => {
@@ -74,19 +79,21 @@ describe('adminGate', () => {
 
   it('refuses a token that does not verify', async () => {
     const { run } = gate({ verify: async () => null })
-    const response = await run('/admin', { 'Cf-Access-Jwt-Assertion': 'forged' })
+    const response = await run('/admin', { headers: { 'Cf-Access-Jwt-Assertion': 'forged' } })
     expect(response?.status).toBe(403)
   })
 
   it('allows a verified token and checks it against this application', async () => {
     const { run, verify } = gate()
-    expect(await run('/admin', { 'Cf-Access-Jwt-Assertion': 'good' })).toBeNull()
+    expect(await run('/admin', { headers: { 'Cf-Access-Jwt-Assertion': 'good' } })).toBeNull()
     expect(verify).toHaveBeenCalledWith('good', CONFIG)
   })
 
   it('reads the token from the Access cookie too', async () => {
     const { run, verify } = gate()
-    expect(await run('/api/admin/stats', { cookie: 'CF_Authorization=from-cookie' })).toBeNull()
+    expect(
+      await run('/api/admin/stats', { headers: { cookie: 'CF_Authorization=from-cookie' } }),
+    ).toBeNull()
     expect(verify).toHaveBeenCalledWith('from-cookie', CONFIG)
   })
 
@@ -102,5 +109,60 @@ describe('adminGate', () => {
     const page = await run('/admin')
     expect(page?.headers.get('content-type')).toContain('text/plain')
     expect(await page?.text()).toBe('Not signed in to the admin area.')
+  })
+})
+
+// Access proves who is asking, not that they meant to ask: a page on another
+// site can still make the browser POST with the admin's Access cookie. The
+// Origin check is the half that refuses that, so it gets its own coverage.
+describe('admin CSRF (Origin)', () => {
+  const token = { 'Cf-Access-Jwt-Assertion': 'good' }
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'refuses a %s from another origin even with a verified token',
+    async (method) => {
+      const { run } = gate()
+      const response = await run('/api/admin/org-request/sample', {
+        method,
+        headers: { ...token, origin: 'https://evil.example' },
+      })
+
+      expect(response?.status).toBe(403)
+      expect(await response?.json()).toEqual({
+        error: { code: 'FORBIDDEN', message: 'Cross-origin admin request refused.' },
+      })
+    },
+  )
+
+  it('refuses a state-changing request that does not say where it came from', async () => {
+    const { run } = gate()
+    const response = await run('/api/admin/blog-post/sample', { method: 'POST', headers: token })
+    expect(response?.status).toBe(403)
+  })
+
+  it('allows a same-origin state-changing request through the gate', async () => {
+    const { run } = gate()
+    expect(
+      await run('/api/admin/blog-post/sample', {
+        method: 'POST',
+        headers: { ...token, origin: 'https://giftro.fun' },
+      }),
+    ).toBeNull()
+  })
+
+  it('does not demand an Origin on a safe method', async () => {
+    const { run } = gate()
+    expect(await run('/api/admin/stats', { headers: token })).toBeNull()
+  })
+
+  it('applies in dev too, since it is about the browser not the environment', async () => {
+    const { run, loadConfig } = gate({ dev: true })
+    const response = await run('/api/admin/stats', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+    })
+
+    expect(response?.status).toBe(403)
+    expect(loadConfig).not.toHaveBeenCalled()
   })
 })

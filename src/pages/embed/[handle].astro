@@ -1,0 +1,57 @@
+---
+// F-017: the embeddable widget. The same sheet data as /<handle>, rendered
+// without site chrome and, uniquely, allowed to be framed -- see
+// src/lib/security/headers.ts, where frame-ancestors is relaxed for this path
+// only and nowhere else.
+//
+// noindex twice over (meta plus X-Robots-Tag): an embed is a copy of a page
+// that is already indexed at its canonical URL, and indexing the copy would
+// give search engines a chrome-less duplicate.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import { EmbedSheet } from '../../components/embed/EmbedSheet'
+import { findProfileByHandle } from '../../lib/db/profile'
+import { listQuestsByProfileId } from '../../lib/db/quest'
+import { normalizeHandle, validateHandle } from '../../lib/validation/handle'
+
+const requested = Astro.params.handle ?? ''
+const handle = normalizeHandle(requested)
+
+// Same one-URL rule as the sheet: /embed/NIRAJ redirects to /embed/niraj.
+if (requested !== handle && validateHandle(handle).ok) {
+  return Astro.redirect(`/embed/${handle}`, 301)
+}
+
+const profile = await findProfileByHandle(env.DB, handle)
+const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+
+Astro.response.headers.set('x-robots-tag', 'noindex')
+if (!profile) Astro.response.status = 404
+---
+
+{profile ? (
+  <Base title={`${profile.displayName} — Giftro embed`} noindex>
+    <div id="sheet-analytics" data-handle={profile.handle} hidden />
+    {/* client:visible, not client:load: an embed often sits below the fold of
+        somebody else's article, so there is no reason to hydrate it before it
+        can be seen. The HTML is still complete for anything that cannot run
+        the banner. */}
+    <EmbedSheet profile={profile} quests={quests} client:visible />
+  </Base>
+) : (
+  <Base title={`${handle} is unclaimed — Giftro`} noindex>
+    <main class="flex min-h-screen items-center justify-center bg-[#04040a] p-6 text-center">
+      <p class="font-data text-[12px] text-white/55">
+        Nobody has claimed giftro.fun/{handle} yet.
+      </p>
+    </main>
+  </Base>
+)}
+
+<script>
+  import { installSheetAnalytics } from '../../lib/analytics/beacon'
+
+  installSheetAnalytics()
+</script>

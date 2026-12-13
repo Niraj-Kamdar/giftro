@@ -14,7 +14,7 @@ import {
   WalletGateMismatch,
   WalletGateSignIn,
 } from '../auth/WalletGate'
-import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, User } from '../icons'
+import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
@@ -30,14 +30,16 @@ import { FormError, PrimaryButton } from '../forms/controls'
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 import { MintCallout } from '../mint/MintLauncher'
+import { AnalyticsPanel } from './AnalyticsPanel'
 import { QuestEditor } from './QuestEditor'
 
-type Tab = 'identity' | 'banner' | 'quests'
+type Tab = 'identity' | 'banner' | 'quests' | 'analytics'
 
 const TABS: readonly { id: Tab; label: string; icon: typeof User }[] = [
   { id: 'identity', label: 'IDENTITY', icon: User },
   { id: 'banner', label: 'BANNER', icon: Sparkles },
   { id: 'quests', label: 'QUESTS', icon: ScrollText },
+  { id: 'analytics', label: 'ANALYTICS', icon: TrendingUp },
 ]
 
 /**
@@ -313,6 +315,15 @@ function EditorForm({
           <section>
             <Heading>QUEST LOG</Heading>
             <QuestEditor handle={profile.handle} quests={quests} onQuestsChange={setQuests} />
+          </section>
+        )}
+
+        {tab === 'analytics' && (
+          <section>
+            <Heading>ANALYTICS</Heading>
+            {/* Only reachable past the owner gate above, and the API it reads
+                checks the same ownership again with the session cookie. */}
+            <AnalyticsPanel handle={profile.handle} />
           </section>
         )}
       </main>

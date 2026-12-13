@@ -27,3 +27,41 @@ export function discordSnippet(title: string, url: string): string {
   const name = title.trim()
   return name ? `**${name}**\n${link}` : link
 }
+
+/**
+ * The widget URL for a sheet: `giftro.fun/niraj` → `giftro.fun/embed/niraj`.
+ * Already-embed URLs are left alone rather than nested.
+ */
+export function embedUrl(url: string): string {
+  const parsed = new URL(absoluteUrl(url))
+  const segments = parsed.pathname.split('/').filter(Boolean)
+  const handle = segments[0] === 'embed' ? segments[1] : segments[0]
+  return `${parsed.origin}/embed/${handle ?? ''}`
+}
+
+/** HTML attribute context: quotes and angle brackets must not escape. */
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+/**
+ * The iframe a person pastes into their own site. No `allow` permissions:
+ * the embed has nothing that could ask for a camera or a wallet, and an
+ * over-permissive snippet would be copied around with the widget.
+ */
+export function embedSnippet(
+  url: string,
+  title = 'Giftro',
+  width = 480,
+  height = 640,
+): string {
+  return (
+    `<iframe src="${escapeAttribute(embedUrl(url))}" width="${width}" height="${height}" ` +
+    `title="${escapeAttribute(title)}" loading="lazy" ` +
+    `style="border:0;max-width:100%"></iframe>`
+  )
+}

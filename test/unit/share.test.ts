@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { absoluteUrl, discordSnippet, xIntentUrl } from '../../src/lib/share'
+import { absoluteUrl, discordSnippet, embedSnippet, embedUrl, xIntentUrl } from '../../src/lib/share'
 
 describe('absoluteUrl', () => {
   it('leaves an absolute URL alone', () => {
@@ -37,5 +37,35 @@ describe('discordSnippet', () => {
 
   it('falls back to the bare link with no title', () => {
     expect(discordSnippet('  ', 'giftro.fun/niraj')).toBe('https://giftro.fun/niraj')
+  })
+})
+
+describe('embedUrl', () => {
+  it('moves the handle under /embed', () => {
+    expect(embedUrl('giftro.fun/niraj')).toBe('https://giftro.fun/embed/niraj')
+    expect(embedUrl('https://giftro.fun/niraj')).toBe('https://giftro.fun/embed/niraj')
+  })
+
+  it('does not nest an already-embed URL', () => {
+    expect(embedUrl('https://giftro.fun/embed/niraj')).toBe('https://giftro.fun/embed/niraj')
+  })
+
+  it('keeps the origin it was given', () => {
+    expect(embedUrl('http://localhost:4321/niraj')).toBe('http://localhost:4321/embed/niraj')
+  })
+})
+
+describe('embedSnippet', () => {
+  it('is a lazy iframe pointing at the widget', () => {
+    expect(embedSnippet('giftro.fun/niraj', 'Niraj on Giftro')).toBe(
+      '<iframe src="https://giftro.fun/embed/niraj" width="480" height="640" ' +
+        'title="Niraj on Giftro" loading="lazy" style="border:0;max-width:100%"></iframe>',
+    )
+  })
+
+  it('escapes the title into the attribute instead of breaking out of it', () => {
+    const snippet = embedSnippet('giftro.fun/niraj', 'A "quote" & <tag>')
+    expect(snippet).toContain('title="A &quot;quote&quot; &amp; &lt;tag&gt;"')
+    expect(snippet).not.toContain('title="A "quote"')
   })
 })

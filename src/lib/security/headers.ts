@@ -24,8 +24,12 @@
  * - Report violations (`report-uri`/`report-to`) before tightening, so a
  *   blocked wallet flow is visible instead of a silent broken button.
  *
- * `frame-ancestors 'none'` is deliberate while there is no embeddable widget:
- * the sheet is meant to be linked, not framed. Revisit with F-017.
+ * `frame-ancestors 'none'` is the default, and the only exception is the embed
+ * widget at `/embed/*` (F-017): that route exists to be framed, so it gets
+ * `frame-ancestors *` and no `X-Frame-Options`. It is the minimal embed -- no
+ * header, share strip, mint or account control -- so there is no privileged
+ * action for a clickjack to reach. Nothing else is ever relaxed: the sheet and
+ * the editor keep `'none'`/`DENY`.
  */
 
 export type SecurityHeaderOptions = {
@@ -33,11 +37,31 @@ export type SecurityHeaderOptions = {
   dev: boolean
   /** Production build: the only place HSTS is meaningful (and safe). */
   prod: boolean
+  /**
+   * The response's path. Only used to decide whether this is the embeddable
+   * widget; omitted means the strict default, which is also what the static
+   * `public/_headers` copy must keep matching.
+   */
+  pathname?: string
+}
+
+/**
+ * `/embed` and everything under it, and nothing else. Matched on a path
+ * segment boundary so `/embedding` is not accidentally frameable.
+ */
+export function isEmbeddablePath(pathname: string | undefined): boolean {
+  return pathname === '/embed' || pathname?.startsWith('/embed/') === true
 }
 
 const PRIVY = 'https://*.privy.io'
 
-export function securityHeaders({ dev, prod }: SecurityHeaderOptions): Record<string, string> {
+export function securityHeaders({
+  dev,
+  prod,
+  pathname,
+}: SecurityHeaderOptions): Record<string, string> {
+  const embeddable = isEmbeddablePath(pathname)
+
   const scriptSrc = [
     "'self'",
     // Astro's inline hydration scripts, plus the inline font `onload`.
@@ -68,7 +92,8 @@ export function securityHeaders({ dev, prod }: SecurityHeaderOptions): Record<st
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    "frame-ancestors 'none'",
+    // The one per-route exception: the embed widget exists to be framed.
+    embeddable ? 'frame-ancestors *' : "frame-ancestors 'none'",
     "form-action 'self'",
     "manifest-src 'self'",
     `script-src ${scriptSrc.join(' ')}`,
@@ -90,8 +115,10 @@ export function securityHeaders({ dev, prod }: SecurityHeaderOptions): Record<st
     // Nothing on the site asks for these; denying them means an injected
     // script cannot either.
     'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-    // The CSP directive is the modern gate; this is for browsers that predate it.
-    'x-frame-options': 'DENY',
+    // The CSP directive is the modern gate; this is for browsers that predate
+    // it. Omitted on the embed route, which the CSP there explicitly allows to
+    // be framed -- DENY would contradict it in exactly those old browsers.
+    ...(embeddable ? {} : { 'x-frame-options': 'DENY' }),
     ...(prod
       ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' }
       : {}),

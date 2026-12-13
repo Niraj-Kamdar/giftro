@@ -193,23 +193,54 @@ export async function findProfileById(db: D1Database, id: string): Promise<Profi
  * Availability check that reads nothing but existence — the handle-checker
  * used to fetch the whole row, `banner_config` JSON included, to answer one
  * boolean.
+ *
+ * An alias counts as taken. A renamed profile's old URL still redirects to the
+ * owner (F-032), so handing it to somebody else would either break that
+ * redirect or redirect a stranger's links to a new owner. The migration's
+ * triggers enforce the same rule at the write edge.
  */
 export async function isHandleTaken(db: D1Database, handle: string): Promise<boolean> {
-  const row = await db.prepare('SELECT 1 FROM profile WHERE handle = ?').bind(handle).first()
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM profile WHERE handle = ?
+       UNION ALL
+       SELECT 1 FROM handle_alias WHERE handle = ?
+       LIMIT 1`,
+    )
+    .bind(handle, handle)
+    .first()
   return row !== null
 }
 
-/** The sign-in lookup: does this wallet already own a profile? */
+/**
+ * The sign-in lookup: the profile this wallet controls.
+ *
+ * `owner_id` is the primary wallet and is checked first; `linked_wallet`
+ * (F-022) is everything else. Keeping this one function as the answer means
+ * every existing caller -- session, settings, notifications, badge claims --
+ * accepts a linked wallet without each of them remembering to.
+ */
 export async function findProfileByOwnerId(
   db: D1Database,
   ownerId: string,
 ): Promise<Profile | null> {
-  const row = await db
-    .prepare('SELECT * FROM profile WHERE owner_id = ?')
+  const owned = await db
+    .prepare('SELECT * FROM profile WHERE owner_id = ? ORDER BY created_at LIMIT 1')
     .bind(ownerId)
     .first<ProfileRow>()
 
-  return row ? toProfile(row) : null
+  if (owned) return toProfile(owned)
+
+  const linked = await db
+    .prepare(
+      `SELECT p.* FROM profile p
+         JOIN linked_wallet l ON l.profile_id = p.id
+        WHERE l.address = ?`,
+    )
+    .bind(ownerId)
+    .first<ProfileRow>()
+
+  return linked ? toProfile(linked) : null
 }
 
 /**
@@ -238,7 +269,7 @@ export async function claimProfileOwner(
 
 export type InsertProfileResult =
   | { ok: true; profile: Profile }
-  | { ok: false; reason: 'HANDLE_TAKEN' }
+  | { ok: false; reason: 'HANDLE_TAKEN' | 'WALLET_TAKEN' }
 
 /**
  * The INSERT on its own, with the row's id chosen by the caller.
@@ -298,7 +329,17 @@ export async function insertProfile(
     // RETURNING on a successful INSERT always yields the row.
     return { ok: true, profile: toProfile(row!) }
   } catch (error) {
-    if (isUniqueViolation(error)) return { ok: false, reason: 'HANDLE_TAKEN' }
+    const message = String((error as Error)?.message ?? '')
+    // A renamed profile's old handle is an alias, and migration 0021 refuses to
+    // let a new profile take it. Same answer as any other taken handle.
+    if (isUniqueViolation(error) || /handle is an alias/i.test(message)) {
+      return { ok: false, reason: 'HANDLE_TAKEN' }
+    }
+    // The wallet is linked to another profile -- a race with the pre-check in
+    // handleCreateProfile, which reports it as ALREADY_HAS_PROFILE.
+    if (/wallet is linked to another profile/i.test(message)) {
+      return { ok: false, reason: 'WALLET_TAKEN' }
+    }
     throw error
   }
 }

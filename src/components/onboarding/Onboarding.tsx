@@ -17,13 +17,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { WalletGateLoading } from '../auth/WalletGate'
-import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Wallet } from '../icons'
+import { ArrowLeft, ArrowRight, Check, Github, Loader2, Sparkles, Wallet } from '../icons'
 import { WalletProvider } from '../providers/WalletProvider'
 import { useHandleCheck } from '../../hooks/useHandleCheck'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
+import { mergeComms, type GitHubImport } from '../../lib/onboarding/github'
+import {
+  STARTER_TEMPLATES,
+  templateById,
+  type PersonaId,
+} from '../../lib/onboarding/templates'
 import { starterBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
 import {
@@ -107,6 +113,7 @@ function OnboardingForm() {
   })
 
   const [banner, setBanner] = useState<AnimationConfig | null>(null)
+  const [templateId, setTemplateId] = useState<PersonaId | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -145,6 +152,35 @@ function OnboardingForm() {
     setBanner((current) => (current ? syncBannerToIdentity(current, next) : current))
   }
 
+  // Templates fill the two fields we can honestly guess from a persona, and
+  // leave the handle-derived name and the comms alone: those are the person's
+  // to type. The first quest rides along with the template and is created
+  // after the profile is.
+  const chooseTemplate = (id: PersonaId) => {
+    const next = templateId === id ? null : id
+    setTemplateId(next)
+    const template = templateById(next)
+    if (template) {
+      updateIdentity({
+        ...identity,
+        title: template.identity.title,
+        bio: template.identity.bio,
+      })
+    }
+  }
+
+  // GitHub is a suggestion, not a write: it lands in the same draft the form
+  // is editing, so every field it fills is still visible and editable before
+  // anything is sent. The server fetched it; this only merges it.
+  const applyGitHubImport = (imported: GitHubImport) => {
+    updateIdentity({
+      ...identity,
+      displayName: imported.displayName || identity.displayName,
+      bio: imported.bio ?? identity.bio,
+      comms: mergeComms(identity.comms, imported.comms),
+    })
+  }
+
   const goToBanner = () => {
     setStep(2)
     // Seeded from identity, so the banner arrives already typing out the
@@ -177,6 +213,17 @@ function OnboardingForm() {
         setFiled(true)
         setSubmitting(false)
         return
+      }
+      // The template's first quest, through the ordinary quest API so it is a
+      // normal quest from birth. Best effort: the giftro exists either way,
+      // and a failed second request must not strand somebody on an error for
+      // the profile they just made.
+      const template = templateById(templateId)
+      if (template) {
+        await api.post(
+          `/api/profile/${encodeURIComponent(result.value.handle)}/quests`,
+          template.firstQuest,
+        )
       }
       // Full navigation, not a router push: the giftro is server-rendered.
       //
@@ -214,7 +261,7 @@ function OnboardingForm() {
       setStep(1)
     }
     setFormError(result.error.message)
-  }, [handle, kind, identity, banner, isOrg, contact, note, overrideHandleCheck])
+  }, [handle, kind, identity, banner, isOrg, contact, note, templateId, overrideHandleCheck])
 
   // The wallet moment, and the only one: sign, then write.
   const verifyThenSubmit = useCallback(async () => {
@@ -345,7 +392,12 @@ function OnboardingForm() {
               title="WHO IS THIS?"
               blurb="Everything here is self-posted, and all of it is editable afterwards."
             >
-              <div className="max-w-md">
+              <div className="max-w-md space-y-6">
+                {/* Personas are for people. An org is one organisation with
+                    one voice, and "FOUNDER" as a title would be a guess about
+                    who runs it. */}
+                {!isOrg && <TemplatePicker selected={templateId} onSelect={chooseTemplate} />}
+                <GitHubImportPanel onImported={applyGitHubImport} />
                 <IdentityForm
                   draft={identity}
                   onChange={updateIdentity}
@@ -450,6 +502,127 @@ export function Onboarding() {
     <WalletProvider>
       <OnboardingForm />
     </WalletProvider>
+  )
+}
+
+/** Persona presets. Every word lives in `STARTER_TEMPLATES`; this only draws them. */
+function TemplatePicker({
+  selected,
+  onSelect,
+}: {
+  selected: PersonaId | null
+  onSelect: (id: PersonaId) => void
+}) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55">
+        START FROM A TEMPLATE
+        <span className="font-data tracking-normal text-white/55">optional</span>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {STARTER_TEMPLATES.map((template) => {
+          const active = selected === template.id
+          return (
+            <button
+              key={template.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(template.id)}
+              className={`cut-sm border px-2.5 py-2 text-left transition ${
+                active
+                  ? 'border-lavender-500/45 bg-lavender-500/12'
+                  : 'border-white/10 bg-black/30 hover:border-white/20'
+              }`}
+            >
+              <span
+                className={`font-display text-[9px] tracking-[0.16em] ${
+                  active ? 'text-lavender-500' : 'text-white/70'
+                }`}
+              >
+                {template.label}
+              </span>
+              <span className="mt-1 block font-data text-[10px] leading-snug text-white/55">
+                {template.blurb}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-1.5 font-data text-[10px] leading-relaxed text-white/55">
+        {selected
+          ? 'Fills in your title and bio, and posts a first quest once your giftro exists.'
+          : 'Or write your own below. Nothing here is a commitment.'}
+      </p>
+    </div>
+  )
+}
+
+/**
+ * Import from GitHub. The request carries a username and nothing else; the
+ * name, bio and comms in the answer were fetched from GitHub by the server
+ * route, never supplied by this form.
+ */
+function GitHubImportPanel({
+  onImported,
+}: {
+  onImported: (imported: GitHubImport) => void
+}) {
+  const [username, setUsername] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState<string | null>(null)
+
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    setDone(null)
+
+    const result = await api.post<GitHubImport>('/api/import/github', { username })
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+
+    setDone(result.value.username)
+    onImported(result.value)
+  }
+
+  return (
+    <div>
+      <Field label="IMPORT FROM GITHUB" hint="optional">
+        <div className="flex items-center gap-2">
+          <TextInput
+            value={username}
+            onChange={setUsername}
+            placeholder="octocat"
+            maxLength={39}
+          />
+          <SecondaryButton
+            onClick={() => void run()}
+            disabled={busy || !username.trim()}
+            className="!shrink-0 !px-3"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Github className="h-3.5 w-3.5" />
+            )}
+            {busy ? 'FETCHING' : 'IMPORT'}
+          </SecondaryButton>
+        </div>
+      </Field>
+      {error && <p className="mt-1 font-data text-[10px] text-pink-500">{error}</p>}
+      {done && (
+        <p className="mt-1 flex items-center gap-1 font-data text-[10px] text-aqua-500">
+          <Check className="h-3 w-3" /> imported {done} — edit anything below
+        </p>
+      )}
+      <p className="mt-1.5 font-data text-[10px] leading-relaxed text-white/55">
+        Fills in your name, bio and comms from github.com/{username || 'you'}. The server
+        fetches it, so this form only ever sends the username.
+      </p>
+    </div>
   )
 }
 

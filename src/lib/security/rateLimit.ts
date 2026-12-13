@@ -50,6 +50,8 @@ export const RATE_LIMIT_POLICIES = {
   'auth:verify': { limit: 10, windowSeconds: 60 },
   /** Profile creation also needs a session; this stops a scripted row flood. */
   'profile:create': { limit: 5, windowSeconds: 60 },
+  /** Uploads write to R2; a session is required, this bounds a runaway client. */
+  upload: { limit: 20, windowSeconds: 60 },
   /** Public search is read-only and debounced in the UI. */
   search: { limit: 60, windowSeconds: 60 },
   /** Mint quotes hit two upstream price feeds. */
@@ -99,6 +101,7 @@ export function rateLimitBucketFor(request: Request): RateLimitBucket | null {
   if (path === '/api/auth/nonce' && method === 'POST') return 'auth:nonce'
   if (path === '/api/auth/verify' && method === 'POST') return 'auth:verify'
   if (path === '/api/profile' && method === 'POST') return 'profile:create'
+  if (path === '/api/upload' && method === 'POST') return 'upload'
   if (path === '/api/search' && method === 'GET') return 'search'
   if (path === '/api/mint/quote' && method === 'GET') return 'mint:quote'
   if (path.startsWith('/api/og/') && method === 'GET') return 'og'

@@ -7,6 +7,8 @@ import type { FieldError } from '../validation/field'
  */
 export type ApiErrorCode =
   | 'INVALID_JSON'
+  /** The body was not the shape the endpoint reads at all (e.g. not multipart). */
+  | 'INVALID_BODY'
   | 'VALIDATION_FAILED'
   | 'INVALID_HANDLE'
   | 'NOT_FOUND'

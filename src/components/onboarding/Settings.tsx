@@ -1,0 +1,460 @@
+// The account surface behind /settings: who you are, the wallet that signs you
+// in, the optional contact email, the checklist, and the way out.
+//
+// Rendered as a client island from a server-gated page (see
+// pages/settings.astro) rather than mounting `WalletProvider` itself: reading
+// and writing settings needs only the session cookie, and statically importing
+// the wallet stack here is the 2.9 MB mistake /app already made once. The
+// header's `AccountControl` mounts the wallet lazily if somebody actually
+// clicks it.
+//
+// The gate that counts is on the API: `PATCH /api/account/email` resolves the
+// profile from the session wallet, and `DELETE /api/profile/:handle` runs
+// `requireProfileOwner`. This page only ever renders the profile the cookie
+// already owns.
+
+import { useState } from 'react'
+import { AccountControl } from '../account/AccountControl'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Loader2,
+  LogOut,
+  Mail,
+  Pencil,
+  Save,
+  Share2,
+  Trash2,
+  User,
+  Wallet,
+} from '../icons'
+import { Avatar } from '../sheet/avatar'
+import { Wordmark } from '../Wordmark'
+import { Field, FormError, PrimaryButton, SecondaryButton, TextInput } from '../forms/controls'
+import { api } from '../../lib/api/client'
+import type { Profile } from '../../lib/db/profile'
+import { clearSession } from '../../hooks/useSession'
+import {
+  checklistProgress,
+  deriveChecklist,
+  markShared,
+  readChecklist,
+  type ChecklistStored,
+} from '../../lib/onboarding/checklist'
+import { avatarSeed, formatMonth } from '../../lib/sheet/view'
+
+export function Settings({
+  profile,
+  address,
+  initialEmail,
+  questCount,
+}: {
+  profile: Profile
+  address: string
+  initialEmail: string | null
+  questCount: number
+}) {
+  // localStorage can throw on access alone when storage is blocked, not just
+  // on read/write, so even reaching for it is guarded.
+  const storage = (() => {
+    try {
+      return typeof window === 'undefined' ? null : window.localStorage
+    } catch {
+      return null
+    }
+  })()
+
+  const [email, setEmail] = useState(initialEmail ?? '')
+  const [savedEmail, setSavedEmail] = useState(initialEmail)
+  const [emailSaving, setEmailSaving] = useState(false)
+  const [emailSaved, setEmailSaved] = useState(false)
+  const [emailError, setEmailError] = useState('')
+  const [emailFields, setEmailFields] = useState<Record<string, string>>({})
+
+  const [confirm, setConfirm] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+
+  const [copied, setCopied] = useState<string | null>(null)
+  const [stored, setStored] = useState<ChecklistStored>(() => readChecklist(storage))
+
+  const copy = (what: string, value: string) => {
+    void navigator.clipboard.writeText(value).then(
+      () => {
+        setCopied(what)
+        window.setTimeout(() => setCopied(null), 1600)
+      },
+      // No clipboard (an insecure context, a denied permission): the link is
+      // still visible on the page, so failing silently is better than an
+      // unhandled rejection.
+      () => {},
+    )
+  }
+
+  const saveEmail = async (next: string | null) => {
+    setEmailSaving(true)
+    setEmailError('')
+    setEmailFields({})
+
+    const result = await api.patch<{ email: string | null }>('/api/account/email', { email: next })
+    setEmailSaving(false)
+
+    if (!result.ok) {
+      setEmailError(result.error.message)
+      setEmailFields(result.error.fields)
+      return
+    }
+
+    setSavedEmail(result.value.email)
+    setEmail(result.value.email ?? '')
+    setEmailSaved(true)
+    window.setTimeout(() => setEmailSaved(false), 2000)
+  }
+
+  const signOut = async () => {
+    await api.post('/api/auth/logout', undefined)
+    clearSession()
+    window.location.href = '/'
+  }
+
+  const deleteAccount = async () => {
+    setDeleting(true)
+    setDeleteError('')
+
+    const result = await api.delete(`/api/profile/${encodeURIComponent(profile.handle)}`)
+    if (!result.ok) {
+      setDeleting(false)
+      setDeleteError(result.error.message)
+      return
+    }
+
+    // The session names a wallet that no longer owns anything; drop it rather
+    // than leaving a signed-in shell for a profile that is gone.
+    await api.post('/api/auth/logout', undefined)
+    clearSession()
+    window.location.href = '/'
+  }
+
+  const items = deriveChecklist(
+    {
+      handle: profile.handle,
+      identity: Boolean(profile.title?.trim() || profile.bio?.trim()),
+      comms: profile.comms.length > 0,
+      quests: questCount,
+    },
+    stored,
+  )
+  const progress = checklistProgress(items)
+  const canDelete = confirm.trim().toLowerCase() === profile.handle
+
+  return (
+    <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+      <div className="pointer-events-none fixed inset-0 z-0">
+        <div className="deco-grid absolute inset-0" />
+        <div className="deco-scan absolute inset-0 opacity-40" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]" />
+      </div>
+
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-4xl items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
+          <a href="/" className="flex min-h-11 shrink-0 items-center">
+            <Wordmark />
+          </a>
+          <span className="hidden h-4 w-px shrink-0 bg-white/15 md:block" />
+          <span className="hidden shrink-0 font-data text-[10px] tracking-[0.24em] text-white/55 md:block">
+            ACCOUNT
+          </span>
+          <span className="flex-1" />
+          <a
+            href={`/${profile.handle}`}
+            className="cut-sm slab flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
+          >
+            <ArrowUpRight className="h-3 w-3" />
+            <span className="hidden sm:inline">VIEW GIFTRO</span>
+          </a>
+          <AccountControl />
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto max-w-4xl px-4 py-7 md:px-6">
+        <h1 className="font-display text-xl font-bold tracking-tight md:text-2xl">
+          ACCOUNT SETTINGS
+        </h1>
+        <p className="mt-2 font-data text-[11px] leading-relaxed text-white/55">
+          The wallet that signs you in, the email we can reach you on, and the way out.
+        </p>
+
+        <div className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <div className="space-y-5">
+            <Section title="IDENTITY" icon={<User className="h-3 w-3" />}>
+              <div className="flex items-center gap-3">
+                <Avatar
+                  seed={avatarSeed(profile)}
+                  level={0}
+                  pct={0}
+                  size="h-14 w-14"
+                  label={null}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-display text-[15px] leading-tight font-bold">
+                    {profile.displayName}
+                  </div>
+                  <div className="truncate font-data text-[11px] text-white/55">
+                    giftro.fun/{profile.handle} · {profile.kind}
+                  </div>
+                  <div className="font-data text-[10px] text-white/55">
+                    on giftro since {formatMonth(profile.joinedOn) ?? profile.joinedOn}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <a href={`/${profile.handle}`}>
+                  <SecondaryButton>
+                    <ArrowUpRight className="h-3.5 w-3.5" /> VIEW
+                  </SecondaryButton>
+                </a>
+                <a href={`/${profile.handle}/edit`}>
+                  <PrimaryButton>
+                    <Pencil className="h-3.5 w-3.5" /> EDIT GIFTRO
+                  </PrimaryButton>
+                </a>
+              </div>
+            </Section>
+
+            <Section
+              title="WALLET"
+              icon={<Wallet className="h-3 w-3" />}
+              blurb="This wallet is your sign-in and the only thing that can edit or delete your giftro."
+            >
+              <button
+                type="button"
+                onClick={() => copy('wallet', address)}
+                className="cut-sm flex w-full items-start gap-2 border border-white/10 bg-black/30 px-3 py-2.5 text-left transition hover:border-white/25"
+              >
+                <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/55" />
+                <span className="min-w-0 flex-1 break-all font-data text-[11px] leading-relaxed text-white/70">
+                  {address}
+                </span>
+                {copied === 'wallet' ? (
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-aqua-500" />
+                ) : (
+                  <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/55" />
+                )}
+              </button>
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="inline-flex min-h-11 items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-white/60 transition hover:text-pink-500"
+                >
+                  <LogOut className="h-3 w-3" /> SIGN OUT
+                </button>
+                <span className="font-data text-[10px] text-white/55">
+                  One session per browser; it expires after 30 days.
+                </span>
+              </div>
+            </Section>
+
+            <Section
+              title="EMAIL"
+              icon={<Mail className="h-3 w-3" />}
+              blurb="Optional. For notifications and recovery if you lose the wallet. It never appears on your giftro, in search, or in the public API."
+            >
+              <Field label="CONTACT EMAIL" hint={savedEmail ? 'saved' : 'not set'} error={emailFields.email}>
+                <TextInput
+                  value={email}
+                  onChange={setEmail}
+                  placeholder="you@you.dev"
+                  maxLength={254}
+                />
+              </Field>
+              {emailError && (
+                <div className="mt-3">
+                  <FormError message={emailError} />
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <PrimaryButton
+                  onClick={() => void saveEmail(email.trim() || null)}
+                  disabled={emailSaving || !email.trim()}
+                >
+                  {emailSaving ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> SAVING
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-3.5 w-3.5" /> SAVE
+                    </>
+                  )}
+                </PrimaryButton>
+                {savedEmail && (
+                  <SecondaryButton
+                    onClick={() => void saveEmail(null)}
+                    disabled={emailSaving}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> REMOVE
+                  </SecondaryButton>
+                )}
+                {emailSaved && (
+                  <span className="flex items-center gap-1.5 font-data text-[11px] text-aqua-500">
+                    <Check className="h-3.5 w-3.5" /> saved
+                  </span>
+                )}
+              </div>
+            </Section>
+
+            <Section
+              title="DANGER ZONE"
+              tone="danger"
+              icon={<Trash2 className="h-3 w-3" />}
+              blurb="Deleting your giftro removes the profile, its quests and the saved email, and releases the handle. The wallet stays yours; you can claim another handle later."
+            >
+              <Field label={`TYPE ${profile.handle.toUpperCase()} TO CONFIRM`}>
+                <TextInput value={confirm} onChange={setConfirm} placeholder={profile.handle} />
+              </Field>
+              {deleteError && (
+                <div className="mt-3">
+                  <FormError message={deleteError} />
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={!canDelete || deleting}
+                onClick={() => void deleteAccount()}
+                className="cut-sm mt-3 flex items-center gap-2 border border-pink-500/40 bg-pink-500/8 px-4 py-2.5 font-display text-[11px] tracking-[0.2em] text-pink-500 transition enabled:hover:bg-pink-500/15 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                {deleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                {deleting ? 'DELETING' : 'DELETE MY GIFTRO'}
+              </button>
+            </Section>
+          </div>
+
+          <aside className="lg:sticky lg:top-24">
+            <div className="cut-lg border border-white/10 bg-black/25 p-4">
+              <div className="flex items-baseline gap-2">
+                <h2 className="font-display text-[11px] tracking-[0.2em] text-white/80">
+                  GETTING STARTED
+                </h2>
+                <span className="flex-1" />
+                <span className="font-data text-[10px] text-white/55">
+                  {progress.done}/{progress.total}
+                </span>
+              </div>
+              <div className="mt-3 h-1 w-full bg-white/10">
+                <div
+                  className="h-full bg-gradient-to-r from-aqua-500 to-lavender-500 transition-all"
+                  style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                />
+              </div>
+              <ul className="mt-4 space-y-3">
+                {items.map((item) => (
+                  <li key={item.id} className="flex items-start gap-2">
+                    <span
+                      className={`cut-sm mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border ${
+                        item.done
+                          ? 'border-aqua-500/40 bg-aqua-500/12 text-aqua-500'
+                          : 'border-white/12 bg-black/30 text-white/55'
+                      }`}
+                    >
+                      {item.done ? (
+                        <Check className="h-3 w-3" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      {item.href ? (
+                        <a
+                          href={item.href}
+                          className={`font-display text-[10px] tracking-[0.16em] transition hover:text-white ${
+                            item.done ? 'text-white/55' : 'text-white/80'
+                          }`}
+                        >
+                          {item.label}
+                        </a>
+                      ) : (
+                        <span className="font-display text-[10px] tracking-[0.16em] text-white/80">
+                          {item.label}
+                        </span>
+                      )}
+                      <span className="block font-data text-[10px] leading-relaxed text-white/55">
+                        {item.hint}
+                      </span>
+                    </span>
+                    {item.id === 'share' && !item.done && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          copy('sheet', `${window.location.origin}/${profile.handle}`)
+                          setStored(markShared(storage))
+                        }}
+                        className="cut-sm flex shrink-0 items-center gap-1 border border-white/10 bg-black/30 px-2 py-1 font-display text-[9px] tracking-[0.14em] text-white/60 transition hover:text-white"
+                      >
+                        <Share2 className="h-3 w-3" /> {copied === 'sheet' ? 'COPIED' : 'COPY'}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 border-t border-white/8 pt-3 font-data text-[10px] leading-relaxed text-white/55">
+                Ticks for the first four come from your giftro itself. The share tick is
+                remembered in this browser only.
+              </p>
+            </div>
+
+            <a
+              href="/app"
+              className="mt-3 flex min-h-11 items-center gap-1.5 font-data text-[10px] text-white/55 transition hover:text-white/75"
+            >
+              <ArrowLeft className="h-3 w-3" /> back to the directory
+            </a>
+          </aside>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function Section({
+  title,
+  icon,
+  blurb,
+  children,
+  tone = 'normal',
+}: {
+  title: string
+  icon?: React.ReactNode
+  blurb?: string
+  children: React.ReactNode
+  tone?: 'normal' | 'danger'
+}) {
+  const danger = tone === 'danger'
+
+  return (
+    <section
+      className={`cut-lg border p-4 md:p-5 ${
+        danger ? 'border-pink-500/25 bg-pink-500/[0.03]' : 'border-white/10 bg-black/25'
+      }`}
+    >
+      <h2
+        className={`flex items-center gap-1.5 font-display text-[11px] tracking-[0.2em] ${
+          danger ? 'text-pink-500' : 'text-white/80'
+        }`}
+      >
+        {icon}
+        {title}
+      </h2>
+      {blurb && (
+        <p className="mt-2 font-data text-[11px] leading-relaxed text-white/55">{blurb}</p>
+      )}
+      <div className="mt-4">{children}</div>
+    </section>
+  )
+}

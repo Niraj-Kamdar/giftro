@@ -1,0 +1,47 @@
+---
+// Account settings. The page is the outer gate: it resolves the session
+// cookie to the profile it owns before rendering anything, so a visitor with
+// no session is sent to /app (where connecting happens) and a wallet with no
+// giftro to /new. The writes it renders still go through the API's own
+// ownership checks — this only decides what is worth showing.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import { Settings } from '../components/onboarding/Settings'
+import { readSession, sessionConfigFromEnv, verifySession } from '../lib/auth/session'
+import { findProfileByOwnerId } from '../lib/db/profile'
+import { listQuestsByProfileId } from '../lib/db/quest'
+import { findAccountEmail } from '../lib/onboarding/account'
+
+const config = sessionConfigFromEnv(env)
+const token = readSession(Astro.request)
+const session = token ? await verifySession(token, config.secret) : null
+
+if (!session) return Astro.redirect('/app', 302)
+
+const profile = await findProfileByOwnerId(env.DB, session.address)
+if (!profile) return Astro.redirect('/new', 302)
+
+// This page carries an address and an email; never let a cache or a proxy
+// keep a copy of it.
+Astro.response.headers.set('cache-control', 'no-store')
+
+const [quests, email] = await Promise.all([
+  listQuestsByProfileId(env.DB, profile.id),
+  findAccountEmail(env.DB, profile.id),
+])
+---
+
+<Base title="Account settings — Giftro" description="Manage your Giftro account." noindex>
+  {/* client:only, like the editor: a form behind a session, nothing worth
+      indexing or unfurling. The email arrives as a prop from the authenticated
+      server read rather than a public endpoint. */}
+  <Settings
+    profile={profile}
+    address={session.address}
+    initialEmail={email}
+    questCount={quests.length}
+    client:only="react"
+  />
+</Base>

@@ -4,10 +4,16 @@ import { normalizeHandle, validateHandle } from '../validation/handle'
 import { json } from './http'
 
 const MAX_RESULTS = 8
+/**
+ * Longer than any meaningful FTS query, and a bound on the parse the database
+ * does for an anonymous caller. Truncated rather than rejected: search is a
+ * read-only convenience, and a pasted paragraph should still find something.
+ */
+export const MAX_SEARCH_QUERY_LENGTH = 100
 
 /** `GET /api/search?q=` — public, and returns slim rows rather than whole profiles. */
 export async function handleSearchProfiles(db: D1Database, request: Request): Promise<Response> {
-  const query = new URL(request.url).searchParams.get('q') ?? ''
+  const query = (new URL(request.url).searchParams.get('q') ?? '').slice(0, MAX_SEARCH_QUERY_LENGTH)
   const results = await searchProfiles(db, query, MAX_RESULTS)
   return json({ results })
 }

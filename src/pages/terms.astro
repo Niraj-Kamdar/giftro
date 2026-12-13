@@ -1,0 +1,95 @@
+---
+// Honest, short, and explicitly a draft. No entity address or jurisdiction is
+// invented here: those are exactly the facts a lawyer has to supply (X-079).
+import Legal from '../layouts/Legal.astro'
+
+const GITHUB = 'https://github.com/Niraj-Kamdar/giftro'
+---
+
+<Legal
+  title="Terms"
+  description="The terms Giftro is offered under: what you keep, what is public, what minting means."
+>
+  <div class="section">
+    <h2>What Giftro is</h2>
+    <p>
+      Giftro is a public directory of people and organisations. Each profile is a
+      sheet at <strong>giftro.fun/&lt;handle&gt;</strong>. Listing, searching and
+      editing are free. Minting a profile as a soulbound token on Solana is
+      optional and paid.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Your account</h2>
+    <p>
+      You sign in by signing a message with a Solana wallet. There is no password
+      and we never hold your keys. That also means you are responsible for your
+      wallet and for anything done through it, and that losing the wallet loses
+      the account. One profile per wallet.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>What you post</h2>
+    <p>
+      You keep ownership of what you write. By posting it you give us permission
+      to store it and show it on Giftro and in the share cards we render from it.
+      You agree not to post anything you do not have the right to post, or that is
+      illegal, hateful, harassing, or someone else's identity passed off as yours.
+      We can remove content that breaks this, and refuse or revoke a handle.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Handles</h2>
+    <ul>
+      <li>Handles are first come, first served, and some names are reserved.</li>
+      <li>Impersonation is not a use we allow; a handle may be reassigned when it is.</li>
+      <li>
+        Approving an organisation request can rename an existing profile to give
+        the org its handle. If you hold a handle an org claims, you will be asked
+        where to move.
+      </li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <h2>Minting</h2>
+    <p>
+      Minting is optional. It creates a <strong>soulbound</strong> asset: it is
+      permanently frozen, cannot be transferred, and cannot be burned, by you or
+      by us. You pay Solana network fees, and an optional donation on top. Those
+      payments are final and non-refundable. We never take custody of your asset
+      or your funds.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>No promises about availability</h2>
+    <p>
+      Giftro is provided <strong>as is</strong>, without warranties. It may be
+      unavailable, and features may change or disappear. To the extent the law
+      allows, we are not liable for indirect or consequential losses arising from
+      your use of it. Nothing here limits rights the law does not let us limit.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Ending it</h2>
+    <p>
+      You can delete your profile from the editor. On-chain mints cannot be
+      deleted by anyone. If you have lost your wallet, open an issue and we will
+      see what can be done off-chain.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Changes and contact</h2>
+    <p>
+      These terms may change; the date above says when they last did. Questions,
+      or a request about your data: <a href={GITHUB}>open an issue on GitHub</a>.
+    </p>
+    <p>See also the <a href="/privacy">privacy policy</a>.</p>
+  </div>
+</Legal>

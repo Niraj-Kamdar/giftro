@@ -9,6 +9,8 @@
  * index of its own.
  */
 
+import { HANDLE_MAX_LENGTH } from '../validation/handle'
+
 export type ProfileSearchHit = {
   handle: string
   displayName: string
@@ -52,16 +54,25 @@ export async function searchProfiles(
   const trimmed = query.trim()
   if (!trimmed) return []
 
+  // The LIKE half is a handle-prefix scan, so only a handle-shaped query can
+  // match it at all. Bounding it matters: SQLite refuses a LIKE pattern past a
+  // few dozen characters (`LIKE or GLOB pattern too complex`), and an
+  // unbounded pasted paragraph was a 500 from the prefix scan alone. Handles
+  // are lowercase, at most HANDLE_MAX_LENGTH, and contain no spaces.
+  const prefix = /^[a-z0-9-]+$/i.test(trimmed) ? trimmed.slice(0, HANDLE_MAX_LENGTH) : null
+
   const [prefixRows, ftsRows] = await Promise.all([
-    db
-      .prepare(
-        `SELECT handle, display_name, title, seed FROM profile
-          WHERE handle LIKE ? ESCAPE '\\'
-          ORDER BY handle
-          LIMIT ?`,
-      )
-      .bind(`${escapeLike(trimmed)}%`, limit)
-      .all<SearchRow>(),
+    prefix
+      ? db
+          .prepare(
+            `SELECT handle, display_name, title, seed FROM profile
+              WHERE handle LIKE ? ESCAPE '\\'
+              ORDER BY handle
+              LIMIT ?`,
+          )
+          .bind(`${escapeLike(prefix)}%`, limit)
+          .all<SearchRow>()
+      : Promise.resolve({ results: [] as SearchRow[] }),
     db
       .prepare(
         `SELECT p.handle, p.display_name, p.title, p.seed

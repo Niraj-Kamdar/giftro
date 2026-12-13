@@ -29,6 +29,16 @@ export function SupportLinks({ className = '' }: { className?: string }) {
 
       <span className="hidden h-3 w-px bg-white/10 sm:block" />
 
+      <a href="/terms" className="transition hover:text-white/60">
+        TERMS
+      </a>
+
+      <a href="/privacy" className="transition hover:text-white/60">
+        PRIVACY
+      </a>
+
+      <span className="hidden h-3 w-px bg-white/10 sm:block" />
+
       <span className="flex items-center gap-1.5">
         <Heart className="h-3 w-3" />
         BUILT BY

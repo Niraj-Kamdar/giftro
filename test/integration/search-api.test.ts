@@ -89,6 +89,11 @@ describe('GET /api/search', () => {
     const response = await search('"unterminated OR NOT AND *')
     expect(response.status).toBe(200)
   })
+
+  it('accepts a pasted paragraph, bounded to the query cap', async () => {
+    const response = await search('niraj '.repeat(500))
+    expect(response.status).toBe(200)
+  })
 })
 
 describe('GET /api/handle/:handle', () => {

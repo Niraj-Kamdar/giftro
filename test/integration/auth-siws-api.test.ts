@@ -12,7 +12,9 @@ import { handleGetSession } from '../../src/lib/api/auth'
 import { handleNonce, handleVerify } from '../../src/lib/api/session'
 import { buildSiwsMessage } from '../../src/lib/auth/siws'
 import type { SessionConfig } from '../../src/lib/auth/session'
+import type { KvLike } from '../../src/lib/security/kv'
 import { expectStatus, truncate, type ApiErrorBody } from '../helpers/api'
+import { memoryKv } from '../helpers/kv'
 
 const db = () => env.DB
 const CONFIG: SessionConfig = { secret: 'test-session-secret' }
@@ -74,6 +76,7 @@ async function verifyRequest(
   message: string,
   signature: string,
   nonceCookie: string | undefined,
+  nonceStore?: KvLike,
 ): Promise<Response> {
   return handleVerify(
     db(),
@@ -86,6 +89,7 @@ async function verifyRequest(
       body: JSON.stringify({ message, signature }),
     }),
     CONFIG,
+    nonceStore,
   )
 }
 
@@ -155,6 +159,38 @@ describe('nonce → verify → session cookie', () => {
     expect(body.error.code).toBe('UNAUTHORIZED')
   })
 
+  // The cookie-clearing alone is not replay protection: a replayer is not a
+  // browser and can resend the captured request verbatim. With the KV store
+  // wired in (as the route does), the second send must fail.
+  it('refuses a verbatim replay of a successful verify', async () => {
+    const wallet = await generateWallet()
+    const { nonce, issuedAt, cookie } = await requestNonce()
+    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const signature = await sign(message, wallet.keys.privateKey)
+    const store = memoryKv()
+
+    const first = await verifyRequest(message, signature, cookie, store)
+    expect(first.status).toBe(200)
+
+    const replay = await verifyRequest(message, signature, cookie, store)
+    const body = await expectStatus<ApiErrorBody>(replay, 401)
+    expect(body.error.code).toBe('UNAUTHORIZED')
+    expect(body.error.message).toContain('already been used')
+  })
+
+  it('keeps a failed signature from being retried with the same nonce', async () => {
+    const wallet = await generateWallet()
+    const impostor = await generateWallet()
+    const { nonce, issuedAt, cookie } = await requestNonce()
+    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const badSignature = await sign(message, impostor.keys.privateKey)
+    const goodSignature = await sign(message, wallet.keys.privateKey)
+    const store = memoryKv()
+
+    expect((await verifyRequest(message, badSignature, cookie, store)).status).toBe(401)
+    expect((await verifyRequest(message, goodSignature, cookie, store)).status).toBe(401)
+  })
+
   it('rejects a message signed for a different domain', async () => {
     const wallet = await generateWallet()
     const { nonce, issuedAt, cookie } = await requestNonce()
@@ -183,5 +219,23 @@ describe('nonce → verify → session cookie', () => {
     const response = await verifyRequest(message, signature, cookie)
     const body = await expectStatus<ApiErrorBody>(response, 401)
     expect(body.error.code).toBe('UNAUTHORIZED')
+  })
+
+  // Both caps exist so an anonymous caller cannot make the regex or the
+  // base64 decode chew through an arbitrarily large string.
+  it('rejects an oversized message or signature before parsing it', async () => {
+    const wallet = await generateWallet()
+    const { nonce, issuedAt, cookie } = await requestNonce()
+    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const signature = await sign(message, wallet.keys.privateKey)
+
+    for (const [oversizedMessage, oversizedSignature] of [
+      [`${message}${'x'.repeat(2048)}`, signature],
+      [message, `${signature}${'A'.repeat(512)}`],
+    ] as const) {
+      const response = await verifyRequest(oversizedMessage, oversizedSignature, cookie)
+      const body = await expectStatus<ApiErrorBody>(response, 400)
+      expect(body.error.code).toBe('INVALID_JSON')
+    }
   })
 })

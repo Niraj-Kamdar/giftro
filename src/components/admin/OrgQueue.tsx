@@ -90,6 +90,9 @@ function RequestCard({
   const [releaseTo, setReleaseTo] = useState('')
   const [busy, setBusy] = useState<'APPROVE' | 'REJECT' | null>(null)
   const [error, setError] = useState('')
+  // Kept so the error can offer the same decision again rather than making the
+  // admin retype the note.
+  const [lastDecision, setLastDecision] = useState<'APPROVE' | 'REJECT' | null>(null)
 
   const pending = request.status === 'PENDING'
   // For a decided request this is the org's own profile, which is not a
@@ -99,6 +102,7 @@ function RequestCard({
   const decide = async (decision: 'APPROVE' | 'REJECT') => {
     setBusy(decision)
     setError('')
+    setLastDecision(decision)
 
     const result = await api.post<{ request: OrgRequest }>(
       `/api/admin/org-request/${request.id}`,
@@ -110,8 +114,12 @@ function RequestCard({
     )
 
     setBusy(null)
-    if (result.ok) onDecided(result.value.request)
-    else setError(result.error.message)
+    if (result.ok) {
+      setLastDecision(null)
+      onDecided(result.value.request)
+    } else {
+      setError(result.error.message)
+    }
   }
 
   return (
@@ -181,7 +189,18 @@ function RequestCard({
             />
           </Field>
 
-          {error && <FormError message={error} />}
+          {error && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <FormError message={error} />
+              </div>
+              {lastDecision && (
+                <SecondaryButton onClick={() => decide(lastDecision)} disabled={busy !== null}>
+                  RETRY
+                </SecondaryButton>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <PrimaryButton onClick={() => decide('APPROVE')} disabled={busy !== null}>

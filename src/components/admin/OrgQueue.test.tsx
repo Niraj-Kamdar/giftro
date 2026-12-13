@@ -144,4 +144,28 @@ describe('OrgQueue', () => {
 
     expect(await screen.findByText('Already decided.')).toBeTruthy()
   })
+
+  it('offers a retry after a failed decision, with the same body', async () => {
+    const pending = orgRequest()
+    mocks.post
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { status: 500, code: 'INTERNAL', message: 'Could not save that.', fields: {} },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { request: { ...pending, status: 'REJECTED' } },
+      })
+
+    render(<OrgQueue requests={[pending]} />)
+    fireEvent.click(cardFor('ACME').getByRole('button', { name: 'REJECT' }))
+
+    expect(await screen.findByText('Could not save that.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'RETRY' }))
+
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2))
+    expect(mocks.post.mock.calls[1]).toEqual(mocks.post.mock.calls[0])
+    // The retry succeeded, so the decided row leaves the PENDING filter.
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'ACME' })).toBeNull())
+  })
 })

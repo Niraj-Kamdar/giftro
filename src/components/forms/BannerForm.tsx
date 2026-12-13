@@ -19,7 +19,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, MarkIcon, Pause, Play } from '../icons'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import { COLOR_PRESETS, type AnimationConfig, type FontConfig } from '../../lib/types'
-import { BannerExport } from './BannerExport'
+import { BannerExport, type AssetSaved } from './BannerExport'
 import { STYLES, type BackgroundType } from '../../lib/backgrounds'
 import { commMark } from '../../lib/comms'
 import { createUpdateBackground, createUpdateConfig, createUpdateFont } from './updaters'
@@ -51,11 +51,20 @@ export function BannerForm({
   config,
   onChange,
   actions,
+  handle,
+  onAssetSaved,
 }: {
   config: AnimationConfig
   onChange: (config: AnimationConfig) => void
   /** Save, rendered under the preview rather than below the whole form. */
   actions?: ReactNode
+  /**
+   * The profile this banner belongs to. Omitted during onboarding, where the
+   * giftro does not exist yet and so nothing can be uploaded against it.
+   */
+  handle?: string
+  /** Persists an uploaded asset's URL onto the profile. */
+  onAssetSaved?: (patch: { bannerUrl: string }) => Promise<AssetSaved>
 }) {
   const [advanced, setAdvanced] = useState(false)
 
@@ -73,7 +82,13 @@ export function BannerForm({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <BannerPreview config={config} onChange={onChange} actions={actions} />
+      <BannerPreview
+        config={config}
+        onChange={onChange}
+        actions={actions}
+        handle={handle}
+        onAssetSaved={onAssetSaved}
+      />
 
       <div className="space-y-5">
         <fieldset className="space-y-3">
@@ -279,10 +294,14 @@ function BannerPreview({
   config,
   onChange,
   actions,
+  handle,
+  onAssetSaved,
 }: {
   config: AnimationConfig
   onChange: (config: AnimationConfig) => void
   actions?: ReactNode
+  handle?: string
+  onAssetSaved?: (patch: { bannerUrl: string }) => Promise<AssetSaved>
 }) {
   const { canvasRef, isPlaying, play, pause, durationMs, width, height } =
     useBannerCanvas(config)
@@ -321,6 +340,8 @@ function BannerPreview({
       <BannerExport
         config={config}
         onChange={onChange}
+        handle={handle}
+        onAssetSaved={onAssetSaved}
         leading={
           <button
             type="button"

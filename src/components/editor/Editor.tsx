@@ -123,7 +123,9 @@ function EditorForm({
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
-  const saveProfile = async (patch: Record<string, unknown>) => {
+  const saveProfile = async (
+    patch: Record<string, unknown>,
+  ): Promise<{ ok: boolean; error?: string }> => {
     setSaving(true)
     setSaved(false)
     setError('')
@@ -138,12 +140,13 @@ function EditorForm({
     if (!result.ok) {
       setError(result.error.message)
       setFieldErrors(result.error.fields)
-      return
+      return { ok: false, error: result.error.message }
     }
 
     setProfile(result.value)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
+    return { ok: true }
   }
 
   if (!ready) return <WalletGateLoading />
@@ -291,6 +294,8 @@ function EditorForm({
             <BannerForm
               config={banner}
               onChange={setBanner}
+              handle={profile.handle}
+              onAssetSaved={saveProfile}
               actions={
                 <SaveRow
                   saving={saving}

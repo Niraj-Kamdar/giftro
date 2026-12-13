@@ -8,13 +8,12 @@
 // draw call.
 
 import { getDefaultConfig } from '../animationEngine'
-import { DEFAULT_BUDGET_BYTES, LEGACY_SOCIAL_TYPES } from '../types'
+import { DEFAULT_BUDGET_BYTES, LEGACY_SOCIAL_TYPES, PLAYBACK_SPEEDS } from '../types'
 import type {
   AnimationConfig,
   BackgroundConfig,
   CompressionSettings,
   FontConfig,
-  PlaybackSpeed,
   Social,
 } from '../types'
 import { isBackgroundType } from '../backgrounds'
@@ -23,7 +22,6 @@ import type { Comm } from '../validation/profile'
 
 const FONT_FAMILIES: readonly FontConfig['family'][] = ['mono', 'sans', 'serif']
 const SOCIAL_LABELS = new Set(COMMS.map((preset) => preset.label))
-const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 const OPTIMIZATION_LEVELS: readonly CompressionSettings['optimizationLevel'][] = [1, 2, 3]
 const MAX_SOCIALS = 8
 /** Enough for a gradient or a Life age ramp; past this it is just noise. */

@@ -52,6 +52,13 @@ export interface CompressionSettings {
 
 export type PlaybackSpeed = 0.5 | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4
 
+/**
+ * Every speed a stored banner may carry, in the order the editor offers them.
+ * Shared by the banner reader (which rejects anything else) and the export
+ * controls, so the two cannot disagree about what is allowed.
+ */
+export const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
+
 export interface GifSettings {
   fps: number // 4-20, controls quality/smoothness (more frames = smoother)
   playbackSpeed: PlaybackSpeed // How fast the GIF plays

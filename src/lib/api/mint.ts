@@ -33,6 +33,16 @@ import {
   publicMintConfig,
 } from '../mint/config'
 import { QUOTE_TTL_SECONDS, fetchSolPrice, usdCentsToLamports } from '../mint/price'
+import {
+  DONATION_TIERS_KEY,
+  ON_RAMP_KEY,
+  type MintSettings,
+  parseDonationTierInput,
+  parseOnRamp,
+  readMintSettings,
+  writeMintSetting,
+} from '../mint/settings'
+import { funnelRates, readMintFunnel, recordMintEventSafely } from '../mint/events'
 import { notifyProfileMinted } from '../notification/notify'
 import { screenAddress } from '../db/moderation'
 import { normalizeHandle } from '../validation/handle'
@@ -48,11 +58,24 @@ const MINT_OFF = 'Minting is not configured on this deployment.'
  * `customLamportsPerCent` lets the custom field show a live SOL figure as
  * someone types without a round trip per keystroke. It is the same rate the
  * tiers were priced at, so a custom amount and a tier amount cannot disagree.
+ *
+ * The tiers are read from `mint_setting` by the caller (F-100), so an operator
+ * can change them without a deploy; the defaults in `donation.ts` are what an
+ * unconfigured deployment quotes.
  */
+export type MintQuoteOptions = {
+  /** Where the funnel event is written. Omitted in pure tests. */
+  db?: D1Database
+  /** The profile the quote is for, when the caller said. Attribution only. */
+  profileId?: string | null
+  settings?: MintSettings
+}
+
 export async function handleGetMintQuote(
   config: MintServerConfig | null,
   fetchImpl: typeof fetch = fetch,
   now: () => number = Date.now,
+  options: MintQuoteOptions = {},
 ): Promise<Response> {
   if (!config) return apiError(503, 'MINT_UNAVAILABLE', MINT_OFF)
 
@@ -67,17 +90,29 @@ export async function handleGetMintQuote(
     )
   }
 
+  const tiers = options.settings?.tiers ?? DONATION_TIERS
+  const onRamp = options.settings?.onRamp ?? null
+
+  await recordMintEventSafely(
+    options.db,
+    { stage: 'QUOTE', profileId: options.profileId ?? null },
+    new Date(now()),
+  )
+
   return json({
     config: publicMintConfig(config),
     solUsd: price.price.usd,
     // Unix seconds, matching `publishedAt`, so the client compares like with like.
     expiresAt: Math.floor(now() / 1000) + QUOTE_TTL_SECONDS,
-    tiers: DONATION_TIERS.map((tier) => ({
+    tiers: tiers.map((tier) => ({
       ...tier,
       lamports: usdCentsToLamports(tier.cents, price.price.usd),
     })),
     lamportsPerCent: usdCentsToLamports(100, price.price.usd) / 100,
     maxCents: MAX_DONATION_CENTS,
+    // F-098: null when no card on-ramp is configured. The client renders the
+    // wallet flow either way and never invents a checkout.
+    onRamp,
   })
 }
 
@@ -133,16 +168,50 @@ export async function handlePostMint(
   const parsed = parseMintBody(body.body)
   if (!parsed.ok) return apiError(422, 'VALIDATION_FAILED', parsed.message)
 
+  // F-097: a body naming an asset means the wallet already signed and sent it
+  // -- the server never sees the signature itself, only what came back. The
+  // reconcile path (`{}`) has no asset and records no SIGNED event, which is
+  // honest: nobody signed anything for it.
+  if (parsed.value) {
+    await recordMintEventSafely(db, {
+      stage: 'SIGNED',
+      profileId: owned.profile.id,
+      asset: parsed.value.asset,
+    })
+  }
+
   const resolved = parsed.value
     ? await verifyClaim(mintConfig, owned.wallet.walletAddress, parsed.value, fetchImpl)
     : await discover(mintConfig, owned.wallet.walletAddress, owned.profile.id, fetchImpl)
 
-  if (!resolved.ok) return mintVerificationError(resolved.reason)
+  if (!resolved.ok) {
+    // F-097: the failure is part of the funnel, tagged with the asset when the
+    // client named one so a retry of the same failure dedupes.
+    await recordMintEventSafely(db, {
+      stage: 'FAILURE',
+      profileId: owned.profile.id,
+      asset: parsed.value?.asset ?? null,
+      reason: resolved.reason,
+    })
+    return mintVerificationError(resolved.reason)
+  }
+
+  await recordMintEventSafely(db, {
+    stage: 'VERIFIED',
+    profileId: owned.profile.id,
+    asset: resolved.mint.asset,
+  })
 
   const recorded = await recordProfileMint(db, owned.profile.id, resolved.mint)
 
   if (!recorded.ok) {
     if (recorded.reason === 'ASSET_TAKEN') {
+      await recordMintEventSafely(db, {
+        stage: 'FAILURE',
+        profileId: owned.profile.id,
+        asset: resolved.mint.asset,
+        reason: 'ASSET_TAKEN',
+      })
       return apiError(409, 'ASSET_TAKEN', 'That asset is already recorded against a profile.')
     }
     // Lost the race to a concurrent confirmation of the same mint. The mint is
@@ -150,6 +219,12 @@ export async function handlePostMint(
     const current = await findProfileByHandle(db, owned.profile.handle)
     return current ? json(current) : notFound('profile')
   }
+
+  await recordMintEventSafely(db, {
+    stage: 'SUCCESS',
+    profileId: owned.profile.id,
+    asset: resolved.mint.asset,
+  })
 
   await notifyProfileMinted(db, recorded.profile)
 
@@ -304,4 +379,80 @@ function parseMintBody(
       donationLamports: raw.donationLamports,
     },
   }
+}
+
+/* ── Admin: mint settings and the funnel (F-100, F-097) ────────────────── */
+
+/**
+ * Reached only through the Access-gated /api/admin prefix, so identity is
+ * already proven by the middleware; these handlers decide nothing about who
+ * may call them.
+ */
+export async function handleAdminGetMintSettings(db: D1Database): Promise<Response> {
+  const settings = await readMintSettings(db)
+  return json({
+    tiers: settings.tiers,
+    onRamp: settings.onRamp,
+    defaults: { tiers: DONATION_TIERS, onRamp: null },
+  })
+}
+
+/**
+ * Updates either half, or both. Each value is parsed by the same function the
+ * reader uses, so an admin cannot store something the quote would then silently
+ * ignore -- which would look like the setting simply not working.
+ */
+export async function handleAdminUpdateMintSettings(
+  db: D1Database,
+  request: Request,
+): Promise<Response> {
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const raw = body.body
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return apiError(422, 'VALIDATION_FAILED', 'Body must be an object.')
+  }
+
+  const fields = raw as Record<string, unknown>
+  if (fields.tiers === undefined && fields.onRamp === undefined) {
+    return apiError(422, 'VALIDATION_FAILED', 'Send `tiers`, `onRamp`, or both.')
+  }
+
+  // Parse both before writing either: a request that updates the tiers and
+  // sends a bad on-ramp must not leave the tiers changed behind a 422.
+  const tiers = fields.tiers === undefined ? undefined : parseDonationTierInput(fields.tiers)
+  const onRamp = fields.onRamp === undefined ? undefined : parseOnRamp(fields.onRamp)
+
+  const errors = [
+    ...(tiers && !tiers.ok ? tiers.errors : []),
+    ...(onRamp && !onRamp.ok ? onRamp.errors : []),
+  ]
+  if (errors.length > 0) return invalidSettings(errors)
+
+  if (tiers?.ok) await writeMintSetting(db, DONATION_TIERS_KEY, tiers.value)
+  if (onRamp?.ok) await writeMintSetting(db, ON_RAMP_KEY, onRamp.value)
+
+  return handleAdminGetMintSettings(db)
+}
+
+function invalidSettings(errors: { field: string; reason: string }[]): Response {
+  return apiError(422, 'VALIDATION_FAILED', 'One or more settings were rejected.', errors)
+}
+
+/**
+ * The funnel, for the admin mint page and for `curl`. `days` is bounded rather
+ * than trusted: an unbounded window would scan the whole table on a range the
+ * caller chose.
+ */
+export async function handleAdminGetMintFunnel(db: D1Database, url: URL): Promise<Response> {
+  const rawDays = url.searchParams.get('days')
+  const days = rawDays === null ? 30 : Number(rawDays)
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    return apiError(422, 'VALIDATION_FAILED', '`days` must be an integer from 1 to 365.')
+  }
+
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+  const funnel = await readMintFunnel(db, since)
+  return json({ days, ...funnel, rates: funnelRates(funnel) })
 }

@@ -5,9 +5,10 @@ outside it. This documents the code as it stands: the route files under
 `src/pages/api/` are the index, and each one wires a handler from
 `src/lib/api/` (or a neighbouring module) into `env.DB`.
 
-The API is **unversioned** and same-origin. There is no `/v1` prefix, no API
-key, and no CORS except on oEmbed. The browser client in `src/lib/api/client.ts`
-is the reference consumer.
+The API is **unversioned** and same-origin, with one exception: `/api/v1` is
+the versioned, key-authenticated public surface (see [Public API v1](#public-api-v1)).
+There is no CORS except on oEmbed. The browser client in `src/lib/api/client.ts`
+is the reference consumer of the unversioned API.
 
 Base URL: `https://giftro.fun` in production, `http://localhost:4321` in local
 development.
@@ -33,13 +34,14 @@ development.
 
 ## Authentication
 
-There are three levels.
+There are four levels.
 
 | Level                 | How it is proved                                                                       | Applies to                                                                                                               |
 | --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Public**            | Nothing.                                                                               | Profile/sheet reads, quest reads, search, handle check, mint quote, oEmbed, metadata, OG image, media, analytics beacon. |
-| **Wallet session**    | The `giftro-session` cookie, an HMAC-SHA256 token `address.exp.mac`.                   | Profile create, quest writes, mint record, uploads, org requests, GitHub import, email settings, analytics summary.      |
+| **Wallet session**    | The `giftro-session` cookie, an HMAC-SHA256 token `address.exp.mac`.                   | Profile create, quest writes, mint record, uploads, org requests, GitHub import, email settings, analytics summary, API-key and webhook management. |
 | **Profile owner**     | A wallet session whose address equals `profile.owner_id`.                              | Profile PATCH/DELETE, quest writes, mint record, uploads.                                                                |
+| **API key**           | `Authorization: Bearer gft_<prefix>_<secret>`.                                         | Every read under `/api/v1` (profiles, badges, orgs, search).                                                             |
 | **Cloudflare Access** | A verified Access JWT (`Cf-Access-Jwt-Assertion` header or `CF_Authorization` cookie). | Everything under `/api/admin/*` (and `/admin`), enforced in `src/middleware.ts`.                                         |
 
 Sign-in is SIWS: `POST /api/auth/nonce` → sign the message with the wallet →
@@ -752,6 +754,266 @@ Errors: `404 NOT_FOUND`, `401 UNAUTHORIZED`, `403 FORBIDDEN`.
 
 ---
 
+## Public API v1
+
+`/api/v1` is the versioned surface for consumers that are not Giftro's own
+frontend: read-only directory access, authenticated with an API key. The path
+is the version -- a breaking change ships as `/api/v2`; additive fields and
+endpoints do not bump it. Response bodies are the same envelopes as the
+unversioned API, and errors keep the one `{ error: { code, message } }` shape.
+
+### Managing keys
+
+A key belongs to exactly one profile and is managed by that profile's wallet
+session (`/settings`, or these endpoints). A key can never mint another key.
+
+#### `GET /api/v1/api-keys`
+
+Wallet session.
+
+`200`
+
+```json
+{
+  "keys": [
+    {
+      "id": "…",
+      "profileId": "…",
+      "name": "ci",
+      "prefix": "ab12cd34ef56",
+      "scopes": ["profiles:read", "badges:read", "orgs:read", "search:read"],
+      "lastUsedAt": null,
+      "createdAt": "…",
+      "revokedAt": null
+    }
+  ]
+}
+```
+
+Newest first. The secret and its hash are never in this response.
+
+#### `POST /api/v1/api-keys`
+
+Wallet session.
+
+Request body:
+
+| Field    | Required | Type     | Notes                                                     |
+| -------- | -------- | -------- | --------------------------------------------------------- |
+| `name`   | yes      | string   | 1–60 chars, unique per profile.                            |
+| `scopes` | no       | string[] | Subset of the four scopes; omitted means all of them.      |
+
+`201`
+
+```json
+{ "key": "gft_ab12cd34ef56_<64 hex>", "apiKey": { "id": "…", "name": "ci", "prefix": "ab12cd34ef56", "scopes": ["…"], "lastUsedAt": null, "createdAt": "…", "revokedAt": null } }
+```
+
+**`key` is returned once.** Only a SHA-256 hash and the public prefix are
+stored, so it cannot be recovered -- revoke it and create another.
+
+Errors: `401 UNAUTHORIZED`, `409 ALREADY_EXISTS` (name), `422 VALIDATION_FAILED`,
+`400 INVALID_JSON`, `413 PAYLOAD_TOO_LARGE`.
+
+#### `DELETE /api/v1/api-keys/:id`
+
+Wallet session. `204`, including for a key that was already revoked. A key
+belonging to another profile is `403 FORBIDDEN`; an unknown id is `404`.
+
+### Authenticating
+
+```bash
+curl -H "Authorization: Bearer $GIFTRO_API_KEY" \
+     https://giftro.fun/api/v1/profiles/niraj
+```
+
+A missing key, a malformed one, an unknown prefix and a revoked key all answer
+the same `401 UNAUTHORIZED` (with `WWW-Authenticate: Bearer`), so the response
+cannot be used to tell which keys exist.
+
+### Scopes
+
+| Scope           | Grants                                                   |
+| --------------- | -------------------------------------------------------- |
+| `profiles:read` | The profile list and one profile's sheet.                 |
+| `badges:read`   | A profile's badge wall and one public badge.              |
+| `orgs:read`     | The org list and one org's detail.                        |
+| `search:read`   | Directory search.                                        |
+
+A key created without `scopes` gets all four. A valid key without the scope an
+endpoint needs is `403 FORBIDDEN`.
+
+### Rate limits (F-122)
+
+| Tier        | Who                         | Limit / window  |
+| ----------- | --------------------------- | --------------- |
+| `ANONYMOUS` | No valid key, per client IP | 30 / min         |
+| `STANDARD`  | Key on a `USER` profile     | 120 / min        |
+| `PARTNER`   | Key on an `ORG` profile     | 600 / min        |
+
+Every v1 response carries `x-ratelimit-limit` and `x-ratelimit-remaining`; a
+`429 RATE_LIMITED` adds `retry-after`. The counters live in the `SESSION` KV
+namespace, so the same two caveats as the IP limits above apply (a concurrent
+burst can undercount, and colos do not share a window yet), and a KV outage
+fails open. The limit is checked before the scope, so a throttled key learns
+nothing about what it could have read.
+
+### Endpoints
+
+All of these require `Authorization: Bearer …` and the scope in brackets.
+
+#### `GET /api/v1/profiles` [profiles:read]
+
+Query: `kind` (`USER` | `ORG`), `q`, `page` (**0-based**, default 0), `pageSize`
+(1–100, default 50). `200 { "profiles": [ … ], "total": 123 }`, newest first.
+
+#### `GET /api/v1/profiles/:handle` [profiles:read]
+
+`200` with the full `Profile`, or `404`.
+
+#### `GET /api/v1/profiles/:handle/badges` [badges:read]
+
+`200 { "badges": [ … ] }` -- claimed, non-revoked badges only, as the sheet
+renders them (`id`, `kind`, `name`, `issuerHandle`, `issuerVerified`, `issuedAt`).
+No claim code is ever present.
+
+#### `GET /api/v1/badges/:id` [badges:read]
+
+`200` with the public badge detail (`PublicBadge`), or `404`. The claim code is
+not part of it.
+
+#### `GET /api/v1/orgs` [orgs:read]
+
+`GET /api/v1/profiles?kind=ORG` with the same query parameters and envelope.
+
+#### `GET /api/v1/orgs/:handle` [orgs:read]
+
+`200`
+
+```json
+{ "profile": { … }, "verified": true, "badges": [{ "id": "…", "kind": "MEMBERSHIP", "templateName": "CORE", "recipientHandle": "niraj", "recipientDisplayName": "Niraj", "status": "CLAIMED", "issuedAt": "…" }] }
+```
+
+`404` unless the handle exists **and** is an `ORG`. The badge rows are a public
+projection: no claim codes, notes, wallets or mint addresses.
+
+#### `GET /api/v1/search` [search:read]
+
+Same parameters (`q`, `kind`, `sort`, `page` **1-based**, `pageSize`) and the
+same `{ results, total, page, pageSize, pageCount }` envelope as `/api/search`.
+
+---
+
+## Webhooks
+
+A webhook pushes a profile's events to your endpoint. Subscriptions belong to a
+profile and are managed by its wallet session; deliveries are signed so the
+receiver can prove they came from Giftro.
+
+### Managing subscriptions
+
+#### `GET /api/v1/webhooks`
+
+Wallet session. `200 { "webhooks": [{ "id", "profileId", "url", "events", "active", "createdAt" }] }`.
+The signing secret is not included.
+
+#### `POST /api/v1/webhooks`
+
+Wallet session.
+
+| Field    | Required | Type     | Notes                                                          |
+| -------- | -------- | -------- | -------------------------------------------------------------- |
+| `url`    | yes      | string   | http(s), ≤ 2048. https in production; loopback/private hosts refused. |
+| `events` | no       | string[] | Subset of `badge.issued`, `profile.updated`; omitted means both. |
+| `secret` | no       | string   | 16–128 chars. Omitted means Giftro generates one.               |
+
+`201 { "webhook": { … }, "secret": "whsec_…" }` -- **the secret is shown once**,
+whether you chose it or not. At most 10 subscriptions per profile.
+
+Errors: `401`, `422 VALIDATION_FAILED` (`url`, `events`, `secret`, or
+`webhooks: TOO_MANY_ITEMS`).
+
+#### `DELETE /api/v1/webhooks/:id`
+
+Wallet session. `204`, and its queued and delivered rows go with it. `403` for
+another profile's subscription, `404` for an unknown id.
+
+### Events
+
+| Event             | When                                              | `data`                                                              |
+| ----------------- | ------------------------------------------------- | ------------------------------------------------------------------- |
+| `badge.issued`    | An org issues a badge (single or batch).           | `issuer`, `template`, `badge` -- public fields, never the claim code. |
+| `profile.updated` | A profile PATCH actually changed something.        | `profile` -- the updated public profile.                              |
+
+Every payload is
+
+```json
+{
+  "id": "evt_…",
+  "type": "badge.issued",
+  "createdAt": "2026-12-13T12:00:00.000Z",
+  "data": { "…": "…" }
+}
+```
+
+`id` is unique per event and is what a receiver should dedupe on.
+
+### Signing (F-125)
+
+Each delivery carries:
+
+| Header             | Value                                                        |
+| ------------------ | ------------------------------------------------------------ |
+| `x-giftro-event`   | The event name, e.g. `badge.issued`.                          |
+| `x-giftro-delivery`| The outbox row id -- distinct per attempt target, not per retry. |
+| `x-giftro-signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256>`                     |
+
+The signed string is `<t>.<raw body>`: the timestamp, a literal dot, then the
+exact bytes that were POSTed. The HMAC key is the subscription's secret.
+
+Verify by (1) parsing the header, (2) rejecting a timestamp more than **300
+seconds** from now, (3) recomputing over the body you received -- never over
+re-serialised JSON -- and (4) comparing the hex in constant time.
+
+```ts
+async function verifyGiftroSignature(secret: string, body: string, header: string) {
+  const parts = Object.fromEntries(header.split(',').map((part) => part.split('=')))
+  const timestamp = Number(parts.t)
+  if (!timestamp || Math.abs(Date.now() / 1000 - timestamp) > 300) return false
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${timestamp}.${body}`))
+  const hex = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('')
+  // Compare `hex` with parts.v1 in constant time in production code.
+  return hex === parts.v1
+}
+```
+
+### Delivery and retries
+
+- An event is written to an outbox in the same request as the change that
+  caused it. It survives a crash; it is not lost because the response was.
+- Delivery runs **after** the response, via `waitUntil`, so a slow receiver
+  never slows or fails the issuance that triggered it. That is a best-effort
+  guarantee, not exactly-once: a receiver may see an event more than once
+  (dedupe on `id`), and ordering between events is not guaranteed.
+- One attempt: POST the stored bytes, 5-second timeout, success on any 2xx
+  (after redirects). A non-2xx or a network error is recorded as `HTTP <status>`
+  or `NETWORK` and the delivery stays pending.
+- Up to **5 attempts**, then the delivery is `FAILED` and kept for inspection.
+  There is no cron: a retry happens on the next drain, i.e. the next event
+  emitted by that profile. A quiet profile retries late rather than never.
+- The payload is stored and sent verbatim, so the signature always matches the
+  bytes the receiver got.
+
+---
+
 ## Admin
 
 All of these are under the Cloudflare Access gate in `src/middleware.ts`:
@@ -856,10 +1118,12 @@ that slug), `403 FORBIDDEN`.
 
 ## What is not in `openapi.yaml`
 
-[`openapi.yaml`](./openapi.yaml) is a skeleton for the public JSON surface. It
-deliberately omits:
+[`openapi.yaml`](./openapi.yaml) is a hand-maintained skeleton for the public
+JSON surface: the unversioned routes plus `/api/v1`. It deliberately omits:
 
 - everything under `/api/admin/*` (Access-gated, not public);
+- the org console and badge claim routes under `/api/org/*` and the
+  session-gated half of `/api/badge/*`;
 - `POST /api/upload` (multipart, not JSON);
 - `GET /api/og/:handle.png` and `GET /media/:key` (binary responses);
 - the cookie side effects of the auth routes (documented above, not

@@ -45,6 +45,8 @@ import { Choice, ColorField, Field, FormError, PrimaryButton } from '../forms/co
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 import { MintCallout } from '../mint/MintLauncher'
+import { Tour } from '../Tour'
+import type { TourStep } from '../../lib/tour'
 import { AnalyticsPanel } from './AnalyticsPanel'
 import { QuestEditor } from './QuestEditor'
 
@@ -168,6 +170,16 @@ function EditorForm({
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
+  // F-142: the tour names a tab per step, so it both highlights and opens it.
+  const [tourStep, setTourStep] = useState<TourStep | null>(null)
+  const handleTourStep = useCallback(
+    (step: TourStep | null) => {
+      setTourStep(step)
+      if (step?.tab) openTab(step.tab as Tab)
+    },
+    [openTab],
+  )
+
   const saveProfile = async (
     patch: Record<string, unknown>,
   ): Promise<{ ok: boolean; error?: string }> => {
@@ -285,6 +297,10 @@ function EditorForm({
                 tab === id
                   ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
                   : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
+              } ${
+                tourStep?.tab === id
+                  ? 'ring-2 ring-aqua-500 ring-offset-2 ring-offset-[#04040a]'
+                  : ''
               }`}
             >
               <Icon className="h-3 w-3" />
@@ -295,6 +311,8 @@ function EditorForm({
             </button>
           ))}
         </nav>
+
+        <Tour onStep={handleTourStep} onDone={() => setTourStep(null)} />
 
         {tab === 'identity' && (
           <section>

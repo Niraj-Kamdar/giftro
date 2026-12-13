@@ -19,7 +19,11 @@ describe('Avatar', () => {
 
     const image = container.querySelector('img')
     expect(image).not.toBeNull()
-    expect(image!.getAttribute('src')).toBe('/media/profiles/demo/avatar-abc.png')
+    // The portrait is asked for at the size the hex can show, not full-size.
+    expect(image!.getAttribute('src')).toBe('/media/profiles/demo/avatar-abc.png?w=352')
+    expect(image!.getAttribute('srcset')).toBe(
+      '/media/profiles/demo/avatar-abc.png?w=176 1x, /media/profiles/demo/avatar-abc.png?w=352 2x',
+    )
     // The ring stays; only the face inside the hex is replaced.
     expect(container.querySelector('svg')).not.toBeNull()
   })
@@ -45,7 +49,7 @@ describe('Avatar', () => {
     rerender(<Avatar seed={7} level={3} pct={0.4} src="/media/profiles/demo/avatar-new.png" />)
 
     expect(container.querySelector('img')?.getAttribute('src')).toBe(
-      '/media/profiles/demo/avatar-new.png',
+      '/media/profiles/demo/avatar-new.png?w=352',
     )
   })
 

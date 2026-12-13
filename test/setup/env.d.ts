@@ -6,6 +6,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[]
+      /** Empty in every test file; see test/integration/migrations.test.ts. */
+      DB_INCREMENTAL: D1Database
     }
   }
 }

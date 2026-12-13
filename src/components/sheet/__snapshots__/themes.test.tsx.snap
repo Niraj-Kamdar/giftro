@@ -1,0 +1,506 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sheet theme snapshots > renders ember with its own tokens 1`] = `
+<div
+  class="sheet-surface relative min-h-screen overflow-x-hidden text-white"
+  data-layout="standard"
+  data-sheet-theme="ember"
+  data-type="normal"
+  style="--sheet-backdrop: #0b0403; --sheet-glow: rgba(255,122,69,0.14); --sheet-grid: rgba(255,170,140,0.045); --sheet-accent: #ff8a5c; --sheet-zoom: 1; --color-aqua-500: #ff8a5c; --color-sky-500: #ffb347; --color-lavender-500: #ff5c8a; --color-pink-500: #ff7a45; --color-banana-500: #ffe066; --accent-steel: #c4a49b;"
+>
+  <div
+    class="pointer-events-none fixed inset-0 z-0"
+    data-print-hide="true"
+  >
+    <div
+      class="deco-grid absolute inset-0"
+    />
+    <div
+      class="deco-scan absolute inset-0 opacity-50"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at 50% 0%, var(--sheet-glow, rgba(255,255,255,0.055)), transparent 55%);"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at center, transparent 20%, var(--sheet-backdrop, #04040a) 92%);"
+    />
+  </div>
+  <div
+    class="relative z-10 mx-auto max-w-[1400px] px-4 py-6 md:px-8"
+  >
+    <div
+      class="pointer-events-none absolute inset-0 z-20"
+      style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
+    />
+    <div
+      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+    >
+      <div
+        class="flex flex-col items-center gap-3"
+      >
+        <span
+          class="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50"
+        />
+        <span
+          class="font-data text-[10px] tracking-[0.4em] text-white/55"
+          style="writing-mode: vertical-rl;"
+        >
+          SHEET · DEMO-DEV
+        </span>
+        <span
+          class="h-24 w-px bg-gradient-to-b from-aqua-500/50 via-lavender-500/30 to-transparent"
+        />
+        <div
+          class="flex flex-col gap-1"
+        >
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      class="sheet-grid relative grid grid-cols-1 lg:grid-cols-12"
+    >
+      <div>
+        content
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`sheet theme snapshots > renders mono with its own tokens 1`] = `
+<div
+  class="sheet-surface relative min-h-screen overflow-x-hidden text-white"
+  data-layout="standard"
+  data-sheet-theme="mono"
+  data-type="normal"
+  style="--sheet-backdrop: #050506; --sheet-glow: rgba(255,255,255,0.07); --sheet-grid: rgba(255,255,255,0.04); --sheet-accent: #e6e8ee; --sheet-zoom: 1; --color-aqua-500: #e6e8ee; --color-sky-500: #b8c0cc; --color-lavender-500: #d0d3da; --color-pink-500: #9aa3b2; --color-banana-500: #f2f4f8; --accent-steel: #8b909b;"
+>
+  <div
+    class="pointer-events-none fixed inset-0 z-0"
+    data-print-hide="true"
+  >
+    <div
+      class="deco-grid absolute inset-0"
+    />
+    <div
+      class="deco-scan absolute inset-0 opacity-50"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at 50% 0%, var(--sheet-glow, rgba(255,255,255,0.055)), transparent 55%);"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at center, transparent 20%, var(--sheet-backdrop, #04040a) 92%);"
+    />
+  </div>
+  <div
+    class="relative z-10 mx-auto max-w-[1400px] px-4 py-6 md:px-8"
+  >
+    <div
+      class="pointer-events-none absolute inset-0 z-20"
+      style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
+    />
+    <div
+      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+    >
+      <div
+        class="flex flex-col items-center gap-3"
+      >
+        <span
+          class="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50"
+        />
+        <span
+          class="font-data text-[10px] tracking-[0.4em] text-white/55"
+          style="writing-mode: vertical-rl;"
+        >
+          SHEET · DEMO-DEV
+        </span>
+        <span
+          class="h-24 w-px bg-gradient-to-b from-aqua-500/50 via-lavender-500/30 to-transparent"
+        />
+        <div
+          class="flex flex-col gap-1"
+        >
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      class="sheet-grid relative grid grid-cols-1 lg:grid-cols-12"
+    >
+      <div>
+        content
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`sheet theme snapshots > renders solar with its own tokens 1`] = `
+<div
+  class="sheet-surface relative min-h-screen overflow-x-hidden text-white"
+  data-layout="standard"
+  data-sheet-theme="solar"
+  data-type="normal"
+  style="--sheet-backdrop: #080601; --sheet-glow: rgba(254,228,64,0.12); --sheet-grid: rgba(255,235,150,0.04); --sheet-accent: #fee440; --sheet-zoom: 1; --color-aqua-500: #fee440; --color-sky-500: #ffb347; --color-lavender-500: #f7a072; --color-pink-500: #f15bb5; --color-banana-500: #fff3a3; --accent-steel: #c4b98e;"
+>
+  <div
+    class="pointer-events-none fixed inset-0 z-0"
+    data-print-hide="true"
+  >
+    <div
+      class="deco-grid absolute inset-0"
+    />
+    <div
+      class="deco-scan absolute inset-0 opacity-50"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at 50% 0%, var(--sheet-glow, rgba(255,255,255,0.055)), transparent 55%);"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at center, transparent 20%, var(--sheet-backdrop, #04040a) 92%);"
+    />
+  </div>
+  <div
+    class="relative z-10 mx-auto max-w-[1400px] px-4 py-6 md:px-8"
+  >
+    <div
+      class="pointer-events-none absolute inset-0 z-20"
+      style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
+    />
+    <div
+      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+    >
+      <div
+        class="flex flex-col items-center gap-3"
+      >
+        <span
+          class="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50"
+        />
+        <span
+          class="font-data text-[10px] tracking-[0.4em] text-white/55"
+          style="writing-mode: vertical-rl;"
+        >
+          SHEET · DEMO-DEV
+        </span>
+        <span
+          class="h-24 w-px bg-gradient-to-b from-aqua-500/50 via-lavender-500/30 to-transparent"
+        />
+        <div
+          class="flex flex-col gap-1"
+        >
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      class="sheet-grid relative grid grid-cols-1 lg:grid-cols-12"
+    >
+      <div>
+        content
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`sheet theme snapshots > renders terminal with its own tokens 1`] = `
+<div
+  class="sheet-surface relative min-h-screen overflow-x-hidden text-white"
+  data-layout="standard"
+  data-sheet-theme="terminal"
+  data-type="normal"
+  style="--sheet-backdrop: #04040a; --sheet-glow: rgba(255,255,255,0.055); --sheet-grid: rgba(255,255,255,0.032); --sheet-accent: #00f5d4; --sheet-zoom: 1; --color-aqua-500: #00f5d4; --color-sky-500: #00bbf9; --color-lavender-500: #9b5de5; --color-pink-500: #f15bb5; --color-banana-500: #fee440; --accent-steel: #8ea0c0;"
+>
+  <div
+    class="pointer-events-none fixed inset-0 z-0"
+    data-print-hide="true"
+  >
+    <div
+      class="deco-grid absolute inset-0"
+    />
+    <div
+      class="deco-scan absolute inset-0 opacity-50"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at 50% 0%, var(--sheet-glow, rgba(255,255,255,0.055)), transparent 55%);"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at center, transparent 20%, var(--sheet-backdrop, #04040a) 92%);"
+    />
+  </div>
+  <div
+    class="relative z-10 mx-auto max-w-[1400px] px-4 py-6 md:px-8"
+  >
+    <div
+      class="pointer-events-none absolute inset-0 z-20"
+      style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
+    />
+    <div
+      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+    >
+      <div
+        class="flex flex-col items-center gap-3"
+      >
+        <span
+          class="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50"
+        />
+        <span
+          class="font-data text-[10px] tracking-[0.4em] text-white/55"
+          style="writing-mode: vertical-rl;"
+        >
+          SHEET · DEMO-DEV
+        </span>
+        <span
+          class="h-24 w-px bg-gradient-to-b from-aqua-500/50 via-lavender-500/30 to-transparent"
+        />
+        <div
+          class="flex flex-col gap-1"
+        >
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      class="sheet-grid relative grid grid-cols-1 lg:grid-cols-12"
+    >
+      <div>
+        content
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`sheet theme snapshots > renders violet with its own tokens 1`] = `
+<div
+  class="sheet-surface relative min-h-screen overflow-x-hidden text-white"
+  data-layout="standard"
+  data-sheet-theme="violet"
+  data-type="normal"
+  style="--sheet-backdrop: #07030d; --sheet-glow: rgba(155,93,229,0.16); --sheet-grid: rgba(190,160,255,0.05); --sheet-accent: #b388ff; --sheet-zoom: 1; --color-aqua-500: #b388ff; --color-sky-500: #7aa2ff; --color-lavender-500: #f0a6ff; --color-pink-500: #ff8ad8; --color-banana-500: #ffd166; --accent-steel: #a99bc4;"
+>
+  <div
+    class="pointer-events-none fixed inset-0 z-0"
+    data-print-hide="true"
+  >
+    <div
+      class="deco-grid absolute inset-0"
+    />
+    <div
+      class="deco-scan absolute inset-0 opacity-50"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at 50% 0%, var(--sheet-glow, rgba(255,255,255,0.055)), transparent 55%);"
+    />
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(ellipse at center, transparent 20%, var(--sheet-backdrop, #04040a) 92%);"
+    />
+  </div>
+  <div
+    class="relative z-10 mx-auto max-w-[1400px] px-4 py-6 md:px-8"
+  >
+    <div
+      class="pointer-events-none absolute inset-0 z-20"
+      style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
+    />
+    <div
+      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+    >
+      <div
+        class="flex flex-col items-center gap-3"
+      >
+        <span
+          class="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50"
+        />
+        <span
+          class="font-data text-[10px] tracking-[0.4em] text-white/55"
+          style="writing-mode: vertical-rl;"
+        >
+          SHEET · DEMO-DEV
+        </span>
+        <span
+          class="h-24 w-px bg-gradient-to-b from-aqua-500/50 via-lavender-500/30 to-transparent"
+        />
+        <div
+          class="flex flex-col gap-1"
+        >
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 6px;"
+          />
+          <span
+            class="h-px bg-white/20"
+            style="width: 13px;"
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      class="sheet-grid relative grid grid-cols-1 lg:grid-cols-12"
+    >
+      <div>
+        content
+      </div>
+    </div>
+  </div>
+</div>
+`;

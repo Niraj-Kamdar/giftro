@@ -1,0 +1,75 @@
+name: Uptime
+
+# X-116: an external check of the deployed surfaces, from GitHub's runners
+# rather than from Cloudflare. It answers "is giftro.fun serving?" and nothing
+# more -- there is no paging, no status page and no error tracking here.
+# docs/deployment.md, "Monitoring and uptime", says what this covers and what
+# still needs a dashboard.
+#
+# Scheduled workflows only run on the default branch, and GitHub may delay a
+# schedule under load, so 15 minutes is the intent, not a guarantee.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe giftro.fun
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Public surfaces answer
+        shell: bash
+        run: |
+          # No `-e`: every probe runs, and the job fails once at the end with
+          # the whole picture rather than on the first bad surface.
+          set -uo pipefail
+          base=https://giftro.fun
+          failures=0
+
+          probe() {
+            name=$1
+            url=$2
+            expected=$3
+            body=$(mktemp)
+            # --retry covers a transient 5xx or a connection reset, not a
+            # stable 4xx: a wrong status is reported, not retried away.
+            meta=$(curl -sS -o "$body" -w '%{http_code} %{time_total}' \
+              --max-time 20 --retry 2 --retry-delay 2 --retry-all-errors \
+              "$url" || true)
+            code=${meta%% *}
+            seconds=${meta##* }
+            if [ "$code" = "$expected" ]; then
+              echo "ok   $name (${code}, ${seconds}s)"
+              echo "| $name | ok | ${code} | ${seconds}s |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "FAIL $name: expected $expected, got $code"
+              echo "| $name | **FAIL** | ${code:-none} | ${seconds:-?}s |" >> "$GITHUB_STEP_SUMMARY"
+              failures=$((failures + 1))
+            fi
+            rm -f "$body"
+          }
+
+          echo '| surface | result | status | time |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+
+          probe 'landing' "$base/" 200
+          probe 'search' "$base/api/search?q=giftro" 200
+          # 401 is the healthy answer: the API is up and the session gate works.
+          probe 'session (unauthenticated)' "$base/api/auth/session" 401
+          probe 'mint quote' "$base/api/mint/quote" 200
+
+          if [ "$failures" -gt 0 ]; then
+            echo "::error::$failures uptime probe(s) failed"
+            exit 1
+          fi
+          echo 'All probes answered as expected.'

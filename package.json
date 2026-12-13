@@ -81,6 +81,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-istanbul": "4.1.12",
     "@vitest/runner": "^4.1.11",
     "axe-core": "^4.14.1",
     "eslint": "^9.39.5",

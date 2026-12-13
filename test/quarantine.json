@@ -1,0 +1,4 @@
+{
+  "note": "Flaky tests that are quarantined, not deleted. Policy and the marker format are in docs/testing.md. An entry must expire: the policy test fails once it does, forcing a fix or a re-justification.",
+  "entries": []
+}

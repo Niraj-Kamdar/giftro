@@ -137,12 +137,28 @@ function planSearch(trimmed: string): SearchPlan | null {
   const params: (string | number)[] = []
 
   if (prefix) {
+    // A half-open range, not `LIKE 'prefix%'`. Measured with EXPLAIN QUERY PLAN
+    // on 5,000 profiles:
+    //
+    //   handle LIKE 'user-1%'
+    //     SCAN profile USING COVERING INDEX sqlite_autoindex_profile_2
+    //   handle >= 'user-1' AND handle < 'user-1\uffff'
+    //     SEARCH profile USING COVERING INDEX sqlite_autoindex_profile_2
+    //            (handle>? AND handle<?)
+    //
+    // SQLite can only turn a LIKE into an index range when the column is
+    // NOCASE (or case_sensitive_like is on); `handle` is BINARY, so the LIKE
+    // spelling read every handle in the table on every search. Handles are
+    // stored lowercase by validation, so lowercasing the prefix and comparing
+    // ranges selects exactly the same rows. `\uffff` sorts after every ASCII
+    // character a handle can contain, so it is a safe exclusive upper bound.
+    const lower = prefix.toLowerCase()
     branches.push(
       `SELECT rowid AS rid, 0 AS source, 0.0 AS score
          FROM profile
-        WHERE handle LIKE ? ESCAPE '\\'`,
+        WHERE handle >= ? AND handle < ?`,
     )
-    params.push(`${escapeLike(prefix)}%`)
+    params.push(lower, `${lower}\uffff`)
   }
 
   if (fts) {

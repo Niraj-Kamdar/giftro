@@ -99,6 +99,14 @@ describe('GET /api/search', () => {
     expect(body.results.map((r) => r.handle)).toContain('niraj')
   })
 
+  it('matches a handle prefix typed in any case', async () => {
+    // The prefix half is a binary range over stored-lowercase handles, so the
+    // query is lowercased first; this keeps the old case-insensitive LIKE
+    // behaviour visible.
+    const body = await searchBody({ q: 'NIR' })
+    expect(body.results.map((r) => r.handle)).toContain('niraj')
+  })
+
   it('finds a profile by display name', async () => {
     const body = await searchBody({ q: 'thailand' })
     expect(body.results.map((r) => r.handle)).toContain('superteam-th')

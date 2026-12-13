@@ -77,7 +77,7 @@ export function SignInPrompt({
           the wallet reconnected by itself and there is nothing on screen
           saying which one it picked. */}
       {address && (
-        <p className="mt-3 font-data text-[11px] text-white/35">
+        <p className="mt-3 font-data text-[11px] text-white/55">
           <Wallet className="mr-1.5 inline h-3 w-3 align-[-1px]" />
           {shortAddress(address)}
         </p>
@@ -113,13 +113,13 @@ export function SignInPrompt({
             type="button"
             onClick={() => void handleSwitch()}
             disabled={busy}
-            className="mt-5 font-data text-[10px] tracking-[0.14em] text-white/35 transition hover:text-white/70 disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-5 font-data text-[10px] tracking-[0.14em] text-white/55 transition hover:text-white/70 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {switching ? 'DISCONNECTING…' : 'USE A DIFFERENT WALLET'}
           </button>
           {/* Said out loud because the button above genuinely cannot do it,
               and a different account looks like a different wallet from here. */}
-          <p className="mt-2 font-data text-[10px] leading-relaxed text-white/25">
+          <p className="mt-2 font-data text-[10px] leading-relaxed text-white/55">
             Wrong account in the same wallet? Switch it there — we'll follow.
           </p>
         </>

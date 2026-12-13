@@ -41,7 +41,7 @@ export function MyProfileCard({ profile }: { profile: Profile }) {
           label={null}
         />
         <div className="min-w-0 flex-1">
-          <div className="font-display text-[9px] tracking-[0.2em] text-white/40">
+          <div className="font-display text-[9px] tracking-[0.2em] text-white/55">
             giftro.fun/{profile.handle}
           </div>
           <div className="truncate font-display text-lg leading-tight font-bold text-white">
@@ -54,7 +54,7 @@ export function MyProfileCard({ profile }: { profile: Profile }) {
       </div>
 
       {quests !== null && (
-        <div className="mt-4 flex items-baseline justify-between font-data text-[11px] text-white/45">
+        <div className="mt-4 flex items-baseline justify-between font-data text-[11px] text-white/55">
           <span>
             {progression.totalXp} AURA · LVL {progression.level}
           </span>

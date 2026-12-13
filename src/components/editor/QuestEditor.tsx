@@ -210,7 +210,7 @@ export function QuestEditor({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-data text-[11px] text-white/45">
+        <p className="font-data text-[11px] text-white/55">
           {quests.length} quest{quests.length === 1 ? '' : 's'} · {pinnedCount} pinned
           {pinnedCount > PINNED_LIMIT && (
             <span className="text-banana-500">
@@ -242,7 +242,7 @@ export function QuestEditor({
 
       {quests.length === 0 && !adding && (
         <div className="slab cut-sm px-4 py-10 text-center">
-          <p className="font-data text-[11px] text-white/45">
+          <p className="font-data text-[11px] text-white/55">
             No quests yet. A quest is something you made and chose to show off.
           </p>
         </div>
@@ -258,7 +258,7 @@ export function QuestEditor({
                   onClick={() => move(index, -1)}
                   disabled={index === 0 || busy !== null}
                   aria-label="Move up"
-                  className="text-white/30 transition hover:text-white disabled:opacity-20"
+                  className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white disabled:opacity-20"
                 >
                   <ChevronUp className="h-3.5 w-3.5" />
                 </button>
@@ -267,7 +267,7 @@ export function QuestEditor({
                   onClick={() => move(index, 1)}
                   disabled={index === quests.length - 1 || busy !== null}
                   aria-label="Move down"
-                  className="text-white/30 transition hover:text-white disabled:opacity-20"
+                  className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white disabled:opacity-20"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
                 </button>
@@ -281,7 +281,7 @@ export function QuestEditor({
                 <span className="block truncate font-display text-[13px] tracking-[0.1em] text-white">
                   {quest.title}
                 </span>
-                <span className="font-data text-[9px] tracking-widest text-white/35">
+                <span className="font-data text-[9px] tracking-widest text-white/55">
                   {quest.type} · {statusLabel(quest.status)} · +{questXp(quest)} AURA
                 </span>
               </button>
@@ -292,8 +292,8 @@ export function QuestEditor({
                 disabled={busy !== null}
                 title={quest.pinned ? 'Unpin from giftro' : 'Pin to giftro'}
                 aria-label={quest.pinned ? 'Unpin from giftro' : 'Pin to giftro'}
-                className={`shrink-0 p-1.5 transition ${
-                  quest.pinned ? 'text-aqua-500' : 'text-white/25 hover:text-white/60'
+                className={`flex h-11 w-11 shrink-0 items-center justify-center transition ${
+                  quest.pinned ? 'text-aqua-500' : 'text-white/55 hover:text-white/60'
                 }`}
               >
                 {quest.pinned ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5" />}
@@ -313,7 +313,7 @@ export function QuestEditor({
                     type="button"
                     onClick={() => setConfirmingDelete(null)}
                     aria-label="Keep quest"
-                    className="p-1.5 text-white/35 transition hover:text-white"
+                    className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -324,7 +324,7 @@ export function QuestEditor({
                   onClick={() => remove(quest.id)}
                   disabled={busy !== null}
                   aria-label={`Delete ${quest.title}`}
-                  className="shrink-0 p-1.5 text-white/25 transition hover:text-pink-500"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-pink-500"
                 >
                   {busy === quest.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -431,7 +431,7 @@ function QuestForm({
             type="date"
             value={draft.datedOn}
             onChange={(event) => set('datedOn', event.target.value)}
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white outline-none transition focus:border-lavender-500"
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
           />
         </Field>
       </div>

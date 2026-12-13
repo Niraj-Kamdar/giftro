@@ -7,7 +7,6 @@ import {
   BadgeCheck,
   Plus,
   ScrollText,
-  Share2,
   TrendingUp,
   Zap,
   Icon,
@@ -40,6 +39,7 @@ import {
 import { Avatar } from './avatar'
 import { CommsRail, QrPlate } from './shared'
 import { CardDownloadButton } from './CardExport'
+import { ShareMenu } from '../share/ShareMenu'
 import type { CardData } from '../../lib/card/render'
 
 const QUEST_ICON: Record<QuestType, string> = {
@@ -54,7 +54,7 @@ const QUEST_ACCENT: Record<QuestType, AccentName> = {
 
 const STATUS_TONE: Record<QuestStatus, string> = {
   IN_PROGRESS: 'text-banana-500',
-  SHIPPED: 'text-white/45',
+  SHIPPED: 'text-white/55',
 }
 
 /* ── 01 · IDENTITY — who, how to reach them, and the code to share ──────── */
@@ -94,7 +94,7 @@ export function IdentityBlock({
             {joined && <Chip>SINCE {joined}</Chip>}
           </div>
 
-          <h1 className="glitch font-display text-4xl leading-none font-bold tracking-tight text-white md:text-6xl">
+          <h1 className="glitch font-display text-4xl leading-none font-bold tracking-tight break-words text-white md:text-6xl">
             <Scramble text={profile.displayName} />
           </h1>
 
@@ -132,14 +132,14 @@ export function ProgressionStrip({ progression }: { progression: Progression }) 
           <div className="mb-2 flex items-baseline justify-between">
             <span className="font-display text-4xl leading-none font-bold text-white">
               {progression.totalXp.toLocaleString()}
-              <span className="ml-1 font-data text-xs font-normal text-white/40">AURA</span>
+              <span className="ml-1 font-data text-xs font-normal text-white/55">AURA</span>
             </span>
             <span className="font-data text-[11px] text-aqua-500">{progression.percent}%</span>
           </div>
 
           <Meter pct={progression.percent} />
 
-          <div className="mt-2 flex justify-between font-data text-[10px] text-white/45">
+          <div className="mt-2 flex justify-between font-data text-[10px] text-white/55">
             <span>LVL {progression.level}</span>
             <span>
               {progression.toNext.toLocaleString()} TO LVL {progression.level + 1}
@@ -171,7 +171,7 @@ export function ProgressionStrip({ progression }: { progression: Progression }) 
           />
         </div>
 
-        <p className="mt-auto flex items-start gap-1.5 font-data text-[10px] leading-relaxed text-white/40">
+        <p className="mt-auto flex items-start gap-1.5 font-data text-[10px] leading-relaxed text-white/55">
           <Zap className="mt-px h-3 w-3 shrink-0 text-aqua-500" />
           Aura comes from what you post and what an org issues you. Pinning is
           curation — hiding a quest doesn't deflate your level.
@@ -213,8 +213,8 @@ export function QuestLog({
         </div>
       ) : (
         <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-          <ScrollText className="h-5 w-5 text-white/20" />
-          <p className="font-data text-[11px] text-white/45">
+          <ScrollText className="h-5 w-5 text-white/55" />
+          <p className="font-data text-[11px] text-white/55">
             No quests posted yet. Everything on this sheet is self-posted — this is
             where the work goes.
           </p>
@@ -223,7 +223,7 @@ export function QuestLog({
 
       {(editHref || overflow > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
-          <span className="font-data text-[10px] text-white/40">
+          <span className="font-data text-[10px] text-white/55">
             ↳ pinned quests show here · everything else stays in the log
           </span>
           <div className="flex items-center gap-2">
@@ -235,7 +235,7 @@ export function QuestLog({
               </a>
             )}
             {overflow > 0 && (
-              <span className="font-display text-[10px] tracking-[0.2em] text-white/45">
+              <span className="font-display text-[10px] tracking-[0.2em] text-white/55">
                 +{overflow} MORE
               </span>
             )}
@@ -272,7 +272,7 @@ export function QuestCard({ quest }: { quest: Quest }) {
           </h3>
           <div className="flex items-center gap-2 font-data text-[9px] tracking-widest">
             <span className={STATUS_TONE[quest.status]}>[{statusLabel(quest.status)}]</span>
-            {date && <span className="text-white/30">{date}</span>}
+            {date && <span className="text-white/55">{date}</span>}
           </div>
         </div>
         <span
@@ -290,14 +290,14 @@ export function QuestCard({ quest }: { quest: Quest }) {
           {quest.stack.map((item) => (
             <span
               key={item}
-              className="font-data text-[9px] text-white/40 before:mr-1 before:text-white/15 before:content-['//']"
+              className="font-data text-[9px] text-white/55 before:mr-1 before:text-white/30 before:content-['//']"
             >
               {item}
             </span>
           ))}
         </div>
         {href && (
-          <span className="flex shrink-0 items-center gap-1 font-data text-[10px] text-white/30 transition group-hover:text-white/80">
+          <span className="flex shrink-0 items-center gap-1 font-data text-[10px] text-white/55 transition group-hover:text-white/80">
             {linkLabel(quest.link)}
             <ArrowUpRight className="h-3 w-3 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </span>
@@ -346,7 +346,7 @@ export function BadgeWall() {
       />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-white/8 px-4 py-2.5">
-        <span className="mr-auto font-data text-[10px] text-white/45">
+        <span className="mr-auto font-data text-[10px] text-white/55">
           Organisations issue these. You claim them and choose which to wear.
         </span>
         {BADGE_KINDS.map((badge) => (
@@ -362,7 +362,7 @@ export function BadgeWall() {
             >
               {badge.kind}
             </span>
-            <span className="hidden font-data text-[9px] text-white/35 2xl:inline">
+            <span className="hidden font-data text-[9px] text-white/55 2xl:inline">
               {badge.blurb}
             </span>
           </span>
@@ -370,8 +370,8 @@ export function BadgeWall() {
       </div>
 
       <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-        <BadgeCheck className="h-5 w-5 text-white/20" />
-        <p className="font-data text-[11px] text-white/45">
+        <BadgeCheck className="h-5 w-5 text-white/55" />
+        <p className="font-data text-[11px] text-white/55">
           Nothing issued yet. Badges come from organisations, not from posting —
           and each one carries Aura of its own.
         </p>
@@ -404,31 +404,19 @@ export function ShareStrip({
             <div className="font-display text-[11px] tracking-[0.24em] text-white/80">
               SHEET IS PUBLIC
             </div>
-            <div className="font-data text-[10px] text-white/45">
+            <div className="font-data text-[10px] text-white/55">
               free forever · everything on it is yours to edit ·{' '}
               {profile.mint ? 'minted as a soulbound token' : 'minting is optional'}
             </div>
           </div>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          <ShareButton url={url} />
+          <ShareMenu url={url} title={`${profile.displayName} on Giftro`} />
           {/* The printable half of sharing: same link, on card stock. */}
           <CardDownloadButton card={card} className="px-4 py-2 text-[11px]" />
           <MintButton profile={profile} isOwner={isOwner} onMinted={onMinted} />
         </div>
       </div>
     </Panel>
-  )
-}
-
-function ShareButton({ url }: { url: string }) {
-  return (
-    <GhostButton
-      className="px-4 py-2 text-[11px]"
-      accent="sky"
-      onClick={() => void navigator.clipboard?.writeText(`https://${url}`)}
-    >
-      <Share2 className="h-3.5 w-3.5" /> SHARE SHEET
-    </GhostButton>
   )
 }

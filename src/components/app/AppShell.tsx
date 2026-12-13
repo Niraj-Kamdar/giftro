@@ -30,12 +30,12 @@ import { SearchBox } from '../search/SearchBox'
 
 /** A quiet line under the search box. Never a box — the box is the search box. */
 function Aside({ children }: { children: React.ReactNode }) {
-  return <p className="text-center font-data text-[11px] text-white/35">{children}</p>
+  return <p className="text-center font-data text-[11px] text-white/55">{children}</p>
 }
 
 function Link({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a href={href} className="text-aqua-500 transition hover:text-aqua-500/70">
+    <a href={href} className="inline-flex min-h-11 items-center text-aqua-500 transition hover:text-aqua-500/70">
       {children}
     </a>
   )
@@ -71,11 +71,11 @@ export function AppShell() {
           <SearchBox autoFocus size="xl" placeholder="a name, a role, or the handle you want" />
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-data text-[11px] text-white/30">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-data text-[11px] text-white/55">
           <span>no wallet needed to look</span>
           <a
             href="/random"
-            className="inline-flex items-center gap-1.5 text-white/45 transition hover:text-lavender-500"
+            className="inline-flex min-h-11 items-center gap-1.5 text-white/55 transition hover:text-lavender-500"
           >
             <Dices className="h-3.5 w-3.5" /> surprise me
           </a>

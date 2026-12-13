@@ -276,12 +276,12 @@ function OnboardingForm() {
       </div>
 
       <header className="relative z-10 border-b border-white/8">
-        <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3">
-          <a href="/">
+        <div className="mx-auto flex max-w-4xl items-center gap-4 px-3 py-2 sm:px-4">
+          <a href="/" className="flex min-h-11 items-center">
             <Wordmark />
           </a>
           <span className="hidden h-4 w-px bg-white/15 sm:block" />
-          <span className="hidden font-data text-[10px] tracking-[0.24em] text-white/40 sm:block">
+          <span className="hidden font-data text-[10px] tracking-[0.24em] text-white/55 sm:block">
             NEW GIFTRO
           </span>
         </div>
@@ -299,7 +299,7 @@ function OnboardingForm() {
               <div className="max-w-md space-y-5">
                 <Field label="HANDLE" error={handle ? handleError : ''}>
                   <div className="flex items-center gap-0">
-                    <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/25 px-3 py-2 font-data text-[13px] text-white/35">
+                    <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/25 px-3 py-2 font-data text-[13px] text-white/55">
                       giftro.fun/
                     </span>
                     <TextInput
@@ -355,7 +355,7 @@ function OnboardingForm() {
 
                 {isOrg && (
                   <fieldset className="mt-6 space-y-4 border-t border-white/10 pt-6">
-                    <p className="font-data text-[11px] leading-relaxed text-white/45">
+                    <p className="font-data text-[11px] leading-relaxed text-white/55">
                       An org listing is approved by hand. These two are for
                       whoever reads it, and never appear on the giftro.
                     </p>
@@ -432,7 +432,7 @@ function OnboardingForm() {
                 </PrimaryButton>
               </div>
               {!signedIn && (
-                <p className="mt-3 font-data text-[11px] leading-relaxed text-white/35">
+                <p className="mt-3 font-data text-[11px] leading-relaxed text-white/55">
                   This is the only step that needs a wallet — it becomes the owner of
                   giftro.fun/{handle}, and the only thing that can edit it later.
                 </p>
@@ -602,7 +602,7 @@ function StepRail({ step }: { step: Step }) {
                   ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
                   : done
                     ? 'border-white/12 bg-black/30 text-white/50'
-                    : 'border-white/8 bg-black/20 text-white/25'
+                    : 'border-white/8 bg-black/20 text-white/55'
               }`}
             >
               {done ? <Check className="h-2.5 w-2.5" /> : <span>{index + 1}</span>}
@@ -629,7 +629,7 @@ function AvailabilityLine({
 }) {
   if (!handle || !valid) {
     return (
-      <p className="font-data text-[11px] text-white/30">
+      <p className="font-data text-[11px] text-white/55">
         {HANDLE_MIN_LENGTH}–{HANDLE_MAX_LENGTH} characters, letters numbers and hyphens.
       </p>
     )
@@ -637,7 +637,7 @@ function AvailabilityLine({
 
   if (availability === 'checking') {
     return (
-      <p className="flex items-center gap-1.5 font-data text-[11px] text-white/40">
+      <p className="flex items-center gap-1.5 font-data text-[11px] text-white/55">
         <Loader2 className="h-3 w-3 animate-spin" /> checking…
       </p>
     )

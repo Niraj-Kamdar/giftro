@@ -36,7 +36,7 @@ function label(profile: Profile | null, address: string): string {
 
 /** Holds the control's width while the session check is in flight. */
 function Placeholder() {
-  return <span className="cut-sm h-[30px] w-[104px] shrink-0 bg-white/5" aria-hidden />
+  return <span className="cut-sm h-11 w-[104px] shrink-0 bg-white/5" aria-hidden />
 }
 
 function ProfilePill({
@@ -193,7 +193,7 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
             )
             .finally(() => setSwitching(false))
         }}
-        className="cut-sm slab shrink-0 px-2 py-[9px] text-white/45 transition enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+        className="cut-sm slab flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
       >
         {switching ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />

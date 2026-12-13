@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { qrLayout, QR_EYE } from '../../lib/sheet/qr'
 
 /* ── Accents ────────────────────────────────────────────────────────────── */
@@ -75,7 +76,7 @@ export function PanelHead({
         </h2>
         <span className="mx-1 h-px flex-1 bg-gradient-to-r from-white/12 to-transparent" />
         {meta && (
-          <span className="font-data text-[10px] tracking-widest text-white/45">{meta}</span>
+          <span className="min-w-0 truncate font-data text-[10px] tracking-widest text-white/55">{meta}</span>
         )}
       </div>
       <div className="hairline" />
@@ -119,11 +120,15 @@ export function Chip({
     )
   }
   const c = ACCENT[accent]
+  // The accent as text on its own 12% tint: every one clears AA except
+  // lavender, which lands at 4.47:1. Lifting just that one keeps the chip
+  // colour-coded without changing what the hue means.
+  const text = accent === 'lavender' ? '#ae7dea' : c
   return (
     <span
       className={`cut-sm border px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] ${className}`}
       style={{
-        color: c,
+        color: text,
         borderColor: `color-mix(in srgb, ${c} 45%, transparent)`,
         background: `color-mix(in srgb, ${c} 12%, transparent)`,
       }}
@@ -149,16 +154,16 @@ export function Stat({
 }) {
   return (
     <div
-      className="slab cut-sm relative overflow-hidden px-3 py-2.5"
+      className="slab cut-sm relative overflow-hidden px-2 py-2.5 sm:px-3"
       style={{ '--accent': ACCENT[accent] } as React.CSSProperties}
     >
       <span className="tick absolute inset-y-0 left-0 w-[2px]" />
-      <div className="mb-1 flex items-center gap-1.5 text-white/40">
+      <div className="mb-1 flex items-center gap-1.5 text-white/55">
         {icon && <span style={{ color: ACCENT[accent] }}>{icon}</span>}
-        <span className="font-display text-[9px] tracking-[0.22em]">{label}</span>
+        <span className="min-w-0 font-display text-[9px] tracking-[0.22em]">{label}</span>
       </div>
       <div className="font-display text-xl leading-none font-bold text-white">{value}</div>
-      {sub && <div className="mt-1 font-data text-[9px] text-white/35">{sub}</div>}
+      {sub && <div className="mt-1 font-data text-[9px] text-white/55">{sub}</div>}
     </div>
   )
 }
@@ -223,8 +228,13 @@ export function Scramble({
 }) {
   const [out, setOut] = useState(text)
   const frame = useRef(0)
+  const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
+    // Nothing animates under the preference, and the text prop still has to
+    // win when it changes, so the rendered value is chosen below rather than
+    // written back into state here.
+    if (reducedMotion) return
     frame.current = 0
     const id = setInterval(() => {
       frame.current += 1
@@ -247,9 +257,9 @@ export function Scramble({
       )
     }, speed)
     return () => clearInterval(id)
-  }, [text, speed])
+  }, [text, speed, reducedMotion])
 
-  return <span className={className}>{out}</span>
+  return <span className={className}>{reducedMotion ? text : out}</span>
 }
 
 /* ── Fancy QR ───────────────────────────────────────────────────────────── */

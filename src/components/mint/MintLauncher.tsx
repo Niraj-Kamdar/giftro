@@ -172,7 +172,7 @@ export function MintCallout({
           <div className="font-display text-[11px] tracking-[0.2em] text-white/80">
             MINT THIS GIFTRO
           </div>
-          <p className="mt-0.5 font-data text-[10px] leading-relaxed text-white/45">
+          <p className="mt-0.5 font-data text-[10px] leading-relaxed text-white/55">
             Only you can see this. Your giftro works fine as it is — minting makes
             it a soulbound token in your wallet, and the optional donation keeps
             Giftro running.
@@ -231,7 +231,7 @@ export function MintButton({
     return (
       <span
         title="Only the owner of this giftro can mint it."
-        className="cut-sm flex items-center gap-2 border border-white/8 px-4 py-2 font-display text-[11px] tracking-[0.2em] text-white/25"
+        className="cut-sm flex items-center gap-2 border border-white/8 px-4 py-2 font-display text-[11px] tracking-[0.2em] text-white/55"
       >
         <Sparkles className="h-3.5 w-3.5" /> NOT MINTED
       </span>

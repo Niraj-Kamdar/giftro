@@ -34,7 +34,7 @@ export function ClaimBar() {
     <form onSubmit={submit} className="w-full max-w-lg">
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 items-center">
-          <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white/35">
+          <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white/55">
             giftro.fun/
           </span>
           <input
@@ -45,7 +45,7 @@ export function ClaimBar() {
             placeholder="your-handle"
             maxLength={HANDLE_MAX_LENGTH}
             aria-label="Choose your handle"
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white placeholder-white/25 outline-none transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_#9b5de5]"
+            className="cut-sm w-full min-w-0 border border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_#9b5de5]"
           />
         </div>
         <button
@@ -55,7 +55,7 @@ export function ClaimBar() {
           CLAIM IT <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className={`mt-2 font-data text-[11px] ${fieldError ? 'text-pink-500' : 'text-white/30'}`}>
+      <p className={`mt-2 font-data text-[11px] ${fieldError ? 'text-pink-500' : 'text-white/55'}`}>
         {fieldError || 'Free, and no wallet until the last step.'}
       </p>
     </form>

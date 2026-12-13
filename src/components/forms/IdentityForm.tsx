@@ -97,14 +97,14 @@ export function IdentityForm({
           type="date"
           value={draft.joinedOn}
           onChange={(event) => set('joinedOn', event.target.value)}
-          className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white outline-none transition focus:border-lavender-500"
+          className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
         />
       </Field>
 
       <div>
         <div className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55">
           COMMS
-          <span className="font-data tracking-normal text-white/30">
+          <span className="font-data tracking-normal text-white/55">
             {filled} filled · {pinned}/{MAX_PINNED_COMMS} on your card
           </span>
           <span className="flex-1" />
@@ -116,7 +116,7 @@ export function IdentityForm({
             className={`cut-sm flex items-center gap-1 border px-1.5 py-1 tracking-[0.14em] transition ${
               custom
                 ? 'border-lavender-500/45 bg-lavender-500/12 text-lavender-500'
-                : 'border-white/10 bg-black/30 text-white/40 hover:text-white/75'
+                : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
             }`}
           >
             <Pencil className="h-2.5 w-2.5" />
@@ -143,7 +143,7 @@ export function IdentityForm({
                     }
                     placeholder="NETWORK"
                     maxLength={24}
-                    className="cut-sm w-28 shrink-0 border border-lavender-500/30 bg-black/40 px-2 py-2 font-display text-[9px] tracking-[0.14em] text-white outline-none transition focus:border-lavender-500"
+                    className="cut-sm w-28 shrink-0 border border-lavender-500/30 bg-black/40 px-2 py-2 font-display text-[9px] tracking-[0.14em] text-white transition focus:border-lavender-500"
                   />
                 ) : (
                   <span
@@ -155,11 +155,11 @@ export function IdentityForm({
                   >
                     <MarkIcon
                       mark={commMark(comm)}
-                      className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/35'}`}
+                      className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/55'}`}
                     />
                     <span
                       className={`truncate font-display text-[9px] tracking-[0.14em] transition ${
-                        active ? 'text-white/80' : 'text-white/40'
+                        active ? 'text-white/80' : 'text-white/55'
                       }`}
                     >
                       {comm.label}
@@ -193,10 +193,10 @@ export function IdentityForm({
                           ? `Your ID card holds ${MAX_PINNED_COMMS} — unpin one first`
                           : `Show ${comm.label} on your ID card`
                     }
-                    className={`cut-sm shrink-0 border p-1.5 transition ${
+                    className={`cut-sm flex h-11 w-11 shrink-0 items-center justify-center border transition ${
                       comm.pinned
                         ? 'border-banana-500/45 bg-banana-500/12 text-banana-500'
-                        : 'border-white/10 bg-black/30 text-white/30 enabled:hover:text-white/70 disabled:opacity-30'
+                        : 'border-white/10 bg-black/30 text-white/55 enabled:hover:text-white/70 disabled:opacity-30'
                     }`}
                   >
                     <Pin className="h-3 w-3" />
@@ -207,7 +207,7 @@ export function IdentityForm({
                     type="button"
                     onClick={() => removeComm(index)}
                     title={`Remove ${comm.label || 'this row'}`}
-                    className="shrink-0 p-1 text-white/30 transition hover:text-pink-500"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-pink-500"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

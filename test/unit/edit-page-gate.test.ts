@@ -26,27 +26,27 @@ const anonymousRequest = () => new Request('https://giftro.fun/niraj/edit')
 describe('isSignedInNonOwner', () => {
   it('turns away a wallet that is signed in as somebody else', async () => {
     const request = await requestSignedInAs(STRANGER)
-    expect(await isSignedInNonOwner({ ownerId: OWNER }, request, config)).toBe(true)
+    expect(await isSignedInNonOwner({ id: 'p1', ownerId: OWNER }, request, config)).toBe(true)
   })
 
   it('lets the owner through', async () => {
     const request = await requestSignedInAs(OWNER)
-    expect(await isSignedInNonOwner({ ownerId: OWNER }, request, config)).toBe(false)
+    expect(await isSignedInNonOwner({ id: 'p1', ownerId: OWNER }, request, config)).toBe(false)
   })
 
   it('lets a signed-out visitor through — the owner arrives that way', async () => {
-    expect(await isSignedInNonOwner({ ownerId: OWNER }, anonymousRequest(), config)).toBe(false)
+    expect(await isSignedInNonOwner({ id: 'p1', ownerId: OWNER }, anonymousRequest(), config)).toBe(false)
   })
 
   it('lets anyone through to an ownerless profile — the first save claims it', async () => {
     const request = await requestSignedInAs(STRANGER)
-    expect(await isSignedInNonOwner({ ownerId: null }, request, config)).toBe(false)
+    expect(await isSignedInNonOwner({ id: 'p1', ownerId: null }, request, config)).toBe(false)
   })
 
   it('treats an unverifiable cookie as signed out, not as a stranger', async () => {
     // A token signed with a different secret proves nothing either way, and
     // the page it guards can recover from "signed out" but not from a redirect.
     const request = await requestSignedInAs(STRANGER, 'a-different-secret')
-    expect(await isSignedInNonOwner({ ownerId: OWNER }, request, config)).toBe(false)
+    expect(await isSignedInNonOwner({ id: 'p1', ownerId: OWNER }, request, config)).toBe(false)
   })
 })

@@ -244,8 +244,14 @@ describe('DELETE /api/profile/:handle', () => {
     await create()
 
     expect(
-      (await handleDeleteProfile(db(), 'NIRAJ', del(await headersFor(WALLET)), session.config))
-        .status,
+      (
+        await handleDeleteProfile(
+          db(),
+          'NIRAJ',
+          del(await headersFor(WALLET), { confirmHandle: 'niraj' }),
+          session.config,
+        )
+      ).status,
     ).toBe(204)
     expect(
       (await handleDeleteProfile(db(), 'niraj', del(await headersFor(WALLET)), session.config))
@@ -277,7 +283,12 @@ describe('DELETE /api/profile/:handle', () => {
       201,
     )
     await expectStatus(
-      await handleDeleteProfile(db(), 'niraj', del(authHeaders(token)), config),
+      await handleDeleteProfile(
+        db(),
+        'niraj',
+        del(authHeaders(token), { confirmHandle: 'niraj' }),
+        config,
+      ),
       204,
     )
 

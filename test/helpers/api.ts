@@ -12,8 +12,13 @@ export const jsonRequest = (method: string, body: unknown, headers: HeadersInit 
 export const post = (body: unknown, headers?: HeadersInit) => jsonRequest('POST', body, headers)
 export const patch = (body: unknown, headers?: HeadersInit) => jsonRequest('PATCH', body, headers)
 
-/** DELETE carries no body, only (maybe) an identity token. */
-export const del = (headers: HeadersInit = {}) => new Request(`${ORIGIN}/api`, { method: 'DELETE', headers })
+/** DELETE carries no body by default; a destructive endpoint may require a confirmation one. */
+export const del = (headers: HeadersInit = {}, body?: unknown) =>
+  new Request(`${ORIGIN}/api`, {
+    method: 'DELETE',
+    headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
 
 /** Reads a JSON response, failing loudly with the body when the status is wrong. */
 export async function expectStatus<T>(response: Response, status: number): Promise<T> {
@@ -40,6 +45,14 @@ export const truncate = (db: D1Database) =>
   db.batch([
     db.prepare('DELETE FROM quest'),
     db.prepare('DELETE FROM org_request'),
+    // Children of profile that the lifecycle migration added; deleting the
+    // profile would cascade them, but the invite tables also survive it.
+    db.prepare('DELETE FROM linked_wallet'),
+    db.prepare('DELETE FROM handle_alias'),
+    db.prepare('DELETE FROM recovery_token'),
+    db.prepare('DELETE FROM invite_redemption'),
+    db.prepare('DELETE FROM invite_code'),
+    db.prepare('DELETE FROM invite_wave'),
     db.prepare('DELETE FROM profile'),
     db.prepare('DELETE FROM profile_fts'),
   ])

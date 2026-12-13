@@ -9,7 +9,8 @@
  * construction (the conditional `UPDATE` matches at most one caller).
  */
 
-import { claimProfileOwner, type Profile } from '../db/profile'
+import { claimProfileOwner, findProfileByOwnerId, type Profile } from '../db/profile'
+import { walletControlsProfile } from '../db/wallet'
 import { apiError } from '../api/http'
 import { verifyRequestSession, type SessionConfig } from './session'
 
@@ -56,6 +57,17 @@ export async function requireProfileOwner(
   if (!auth.ok) return auth
 
   if (profile.ownerId === null) {
+    // A wallet that already controls another profile (as owner or link) must
+    // not claim a second one: one wallet, one profile. The migration's trigger
+    // refuses the write anyway; this turns that abort into a readable 403.
+    const elsewhere = await findProfileByOwnerId(db, auth.wallet.walletAddress)
+    if (elsewhere && elsewhere.id !== profile.id) {
+      return {
+        ok: false,
+        response: apiError(403, 'FORBIDDEN', 'This wallet already controls another profile.'),
+      }
+    }
+
     const claimed = await claimProfileOwner(db, profile.id, auth.wallet.walletAddress)
     // `claimed` is `null` only if another wallet won the race between the read
     // and this UPDATE — that wallet is now the owner, and it was not this one.
@@ -68,7 +80,9 @@ export async function requireProfileOwner(
     return { ok: true, profile: claimed, wallet: auth.wallet }
   }
 
-  if (profile.ownerId !== auth.wallet.walletAddress) {
+  // The primary wallet is `ownerId`; anything else has to be a linked wallet
+  // (F-022). Both are "this wallet controls this profile".
+  if (!(await walletControlsProfile(db, profile, auth.wallet.walletAddress))) {
     return {
       ok: false,
       response: apiError(403, 'FORBIDDEN', 'This wallet does not own this profile.'),
@@ -95,14 +109,18 @@ export async function requireProfileOwner(
  * check and can offer a connect/sign-in prompt where a redirect cannot.
  */
 export async function isSignedInNonOwner(
-  profile: Pick<Profile, 'ownerId'>,
+  profile: Pick<Profile, 'id' | 'ownerId'>,
   request: Request,
   config: SessionConfig,
+  db?: D1Database,
 ): Promise<boolean> {
   if (profile.ownerId === null) return false
 
   const session = await verifyRequestSession(request, config)
   if (!session) return false
 
+  // With a database, a linked wallet is an owner too (F-022). Without one
+  // (a pure unit test), the primary wallet is the only answer knowable.
+  if (db) return !(await walletControlsProfile(db, profile, session.address))
   return profile.ownerId !== session.address
 }

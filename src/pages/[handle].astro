@@ -9,6 +9,7 @@ import Base from '../layouts/Base.astro'
 import { Sheet } from '../components/sheet/Sheet'
 import Unclaimed from '../components/Unclaimed.astro'
 import { findProfileByHandle } from '../lib/db/profile'
+import { findAliasTarget } from '../lib/db/account'
 import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
@@ -26,6 +27,19 @@ if (requested !== handle && validateHandle(handle).ok) {
 }
 
 const profile = await findProfileByHandle(env.DB, handle)
+
+// F-032: a renamed profile's old URL keeps working. Checked only on a miss, so
+// a live profile always wins over an alias, and 301 because the move is
+// permanent -- crawlers and shared links update once.
+if (!profile) {
+  const moved = await findAliasTarget(env.DB, handle)
+  // `moved.handle !== handle` is belt and braces against a loop: the migration
+  // triggers already stop an alias from ever equalling its profile's handle.
+  if (moved && moved.handle !== handle) {
+    Astro.response.headers.set('cache-control', 'public, max-age=300')
+    return Astro.redirect(`/${moved.handle}`, 301)
+  }
+}
 
 // `rev` is bumped by every write that changes what this profile renders,
 // quests included, so it is a complete version stamp for the page. Turning it

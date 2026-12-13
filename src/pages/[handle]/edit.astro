@@ -33,7 +33,7 @@ if (!profile) {
 // Somebody else's sheet, and we already know it. The sheet itself is public,
 // so this is a redirect rather than a 403 — there is nothing to hide, only
 // nothing to edit.
-if (await isSignedInNonOwner(profile, Astro.request, sessionConfigFromEnv(env))) {
+if (await isSignedInNonOwner(profile, Astro.request, sessionConfigFromEnv(env), env.DB)) {
   return Astro.redirect(`/${handle}`, 302)
 }
 

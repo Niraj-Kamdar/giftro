@@ -139,7 +139,8 @@ describe('privacy', () => {
 
     const request = new Request('https://giftro.fun/api', {
       method: 'DELETE',
-      headers: await headersFor(WALLET),
+      headers: { ...(await headersFor(WALLET)), 'content-type': 'application/json' },
+      body: JSON.stringify({ confirmHandle: 'niraj' }),
     })
     await expectStatus(await handleDeleteProfile(db(), 'niraj', request, session.config), 204)
 

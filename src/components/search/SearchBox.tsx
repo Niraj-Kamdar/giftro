@@ -1,24 +1,55 @@
-// The one search box, on the landing page and in the app.
+// The one search box, on the landing page, in the app, and in a sheet's header.
 //
 // It answers two questions from a single input, because to a person they are
 // one question: "who is at this name" and "can I have it". Existing giftros
 // come back as rows you open; if what you typed is a free handle, claiming it
 // is the last row rather than a separate form. Nothing here needs a wallet —
 // searching and reading are public, and only /new asks anyone to connect.
+//
+// Results are a page, not a fixed eight: the API returns a total and the panel
+// offers "load more" until it is exhausted. Kind and sort are server-side too,
+// so the filters narrow the count rather than the rows already on screen.
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowRight, Loader2, Search, Sparkles } from '../icons'
 import { Avatar } from '../sheet/avatar'
 import { api } from '../../lib/api/client'
 import { useHandleCheck, type HandleCheckState } from '../../hooks/useHandleCheck'
 import { HANDLE_REJECTION_MESSAGES } from '../../lib/validation/handle'
 
-type SearchHit = { handle: string; displayName: string; title: string | null; seed: number | null }
+type SearchHit = {
+  handle: string
+  displayName: string
+  title: string | null
+  kind: 'USER' | 'ORG'
+  seed: number | null
+}
+
+type SearchPayload = {
+  results: SearchHit[]
+  total: number
+  page: number
+  pageSize: number
+  pageCount: number
+}
+
+type Meta = Pick<SearchPayload, 'total' | 'page' | 'pageCount'>
+
+const KIND_OPTIONS = ['ALL', 'USER', 'ORG'] as const
+type KindOption = (typeof KIND_OPTIONS)[number]
+
+const SORT_OPTIONS = [
+  { value: 'relevance', label: 'relevance' },
+  { value: 'newest', label: 'newest' },
+  { value: 'handle', label: 'a–z' },
+] as const
+type SortOption = (typeof SORT_OPTIONS)[number]['value']
 
 /** A row you can land on with the arrow keys — a result, or the claim offer. */
 type Row = { kind: 'hit'; hit: SearchHit } | { kind: 'claim'; handle: string }
 
 const MAX_QUERY_LENGTH = 64
+const PAGE_SIZE = 8
 
 const SIZES = {
   md: { input: 'py-2.5 pr-3 pl-9 text-[13px]', icon: 'left-3 h-3.5 w-3.5' },
@@ -34,6 +65,18 @@ const FIELD =
   'cut-sm relative w-full border border-white/25 bg-[#0c0c18] font-data text-white ' +
   'transition placeholder:text-white/55 hover:border-white/40 focus:border-aqua-500 ' +
   'focus:shadow-[0_0_0_1px_#00f5d4]'
+
+const KIND_BADGE: Record<SearchHit['kind'], string> = {
+  USER: 'border-aqua-500/40 text-aqua-500',
+  ORG: 'border-lavender-500/40 text-lavender-500',
+}
+
+const chipClass = (pressed: boolean) =>
+  `cut-sm inline-flex min-h-9 items-center border px-2 font-display text-[9px] tracking-[0.18em] transition ${
+    pressed
+      ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
+      : 'border-white/10 bg-black/30 text-white/45 hover:text-white/75'
+  }`
 
 export function SearchBox({
   autoFocus,
@@ -53,18 +96,33 @@ export function SearchBox({
 }) {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
+  const [meta, setMeta] = useState<Meta | null>(null)
+  const [kind, setKind] = useState<KindOption>('ALL')
+  const [sort, setSort] = useState<SortOption>('relevance')
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // The key of the request the panel currently represents. A response for an
+  // older query (or an older kind/sort) is dropped rather than painted.
+  const requestKeyRef = useRef('')
+  const id = useId()
   const [check] = useHandleCheck(query)
 
   useEffect(() => {
     let cancelled = false
     const trimmed = query.trim()
+    const key = `${trimmed}\u0000${kind}\u0000${sort}`
+    requestKeyRef.current = key
 
     if (!trimmed) {
+      // Deferred rather than set synchronously: an effect that sets state on
+      // every run is a render loop waiting to happen.
       void Promise.resolve().then(() => {
-        if (!cancelled) setHits(null)
+        if (!cancelled) {
+          setHits(null)
+          setMeta(null)
+        }
       })
       return () => {
         cancelled = true
@@ -73,10 +131,26 @@ export function SearchBox({
 
     const timer = setTimeout(() => {
       void (async () => {
-        const result = await api.get<{ results: SearchHit[] }>(
-          `/api/search?q=${encodeURIComponent(trimmed)}`,
-        )
-        if (!cancelled) setHits(result.ok ? result.value.results : [])
+        const params = new URLSearchParams({
+          q: trimmed,
+          kind,
+          sort,
+          page: '1',
+          pageSize: String(PAGE_SIZE),
+        })
+        const result = await api.get<SearchPayload>(`/api/search?${params}`)
+        if (cancelled || requestKeyRef.current !== key) return
+        if (!result.ok) {
+          setHits([])
+          setMeta(null)
+          return
+        }
+        setHits(result.value.results)
+        setMeta({
+          total: result.value.total,
+          page: result.value.page,
+          pageCount: result.value.pageCount,
+        })
       })()
     }, 250)
 
@@ -84,7 +158,37 @@ export function SearchBox({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [query])
+  }, [query, kind, sort])
+
+  const loadMore = () => {
+    const trimmed = query.trim()
+    if (!trimmed || !meta || loadingMore || meta.page >= meta.pageCount) return
+
+    const key = requestKeyRef.current
+    setLoadingMore(true)
+    void (async () => {
+      const params = new URLSearchParams({
+        q: trimmed,
+        kind,
+        sort,
+        page: String(meta.page + 1),
+        pageSize: String(PAGE_SIZE),
+      })
+      const result = await api.get<SearchPayload>(`/api/search?${params}`)
+      setLoadingMore(false)
+      if (requestKeyRef.current !== key || !result.ok) return
+
+      setHits((current) => {
+        const seen = new Set((current ?? []).map((hit) => hit.handle))
+        return [...(current ?? []), ...result.value.results.filter((hit) => !seen.has(hit.handle))]
+      })
+      setMeta({
+        total: result.value.total,
+        page: result.value.page,
+        pageCount: result.value.pageCount,
+      })
+    })()
+  }
 
   const open = (handle: string) => {
     window.location.href = `/${encodeURIComponent(handle)}`
@@ -101,6 +205,18 @@ export function SearchBox({
     ...(hits ?? []).map((hit): Row => ({ kind: 'hit', hit })),
     ...(check.status === 'free' && !listed ? [{ kind: 'claim' as const, handle: check.handle }] : []),
   ]
+
+  const activeIndex = rows.length ? Math.min(active, rows.length - 1) : -1
+  const rowId = (index: number) => `${id}-row-${index}`
+
+  // Arrow keys move the highlight through a scrollable panel, so the active row
+  // has to be brought into view or the keyboard appears to stop working.
+  useEffect(() => {
+    if (activeIndex < 0) return
+    document.getElementById(rowId(activeIndex))?.scrollIntoView?.({ block: 'nearest' })
+    // rowId is derived from the stable useId value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex, id])
 
   const activate = (row: Row) => (row.kind === 'hit' ? open(row.hit.handle) : claim(row.handle))
 
@@ -131,7 +247,7 @@ export function SearchBox({
   }
 
   const showPanel = query.trim().length > 0 && !dismissed
-  const isActive = (index: number) => index === Math.min(active, rows.length - 1)
+  const isActive = (index: number) => index === activeIndex
 
   return (
     <div className="relative w-full">
@@ -154,6 +270,7 @@ export function SearchBox({
           maxLength={MAX_QUERY_LENGTH}
           autoFocus={autoFocus}
           aria-label="Search Giftro"
+          aria-controls={showPanel ? `${id}-panel` : undefined}
           autoComplete="off"
           spellCheck={false}
           className={`${FIELD} ${SIZES[size].input}`}
@@ -164,7 +281,45 @@ export function SearchBox({
           vertically, so a panel that took up space would shove the page around
           on every keystroke. */}
       {showPanel && (
-        <div className="cut-sm absolute inset-x-0 top-full z-20 mt-2 border border-white/18 bg-[#0a0a14] text-left shadow-[0_18px_50px_-20px_#000]">
+        <div
+          id={`${id}-panel`}
+          className="cut-sm absolute inset-x-0 top-full z-20 mt-2 max-h-[70vh] overflow-y-auto border border-white/18 bg-[#0a0a14] text-left shadow-[0_18px_50px_-20px_#000]"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-2 py-2">
+            {KIND_OPTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={kind === option}
+                onClick={() => {
+                  setKind(option)
+                  setActive(0)
+                }}
+                className={chipClass(kind === option)}
+              >
+                {option}
+              </button>
+            ))}
+            <span className="flex-1" />
+            <label className="flex items-center gap-1 font-data text-[10px] text-white/55">
+              <span className="sr-only">Sort results</span>
+              <select
+                value={sort}
+                onChange={(event) => {
+                  setSort(event.target.value as SortOption)
+                  setActive(0)
+                }}
+                className="cut-sm min-h-9 border border-white/10 bg-black/30 px-1.5 font-data text-[10px] text-white/70 outline-none transition focus:border-aqua-500/45"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value} className="bg-[#0a0a14]">
+                    sort: {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
           {hits === null ? (
             <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/55">
               <Loader2 className="h-3 w-3 animate-spin" /> searching…
@@ -175,9 +330,13 @@ export function SearchBox({
                 row.kind === 'hit' ? (
                   <a
                     key={`hit-${row.hit.handle}`}
+                    id={rowId(index)}
                     href={`/${row.hit.handle}`}
+                    aria-label={`Open ${row.hit.displayName}'s giftro at ${row.hit.handle}`}
+                    aria-current={isActive(index) ? 'true' : undefined}
                     onMouseEnter={() => setActive(index)}
-                    className={`group flex items-center gap-3 border-b border-white/8 px-3 py-2.5 transition last:border-b-0 ${
+                    onFocus={() => setActive(index)}
+                    className={`group flex items-center gap-3 border-b border-white/8 px-3 py-2.5 transition last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aqua-500 ${
                       isActive(index) ? 'bg-white/6' : ''
                     }`}
                   >
@@ -185,17 +344,31 @@ export function SearchBox({
                       seed={row.hit.seed ?? 0}
                       level={1}
                       pct={0}
-                      size="h-8 w-8"
+                      size="h-9 w-9"
                       label={null}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-display text-[12px] font-semibold text-white">
-                        {row.hit.displayName}
+                      <span className="flex items-center gap-2">
+                        <span className="truncate font-display text-[12px] font-semibold text-white">
+                          {row.hit.displayName}
+                        </span>
+                        <span
+                          className={`inline-flex shrink-0 items-center border px-1.5 py-0.5 font-display text-[8px] tracking-[0.18em] ${KIND_BADGE[row.hit.kind]}`}
+                        >
+                          {row.hit.kind}
+                        </span>
                       </span>
                       <span className="block truncate font-data text-[10px] text-white/55">
                         giftro.fun/{row.hit.handle}
                         {row.hit.title && <span className="text-white/55"> · {row.hit.title}</span>}
                       </span>
+                    </span>
+                    <span
+                      className={`shrink-0 font-data text-[9px] tracking-[0.16em] transition ${
+                        isActive(index) ? 'text-aqua-500' : 'text-white/30'
+                      }`}
+                    >
+                      VIEW
                     </span>
                     <ArrowRight
                       className={`h-3.5 w-3.5 shrink-0 transition ${
@@ -206,9 +379,11 @@ export function SearchBox({
                 ) : (
                   <button
                     key="claim"
+                    id={rowId(index)}
                     type="button"
                     onClick={() => claim(row.handle)}
                     onMouseEnter={() => setActive(index)}
+                    onFocus={() => setActive(index)}
                     className={`flex w-full items-center gap-3 border-t border-aqua-500/20 px-3 py-2.5 text-left transition first:border-t-0 ${
                       isActive(index) ? 'bg-aqua-500/12' : 'bg-aqua-500/5'
                     }`}
@@ -227,7 +402,34 @@ export function SearchBox({
                 ),
               )}
 
-              {rows.length === 0 && <EmptyLine query={query} check={check} />}
+              {rows.length === 0 && (
+                <EmptyLine query={query} check={check} filtered={kind !== 'ALL'} />
+              )}
+
+              {meta && (
+                <div className="flex items-center justify-between gap-2 border-t border-white/8 px-3 py-2 font-data text-[10px] text-white/55">
+                  <span aria-live="polite">
+                    {meta.total === 0
+                      ? 'no matches'
+                      : `${hits.length} of ${meta.total}`}
+                  </span>
+                  {meta.page < meta.pageCount ? (
+                    <button
+                      type="button"
+                      onClick={loadMore}
+                      disabled={loadingMore}
+                      className="inline-flex min-h-9 items-center gap-1 text-aqua-500 transition hover:text-white disabled:opacity-50"
+                    >
+                      {loadingMore && <Loader2 className="h-3 w-3 animate-spin" />}
+                      load more
+                    </button>
+                  ) : (
+                    <span>
+                      page {meta.page} / {Math.max(1, meta.pageCount)}
+                    </span>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -238,10 +440,18 @@ export function SearchBox({
 
 /**
  * Zero results is three different situations. A handle still being checked is
- * not "nothing found" yet, and a query that could never be a handle should not
- * be told about the handle charset — it is a search for a name, not a claim.
+ * not "nothing found" yet, a query that could never be a handle should not be
+ * told about the handle charset, and an active filter is its own answer.
  */
-function EmptyLine({ query, check }: { query: string; check: HandleCheckState }) {
+function EmptyLine({
+  query,
+  check,
+  filtered,
+}: {
+  query: string
+  check: HandleCheckState
+  filtered: boolean
+}) {
   if (check.status === 'checking') {
     return (
       <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/55">
@@ -254,7 +464,9 @@ function EmptyLine({ query, check }: { query: string; check: HandleCheckState })
   const hint =
     check.status === 'invalid' && looksLikeAHandle
       ? `Not a usable handle — ${HANDLE_REJECTION_MESSAGES[check.reason].toLowerCase()}`
-      : 'Nobody here by that name yet.'
+      : filtered
+        ? 'No matches with that filter.'
+        : 'Nobody here by that name yet.'
 
   return <p className="px-3 py-3 font-data text-[11px] text-white/55">{hint}</p>
 }

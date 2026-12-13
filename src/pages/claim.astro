@@ -1,0 +1,11 @@
+---
+// The recipient's claim surface. Static: the wallet and the API do the work
+// in the browser, so nothing here needs the Worker.
+import Base from '../layouts/Base.astro'
+import { ClaimPanel } from '../components/org/ClaimPanel'
+---
+
+<Base title="Claim a badge — Giftro" description="Claim a badge an org issued you." noindex>
+  {/* client:only — the page is a wallet gate and a list fetched after sign-in. */}
+  <ClaimPanel client:only="react" />
+</Base>

@@ -117,7 +117,15 @@ export function IdentityBlock({
 
 /* ── 02 · PROGRESSION — everything below is what filled this bar ─────────── */
 
-export function ProgressionStrip({ progression }: { progression: Progression }) {
+export function ProgressionStrip({
+  progression,
+  badgeCount = 0,
+  badgeAura = 0,
+}: {
+  progression: Progression
+  badgeCount?: number
+  badgeAura?: number
+}) {
   return (
     <Panel className="lg:col-span-4" accent="aqua" delay={200} bodyClass="flex h-full flex-col">
       <PanelHead
@@ -164,8 +172,8 @@ export function ProgressionStrip({ progression }: { progression: Progression }) 
           />
           <Stat
             label="BADGES"
-            value="0"
-            sub="soon"
+            value={String(badgeCount)}
+            sub={badgeAura > 0 ? `+${badgeAura}` : 'none yet'}
             icon={<BadgeCheck className="h-3 w-3" />}
             accent="banana"
           />
@@ -322,65 +330,11 @@ export function QuestCard({ quest }: { quest: Quest }) {
   )
 }
 
-/* ── 04 · BADGE WALL — the part you don't write yourself ────────────────── */
+/* ── 04 · FOOTER STRIP ──────────────────────────────────────────────────── */
 
-const BADGE_KINDS = [
-  { kind: 'MEMBERSHIP', icon: 'IdCard', accent: 'sky', blurb: 'an org vouches you are one of theirs' },
-  { kind: 'ATTENDANCE', icon: 'MapPin', accent: 'aqua', blurb: 'proof you were actually there' },
-  { kind: 'AWARD', icon: 'Trophy', accent: 'banana', blurb: 'issued for something you won' },
-] as const
-
-/**
- * Issuance is not built — it is heading on-chain as batch-minted soulbound
- * tokens, so this panel has nothing to read yet. It renders the empty state
- * rather than being hidden, because "what this becomes" is the point of it.
- */
-export function BadgeWall() {
-  return (
-    <Panel className="lg:col-span-12" accent="banana" delay={320} bodyClass="relative">
-      <PanelHead
-        icon={<BadgeCheck className="h-3.5 w-3.5" />}
-        title="BADGES"
-        meta="ISSUANCE COMING SOON"
-        accent="banana"
-      />
-
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-white/8 px-4 py-2.5">
-        <span className="mr-auto font-data text-[10px] text-white/55">
-          Organisations issue these. You claim them and choose which to wear.
-        </span>
-        {BADGE_KINDS.map((badge) => (
-          <span
-            key={badge.kind}
-            className="cut-sm flex items-center gap-1.5 border border-white/8 bg-black/30 px-2 py-1"
-            title={badge.blurb}
-          >
-            <Icon name={badge.icon} className="h-3 w-3" style={{ color: ACCENT[badge.accent] }} />
-            <span
-              className="font-display text-[9px] tracking-[0.18em]"
-              style={{ color: ACCENT[badge.accent] }}
-            >
-              {badge.kind}
-            </span>
-            <span className="hidden font-data text-[9px] text-white/55 2xl:inline">
-              {badge.blurb}
-            </span>
-          </span>
-        ))}
-      </div>
-
-      <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-        <BadgeCheck className="h-5 w-5 text-white/55" />
-        <p className="font-data text-[11px] text-white/55">
-          Nothing issued yet. Badges come from organisations, not from posting —
-          and each one carries Aura of its own.
-        </p>
-      </div>
-    </Panel>
-  )
-}
-
-/* ── 05 · FOOTER STRIP ──────────────────────────────────────────────────── */
+// The badge wall moved to `badges.tsx` when it grew real data. Re-exported so
+// the embed sheet keeps its import path without knowing about the move.
+export { BadgeWall } from './badges'
 
 export function ShareStrip({
   url,

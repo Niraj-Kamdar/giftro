@@ -11,6 +11,7 @@ describe('buildSitemapUrls', () => {
     expect(urls).toEqual([
       '  <url><loc>https://giftro.fun/</loc></url>',
       '  <url><loc>https://giftro.fun/orgs</loc></url>',
+      '  <url><loc>https://giftro.fun/leaderboard</loc></url>',
       '  <url><loc>https://giftro.fun/blogs</loc></url>',
       '  <url><loc>https://giftro.fun/events</loc></url>',
       '  <url><loc>https://giftro.fun/help</loc></url>',

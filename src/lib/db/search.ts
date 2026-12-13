@@ -2,19 +2,25 @@
  * Search over `profile`, backed by the FTS5 index in
  * `migrations/0005_profile_search.sql`.
  *
- * Two lookups, unioned: an FTS5 `MATCH` for display name / title / bio, and a
- * plain `handle LIKE 'q%'` prefix scan, which is what makes typing the first
- * few letters of a handle work even though FTS5 tokenises on hyphens. The
+ * Two lookups, unioned: an FTS5 `MATCH` for display name / title / bio / handle,
+ * and a plain `handle LIKE 'q%'` prefix scan, which is what makes typing the
+ * first few letters of a handle work even though FTS5 tokenises on hyphens. The
  * `UNIQUE` index on `handle` already serves the prefix scan, so this needs no
  * index of its own.
+ *
+ * The union is deduplicated in SQL rather than in JS because the page and the
+ * total count have to agree: a profile that both halves match is one row, and
+ * paginating an in-memory list would fetch every match just to return eight.
  */
 
 import { HANDLE_MAX_LENGTH } from '../validation/handle'
+import type { ProfileKind } from '../validation/profile'
 
 export type ProfileSearchHit = {
   handle: string
   displayName: string
   title: string | null
+  kind: ProfileKind
   seed: number | null
 }
 
@@ -22,6 +28,7 @@ type SearchRow = {
   handle: string
   display_name: string
   title: string | null
+  kind: ProfileKind
   seed: number | null
 }
 
@@ -29,8 +36,40 @@ const toHit = (row: SearchRow): ProfileSearchHit => ({
   handle: row.handle,
   displayName: row.display_name,
   title: row.title,
+  kind: row.kind,
   seed: row.seed,
 })
+
+export const SEARCH_KINDS = ['ALL', 'USER', 'ORG'] as const
+export type SearchKind = (typeof SEARCH_KINDS)[number]
+
+export const SEARCH_SORTS = ['relevance', 'newest', 'handle'] as const
+export type SearchSort = (typeof SEARCH_SORTS)[number]
+
+export const DEFAULT_SEARCH_PAGE_SIZE = 8
+/**
+ * A hard cap, not a suggestion: every extra row is a join against `profile` and
+ * an anonymous caller picks the number. 50 is more than a panel ever shows at
+ * once and small enough that a hostile `pageSize` cannot turn one request into a
+ * table dump.
+ */
+export const MAX_SEARCH_PAGE_SIZE = 50
+/**
+ * Bounds the OFFSET. Deep pages are a full scan of the match set anyway, so an
+ * unbounded page number is a cheap way to make the database do expensive work.
+ * Past this, a caller gets an empty page with the real total attached.
+ */
+export const MAX_SEARCH_PAGE = 1000
+
+export type SearchOptions = {
+  kind?: SearchKind
+  sort?: SearchSort
+  /** 1-based. */
+  page?: number
+  pageSize?: number
+}
+
+export type ProfileSearchPage = { hits: ProfileSearchHit[]; total: number }
 
 /** Backslash-escapes LIKE's own wildcards so a query containing them is literal. */
 export function escapeLike(value: string): string {
@@ -42,17 +81,37 @@ export function escapeLike(value: string): string {
  * means arbitrary input can never be read as FTS5 query syntax (`AND`, `NOT`,
  * column filters, ...) — a search box has to accept anything typed into it.
  */
-function toFtsMatchQuery(raw: string): string {
+export function toFtsMatchQuery(raw: string): string {
   return `"${raw.replace(/"/g, '""')}"*`
 }
 
-export async function searchProfiles(
-  db: D1Database,
-  query: string,
-  limit = 8,
-): Promise<ProfileSearchHit[]> {
-  const trimmed = query.trim()
-  if (!trimmed) return []
+/**
+ * A phrase of pure punctuation tokenises to nothing, so it can neither match nor
+ * error. Skipping that half is an optimisation and keeps `%` from being sent to
+ * FTS5 at all, where the answer would be "no rows" anyway.
+ */
+function hasToken(value: string): boolean {
+  return /[\p{L}\p{N}]/u.test(value)
+}
+
+const ORDER_BY: Record<SearchSort, string> = {
+  // Prefix hits first (source 0), then FTS by rank. `handle` breaks ties so the
+  // order is total and a row can never appear on two pages.
+  relevance: 'd.source ASC, d.score ASC, p.handle ASC',
+  newest: 'p.created_at DESC, p.handle ASC',
+  handle: 'p.handle ASC',
+}
+
+type SearchPlan = {
+  /** The `WITH ...` half, shared verbatim by the count and the page query. */
+  cte: string
+  params: (string | number)[]
+  kindClause: string
+  kindParams: (string | number)[]
+}
+
+function planSearch(trimmed: string, kind: SearchKind): SearchPlan | null {
+  if (!trimmed) return null
 
   // The LIKE half is a handle-prefix scan, so only a handle-shaped query can
   // match it at all. Bounding it matters: SQLite refuses a LIKE pattern past a
@@ -60,41 +119,97 @@ export async function searchProfiles(
   // unbounded pasted paragraph was a 500 from the prefix scan alone. Handles
   // are lowercase, at most HANDLE_MAX_LENGTH, and contain no spaces.
   const prefix = /^[a-z0-9-]+$/i.test(trimmed) ? trimmed.slice(0, HANDLE_MAX_LENGTH) : null
+  const fts = hasToken(trimmed)
 
-  const [prefixRows, ftsRows] = await Promise.all([
-    prefix
-      ? db
-          .prepare(
-            `SELECT handle, display_name, title, seed FROM profile
-              WHERE handle LIKE ? ESCAPE '\\'
-              ORDER BY handle
-              LIMIT ?`,
-          )
-          .bind(`${escapeLike(prefix)}%`, limit)
-          .all<SearchRow>()
-      : Promise.resolve({ results: [] as SearchRow[] }),
+  if (!prefix && !fts) return null
+
+  const branches: string[] = []
+  const params: (string | number)[] = []
+
+  if (prefix) {
+    branches.push(
+      `SELECT rowid AS rid, 0 AS source, 0.0 AS score
+         FROM profile
+        WHERE handle LIKE ? ESCAPE '\\'`,
+    )
+    params.push(`${escapeLike(prefix)}%`)
+  }
+
+  if (fts) {
+    branches.push(
+      `SELECT rowid AS rid, 1 AS source, bm25(profile_fts) AS score
+         FROM profile_fts
+        WHERE profile_fts MATCH ?`,
+    )
+    params.push(toFtsMatchQuery(trimmed))
+  }
+
+  return {
+    cte: `WITH matched AS (
+  ${branches.join('\n  UNION ALL\n  ')}
+),
+deduped AS (
+  SELECT rid, MIN(source) AS source, MIN(score) AS score
+    FROM matched
+   GROUP BY rid
+)`,
+    params,
+    kindClause: kind === 'ALL' ? '' : 'WHERE p.kind = ?',
+    kindParams: kind === 'ALL' ? [] : [kind],
+  }
+}
+
+export async function searchProfiles(
+  db: D1Database,
+  query: string,
+  options: SearchOptions = {},
+): Promise<ProfileSearchPage> {
+  const kind = options.kind ?? 'ALL'
+  const sort = options.sort ?? 'relevance'
+
+  const requestedPage = Math.trunc(options.page ?? 1)
+  const page =
+    Number.isFinite(requestedPage) && requestedPage > 0
+      ? Math.min(MAX_SEARCH_PAGE, requestedPage)
+      : 1
+
+  const requestedSize = Math.trunc(options.pageSize ?? DEFAULT_SEARCH_PAGE_SIZE)
+  const pageSize =
+    Number.isFinite(requestedSize) && requestedSize > 0
+      ? Math.min(MAX_SEARCH_PAGE_SIZE, requestedSize)
+      : DEFAULT_SEARCH_PAGE_SIZE
+
+  const plan = planSearch(query.trim(), kind)
+  if (!plan) return { hits: [], total: 0 }
+
+  const from = `FROM deduped d
+  JOIN profile p ON p.rowid = d.rid
+  ${plan.kindClause}`
+
+  const countSql = `${plan.cte}
+SELECT COUNT(*) AS total
+  ${from}`
+
+  const pageSql = `${plan.cte}
+SELECT p.handle, p.display_name, p.title, p.kind, p.seed
+  ${from}
+ ORDER BY ${ORDER_BY[sort]}
+ LIMIT ? OFFSET ?`
+
+  const params = [...plan.params, ...plan.kindParams]
+  const offset = (page - 1) * pageSize
+
+  const [countRow, pageRows] = await Promise.all([
     db
-      .prepare(
-        `SELECT p.handle, p.display_name, p.title, p.seed
-           FROM profile_fts
-           JOIN profile p ON p.rowid = profile_fts.rowid
-          WHERE profile_fts MATCH ?
-          ORDER BY rank
-          LIMIT ?`,
-      )
-      .bind(toFtsMatchQuery(trimmed), limit)
+      .prepare(countSql)
+      .bind(...params)
+      .first<{ total: number }>()
+      .then((row) => row ?? { total: 0 }),
+    db
+      .prepare(pageSql)
+      .bind(...params, pageSize, offset)
       .all<SearchRow>(),
   ])
 
-  const seen = new Set<string>()
-  const hits: ProfileSearchHit[] = []
-
-  for (const row of [...prefixRows.results, ...ftsRows.results]) {
-    if (seen.has(row.handle)) continue
-    seen.add(row.handle)
-    hits.push(toHit(row))
-    if (hits.length >= limit) break
-  }
-
-  return hits
+  return { hits: pageRows.results.map(toHit), total: countRow.total }
 }

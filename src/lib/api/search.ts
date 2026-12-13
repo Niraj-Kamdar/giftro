@@ -1,9 +1,17 @@
+import {
+  DEFAULT_SEARCH_PAGE_SIZE,
+  MAX_SEARCH_PAGE,
+  MAX_SEARCH_PAGE_SIZE,
+  SEARCH_KINDS,
+  SEARCH_SORTS,
+  searchProfiles,
+  type SearchKind,
+  type SearchSort,
+} from '../db/search'
 import { isHandleTaken } from '../db/profile'
-import { searchProfiles } from '../db/search'
 import { normalizeHandle, validateHandle } from '../validation/handle'
-import { json } from './http'
+import { invalidBody, json } from './http'
 
-const MAX_RESULTS = 8
 /**
  * Longer than any meaningful FTS query, and a bound on the parse the database
  * does for an anonymous caller. Truncated rather than rejected: search is a
@@ -11,11 +19,85 @@ const MAX_RESULTS = 8
  */
 export const MAX_SEARCH_QUERY_LENGTH = 100
 
-/** `GET /api/search?q=` — public, and returns slim rows rather than whole profiles. */
+export type SearchParams = {
+  query: string
+  kind: SearchKind
+  sort: SearchSort
+  page: number
+  pageSize: number
+}
+
+export type SearchParamResult =
+  | { ok: true; value: SearchParams }
+  | { ok: false; field: string; reason: string }
+
+const oneOf = <T extends string>(allowed: readonly T[], value: string): value is T =>
+  (allowed as readonly string[]).includes(value)
+
+/**
+ * The URL is untrusted input, so every knob is bounded here rather than in the
+ * SQL: `pageSize` is capped, `page` cannot go negative or arbitrarily deep, and
+ * an unknown `kind`/`sort` is a validation failure (matching the admin grid)
+ * instead of silently searching for something else.
+ */
+export function parseSearchParams(params: URLSearchParams): SearchParamResult {
+  const kind = (params.get('kind') ?? 'ALL').toUpperCase()
+  if (!oneOf(SEARCH_KINDS, kind)) {
+    return { ok: false, field: 'kind', reason: 'NOT_ALLOWED' }
+  }
+
+  const sort = (params.get('sort') ?? 'relevance').toLowerCase()
+  if (!oneOf(SEARCH_SORTS, sort)) {
+    return { ok: false, field: 'sort', reason: 'NOT_ALLOWED' }
+  }
+
+  const requestedPage = Math.trunc(Number(params.get('page') ?? '1'))
+  const page =
+    Number.isFinite(requestedPage) && requestedPage > 0
+      ? Math.min(MAX_SEARCH_PAGE, requestedPage)
+      : 1
+
+  const requestedSize = Math.trunc(
+    Number(params.get('pageSize') ?? String(DEFAULT_SEARCH_PAGE_SIZE)),
+  )
+  const pageSize =
+    Number.isFinite(requestedSize) && requestedSize > 0
+      ? Math.min(MAX_SEARCH_PAGE_SIZE, requestedSize)
+      : DEFAULT_SEARCH_PAGE_SIZE
+
+  return {
+    ok: true,
+    value: {
+      query: (params.get('q') ?? '').slice(0, MAX_SEARCH_QUERY_LENGTH),
+      kind,
+      sort,
+      page,
+      pageSize,
+    },
+  }
+}
+
+/**
+ * `GET /api/search?q=&kind=&sort=&page=&pageSize=` — public, and returns slim
+ * rows rather than whole profiles. `total` is the match count for the query and
+ * filter, independent of the page, so a client can render "n of m" honestly.
+ */
 export async function handleSearchProfiles(db: D1Database, request: Request): Promise<Response> {
-  const query = (new URL(request.url).searchParams.get('q') ?? '').slice(0, MAX_SEARCH_QUERY_LENGTH)
-  const results = await searchProfiles(db, query, MAX_RESULTS)
-  return json({ results })
+  const parsed = parseSearchParams(new URL(request.url).searchParams)
+  if (!parsed.ok) {
+    return invalidBody([{ field: parsed.field, reason: parsed.reason }])
+  }
+
+  const { query, kind, sort, page, pageSize } = parsed.value
+  const { hits, total } = await searchProfiles(db, query, { kind, sort, page, pageSize })
+
+  return json({
+    results: hits,
+    total,
+    page,
+    pageSize,
+    pageCount: Math.ceil(total / pageSize),
+  })
 }
 
 /**

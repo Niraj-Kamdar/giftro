@@ -12,7 +12,6 @@ import { findProfileByHandle } from '../../lib/db/profile'
 import { listQuestsByProfileId } from '../../lib/db/quest'
 import { listBadgeTemplates } from '../../lib/db/badge'
 import { normalizeHandle } from '../../lib/validation/handle'
-import { skillSlug } from '../../lib/validation/profile'
 import { orgLandingPath } from '../../lib/discovery/urls'
 import { statusLabel } from '../../lib/sheet/view'
 
@@ -156,12 +155,7 @@ const issued = templates.reduce((sum, template) => sum + template.issuedCount, 0
                       {(quest.tags ?? []).length > 0 && (
                         <div class="mt-1 flex flex-wrap gap-1">
                           {(quest.tags ?? []).map((tag) => (
-                            <a
-                              href={`/skills/${skillSlug(tag)}`}
-                              class="font-data text-[9px] text-aqua-500/70 hover:text-aqua-500"
-                            >
-                              #{tag}
-                            </a>
+                            <span class="font-data text-[9px] text-aqua-500/70">#{tag}</span>
                           ))}
                         </div>
                       )}

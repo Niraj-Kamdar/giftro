@@ -11,10 +11,16 @@
     "F-017",
     "F-020",
     "F-021",
+    "F-022",
+    "F-023",
     "F-024",
     "F-025",
     "F-026",
     "F-028",
+    "F-030",
+    "F-031",
+    "F-032",
+    "F-033",
     "F-036",
     "F-037",
     "F-038",
@@ -152,6 +158,8 @@
     "F-077": "X linking is an explicit UNSUPPORTED stub: there is no trustworthy data source yet.",
     "F-081": "Vote purchases are recorded and quoted and applyPurchase is tested, but no payment route calls it yet.",
     "F-082": "Vesting storage, provisional Aura and release are implemented; the purchase payment wiring is pending.",
-    "F-049": "The public weekly digest page is built; the newsletter does not send (no email provider is bound)."
+    "F-049": "The public weekly digest page is built; the newsletter does not send (no email provider is bound).",
+    "F-034": "Waves, hashed invite codes, redemption and admin APIs exist; the AdminDashboard tab to issue them is not built.",
+    "F-035": "Tokens, /recover, single-use verification and the outbox are built; no email is sent and the address is unverified."
   }
 }

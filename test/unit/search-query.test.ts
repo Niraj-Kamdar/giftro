@@ -5,8 +5,10 @@ import {
   MAX_SEARCH_PAGE,
   MAX_SEARCH_PAGE_SIZE,
   escapeLike,
+  normalizeLocation,
   toFtsMatchQuery,
 } from '../../src/lib/db/search'
+import { MAX_LOCATION } from '../../src/lib/validation/profile'
 
 const parse = (input: Record<string, string> = {}) =>
   parseSearchParams(new URLSearchParams(input))
@@ -66,6 +68,53 @@ describe('parseSearchParams', () => {
     expect(value({ pageSize: 'nope' }).pageSize).toBe(DEFAULT_SEARCH_PAGE_SIZE)
     expect(value({ pageSize: '3' }).pageSize).toBe(3)
     expect(value({ pageSize: '9999' }).pageSize).toBe(MAX_SEARCH_PAGE_SIZE)
+  })
+
+  it('passes badge, availability and location filters through', () => {
+    expect(
+      value({ badgeKind: 'award', availability: 'hiring', badge: 't-1', location: ' Bangkok ' }),
+    ).toMatchObject({
+      badgeKind: 'AWARD',
+      availability: 'HIRING',
+      badgeTemplateId: 't-1',
+      location: 'Bangkok',
+    })
+  })
+
+  it('rejects a badge kind or availability outside the closed sets', () => {
+    expect(parse({ badgeKind: 'TROPHY' })).toEqual({
+      ok: false,
+      field: 'badgeKind',
+      reason: 'NOT_ALLOWED',
+    })
+    expect(parse({ availability: 'SLEEPY' })).toEqual({
+      ok: false,
+      field: 'availability',
+      reason: 'NOT_ALLOWED',
+    })
+  })
+
+  it('bounds a pasted location and template id', () => {
+    expect(parse({ location: 'x'.repeat(MAX_LOCATION + 1) })).toEqual({
+      ok: false,
+      field: 'location',
+      reason: 'TOO_LONG',
+    })
+    expect(parse({ badge: 'x'.repeat(65) })).toEqual({
+      ok: false,
+      field: 'badge',
+      reason: 'TOO_LONG',
+    })
+  })
+})
+
+describe('normalizeLocation', () => {
+  it('trims and folds case, leaving internal spacing alone', () => {
+    expect(normalizeLocation('  Bangkok ')).toBe('bangkok')
+    expect(normalizeLocation('New York')).toBe('new york')
+    // The expression index is on exactly this expression, so folding inner
+    // whitespace here would make the filter disagree with the group.
+    expect(normalizeLocation('New  York')).toBe('new  york')
   })
 })
 

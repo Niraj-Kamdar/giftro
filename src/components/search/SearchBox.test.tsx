@@ -84,6 +84,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
   calls.length = 0
   fetchMock.mockClear()
+  // The URL-adoption tests write to history; the next one starts at /app.
+  window.history.pushState({}, '', '/')
   // Prefetch links outlive the component on purpose; the next test starts clean.
   document.head.querySelectorAll('link[rel="prefetch"]').forEach((link) => link.remove())
 })
@@ -121,6 +123,54 @@ describe('SearchBox', () => {
     expect(screen.queryByText('ALPHA 2')).toBeNull()
     expect(screen.getByText('ALPHA 4')).toBeTruthy()
     expect(screen.getByText('4 of 4')).toBeTruthy()
+  })
+
+  it('sends availability and badge-kind filters to the API', async () => {
+    render(<SearchBox />)
+    await type('alpha')
+
+    fireEvent.change(screen.getByLabelText(/filter by availability/i), {
+      target: { value: 'HIRING' },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+    })
+    expect(searchCalls().at(-1)?.searchParams.get('availability')).toBe('HIRING')
+
+    fireEvent.change(screen.getByLabelText(/filter by badge kind/i), {
+      target: { value: 'AWARD' },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+    })
+    const last = searchCalls().at(-1)
+    expect(last?.searchParams.get('badgeKind')).toBe('AWARD')
+    // The earlier filter survives the second change: they compose.
+    expect(last?.searchParams.get('availability')).toBe('HIRING')
+  })
+
+  it('adopts a badge and a location from the URL', async () => {
+    window.history.pushState({}, '', '/app?q=alpha&badge=template-1&location=bangkok')
+    render(<SearchBox />)
+    // The adoption effect sets state in a microtask; flush it before advancing
+    // the search debounce, or the timer is scheduled after the clock moved.
+    await act(async () => {})
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+    })
+
+    const last = searchCalls().at(-1)
+    expect(last?.searchParams.get('q')).toBe('alpha')
+    expect(last?.searchParams.get('badge')).toBe('template-1')
+    expect(last?.searchParams.get('location')).toBe('bangkok')
+
+    // Both arrive as chips, and clearing one drops it from the next request.
+    fireEvent.click(screen.getByTitle(/clear the location filter/i))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400)
+    })
+    expect(searchCalls().at(-1)?.searchParams.get('location')).toBeNull()
+    expect(searchCalls().at(-1)?.searchParams.get('badge')).toBe('template-1')
   })
 
   it('appends the next page from load more', async () => {

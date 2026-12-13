@@ -45,7 +45,12 @@ beforeAll(() => {
   session = createSessionFixture()
 })
 
-beforeEach(() => truncate(db()))
+beforeEach(async () => {
+  // mint_event is not in the shared truncate, and its dedupe index is global:
+  // a row from a previous test would swallow this one's event.
+  await db().prepare('DELETE FROM mint_event').run()
+  await truncate(db())
+})
 
 async function seedProfile(ownerId: string | null = WALLET): Promise<Profile> {
   const result = await insertProfile(
@@ -281,8 +286,7 @@ describe('POST /api/mint/:handle — body validation', () => {
   })
 })
 
-describe('GET /api/mint/quote', () => {
-  const NOW_SECONDS = 1_800_000_000
+describe('GET /api/mint/quote', () => {  const NOW_SECONDS = 1_800_000_000
   const now = () => NOW_SECONDS * 1000
 
   const hermes = stubRpc({
@@ -328,5 +332,53 @@ describe('GET /api/mint/quote', () => {
       parsed: [{ price: { price: '20000000000', expo: -8, publish_time: NOW_SECONDS - 3600 } }],
     })
     await expectStatus(await handleGetMintQuote(CONFIG, stale, now), 503)
+  })
+})
+
+describe('POST /api/mint/:handle — conversion events (F-097)', () => {
+  const stages = async () => {
+    const { results } = await db()
+      .prepare('SELECT stage, COUNT(*) AS n FROM mint_event GROUP BY stage')
+      .all<{ stage: string; n: number }>()
+    return Object.fromEntries(results.map((row) => [row.stage, row.n]))
+  }
+
+  it('records signed, verified and success exactly once for one mint', async () => {
+    await seedProfile()
+    await handlePostMint(
+      db(), 'niraj', await authed(WALLET), session.config, CONFIG, stubRpc(dasOk()),
+    )
+    expect(await stages()).toEqual({ SIGNED: 1, VERIFIED: 1, SUCCESS: 1 })
+  })
+
+  it('does not double-count a replay of the same POST', async () => {
+    await seedProfile()
+    await handlePostMint(
+      db(), 'niraj', await authed(WALLET), session.config, CONFIG, stubRpc(dasOk()),
+    )
+    // The second POST returns the already-minted profile before any chain work.
+    await handlePostMint(
+      db(), 'niraj', await authed(WALLET), session.config, CONFIG, stubRpc(dasOk()),
+    )
+    expect(await stages()).toEqual({ SIGNED: 1, VERIFIED: 1, SUCCESS: 1 })
+  })
+
+  it('records a verification failure with its fixed reason', async () => {
+    await seedProfile()
+    await handlePostMint(
+      db(), 'niraj', await authed(WALLET), session.config, CONFIG, stubRpc(dasOk(OTHER_WALLET)),
+    )
+    expect(await stages()).toEqual({ SIGNED: 1, FAILURE: 1 })
+
+    const row = await db()
+      .prepare("SELECT reason, profile_id FROM mint_event WHERE stage = 'FAILURE'")
+      .first<{ reason: string; profile_id: string }>()
+    expect(row?.reason).toBe('WRONG_OWNER')
+  })
+
+  it('records nothing for an unauthenticated attempt', async () => {
+    await seedProfile()
+    await handlePostMint(db(), 'niraj', post(mintBody()), session.config, CONFIG, stubRpc(dasOk()))
+    expect(await stages()).toEqual({})
   })
 })

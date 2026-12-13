@@ -184,4 +184,22 @@ describe('nonce → verify → session cookie', () => {
     const body = await expectStatus<ApiErrorBody>(response, 401)
     expect(body.error.code).toBe('UNAUTHORIZED')
   })
+
+  // Both caps exist so an anonymous caller cannot make the regex or the
+  // base64 decode chew through an arbitrarily large string.
+  it('rejects an oversized message or signature before parsing it', async () => {
+    const wallet = await generateWallet()
+    const { nonce, issuedAt, cookie } = await requestNonce()
+    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const signature = await sign(message, wallet.keys.privateKey)
+
+    for (const [oversizedMessage, oversizedSignature] of [
+      [`${message}${'x'.repeat(2048)}`, signature],
+      [message, `${signature}${'A'.repeat(512)}`],
+    ] as const) {
+      const response = await verifyRequest(oversizedMessage, oversizedSignature, cookie)
+      const body = await expectStatus<ApiErrorBody>(response, 400)
+      expect(body.error.code).toBe('INVALID_JSON')
+    }
+  })
 })

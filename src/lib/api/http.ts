@@ -27,6 +27,8 @@ export type ApiErrorCode =
   | 'ASSET_TAKEN'
   /** Too many requests from this client in the current window. */
   | 'RATE_LIMITED'
+  /** The request body itself is over the size an endpoint accepts. */
+  | 'PAYLOAD_TOO_LARGE'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 
@@ -55,12 +57,40 @@ export const invalidBody = (fields: FieldError[]) =>
 
 export const noContent = () => new Response(null, { status: 204 })
 
+/**
+ * The largest request body any endpoint accepts. A profile create is the
+ * biggest legitimate payload — an 8 KiB banner config plus a dozen comms and
+ * the identity fields, roughly 12 KiB of JSON — so this is generous by several
+ * times over. It exists because `request.json()` parses whatever an anonymous
+ * caller uploads, and every per-field cap applies only *after* that parse.
+ *
+ * Counted in UTF-16 code units when `Content-Length` is absent (chunked
+ * bodies): a multi-byte character can cost more bytes than that, but the bound
+ * is on parse work, and the declared length is checked when it is there.
+ */
+const MAX_BODY_BYTES = 64 * 1024
+
 /** Distinguishes a malformed body from a body that parsed but failed validation. */
 export async function readJsonBody(
   request: Request,
 ): Promise<{ ok: true; body: unknown } | { ok: false; response: Response }> {
+  const declared = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return {
+      ok: false,
+      response: apiError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.'),
+    }
+  }
+
   try {
-    return { ok: true, body: await request.json() }
+    const text = await request.text()
+    if (text.length > MAX_BODY_BYTES) {
+      return {
+        ok: false,
+        response: apiError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.'),
+      }
+    }
+    return { ok: true, body: JSON.parse(text) }
   } catch {
     return {
       ok: false,

@@ -20,6 +20,14 @@ const NONCE_COOKIE = 'giftro-nonce'
 /** Matches `MAX_AGE_MS` in `siws.ts` — a nonce that outlives the message it guards is pointless. */
 const NONCE_TTL_SECONDS = 5 * 60
 
+/**
+ * Denial-of-service bounds, not format rules. A SIWS message is a few hundred
+ * characters and a base64 Ed25519 signature is 88; anything far past that is
+ * refused before the message regex or base64 decode runs over it.
+ */
+const MAX_MESSAGE_LENGTH = 1024
+const MAX_SIGNATURE_LENGTH = 256
+
 function readNonceCookie(request: Request): string | null {
   const cookie = request.headers.get('cookie') ?? ''
   const match = /(?:^|;\s*)giftro-nonce=([^;]+)/.exec(cookie)
@@ -68,6 +76,9 @@ export async function handleVerify(
   const { message, signature } = (body.body ?? {}) as { message?: unknown; signature?: unknown }
   if (typeof message !== 'string' || typeof signature !== 'string') {
     return apiError(400, 'INVALID_JSON', 'message and signature are required.')
+  }
+  if (message.length > MAX_MESSAGE_LENGTH || signature.length > MAX_SIGNATURE_LENGTH) {
+    return apiError(400, 'INVALID_JSON', 'message or signature is too long.')
   }
 
   const fields = parseSiwsMessage(message)

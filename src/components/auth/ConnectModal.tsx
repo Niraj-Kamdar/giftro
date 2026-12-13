@@ -190,7 +190,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
             placeholder="you@somewhere.com"
             onChange={(event) => setEmail(event.target.value.trim())}
             onKeyDown={(event) => event.key === 'Enter' && void send()}
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/25 outline-none transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/25 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
           />
           {/* Privy is no longer waited on before the header renders, so this
               pane is the one place that can still be ahead of it. */}
@@ -217,7 +217,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
             placeholder="000000"
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
             onKeyDown={(event) => event.key === 'Enter' && void submit()}
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 text-center font-data text-[18px] tracking-[0.4em] text-white placeholder-white/20 outline-none transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 text-center font-data text-[18px] tracking-[0.4em] text-white placeholder-white/20 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
           />
           <PrimaryButton
             onClick={() => void submit()}

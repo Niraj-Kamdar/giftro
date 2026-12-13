@@ -31,7 +31,7 @@ const SIZES = {
 // and a permanent gradient halo — the one input on the page is allowed to be
 // the loudest thing on it.
 const FIELD =
-  'cut-sm relative w-full border border-white/25 bg-[#0c0c18] font-data text-white outline-none ' +
+  'cut-sm relative w-full border border-white/25 bg-[#0c0c18] font-data text-white ' +
   'transition placeholder:text-white/35 hover:border-white/40 focus:border-aqua-500 ' +
   'focus:shadow-[0_0_0_1px_#00f5d4]'
 

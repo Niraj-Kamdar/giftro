@@ -97,7 +97,7 @@ export function IdentityForm({
           type="date"
           value={draft.joinedOn}
           onChange={(event) => set('joinedOn', event.target.value)}
-          className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white outline-none transition focus:border-lavender-500"
+          className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
         />
       </Field>
 
@@ -143,7 +143,7 @@ export function IdentityForm({
                     }
                     placeholder="NETWORK"
                     maxLength={24}
-                    className="cut-sm w-28 shrink-0 border border-lavender-500/30 bg-black/40 px-2 py-2 font-display text-[9px] tracking-[0.14em] text-white outline-none transition focus:border-lavender-500"
+                    className="cut-sm w-28 shrink-0 border border-lavender-500/30 bg-black/40 px-2 py-2 font-display text-[9px] tracking-[0.14em] text-white transition focus:border-lavender-500"
                   />
                 ) : (
                   <span

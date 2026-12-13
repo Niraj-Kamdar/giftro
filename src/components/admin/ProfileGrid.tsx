@@ -171,7 +171,7 @@ export function ProfileGrid() {
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search handle, name, or social..."
-            className="cut-sm w-full border border-white/12 bg-black/40 py-2 pr-3 pl-8 font-data text-[13px] text-white placeholder-white/25 outline-none transition focus:border-aqua-500/45"
+            className="cut-sm w-full border border-white/12 bg-black/40 py-2 pr-3 pl-8 font-data text-[13px] text-white placeholder-white/25 transition focus:border-aqua-500/45"
           />
         </div>
         <div className="flex gap-1.5">

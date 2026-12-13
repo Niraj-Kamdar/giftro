@@ -64,6 +64,35 @@
   box-sizing: border-box;
 }
 
+/*
+ * Keyboard focus is never invisible.
+ *
+ * One global ring rather than a focus style per control: the site is a dark
+ * page with saturated accent fills, and a control that forgot to opt in was
+ * exactly the one you could not see. White with a dark companion reads on
+ * both, and `outline-offset` keeps it off the control's own border.
+ */
+:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/*
+ * The notched surfaces (`clip-path`) clip an outline away entirely, so the
+ * same two-tone ring is painted inset instead. `!important` because these
+ * elements also carry hover and utility shadows, and a focus indicator that
+ * loses to a hover state is not an indicator.
+ */
+.cut:focus-visible,
+.cut-sm:focus-visible,
+.cut-lg:focus-visible,
+.hex:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px #ffffff,
+    inset 0 0 0 4px #04040a !important;
+}
+
 body {
   margin: 0;
   min-height: 100vh;

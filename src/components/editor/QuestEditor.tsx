@@ -431,7 +431,7 @@ function QuestForm({
             type="date"
             value={draft.datedOn}
             onChange={(event) => set('datedOn', event.target.value)}
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white outline-none transition focus:border-lavender-500"
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
           />
         </Field>
       </div>

@@ -8,7 +8,7 @@ import { ACCENT, type AccentName } from '../sheet/ui'
 
 const INPUT_CLASS =
   'cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white ' +
-  'placeholder-white/25 outline-none transition focus:border-[var(--accent)] ' +
+  'placeholder-white/25 transition focus:border-[var(--accent)] ' +
   'focus:shadow-[0_0_0_1px_var(--accent)]'
 
 export function Field({

@@ -52,6 +52,7 @@ import {
   parseOrgMemberInvite,
 } from '../validation/badge'
 import { normalizeHandle } from '../validation/handle'
+import { readOrgAnalytics } from '../db/org'
 import { notifyBadgeClaimed, notifyBadgeIssued } from '../notification/notify'
 import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
 import { enqueueBadgeIssued } from '../webhook/store'
@@ -662,6 +663,28 @@ export async function handleListBadgeAudit(
   if (!access.ok) return access.response
 
   return json({ entries: await listBadgeAudit(db, access.profile.id) })
+}
+
+/* ── Org analytics (F-074) ─────────────────────────────────────────────── */
+
+/**
+ * The org's own numbers: templates, issuance by status, event check-ins and
+ * the sheet's views. READ is the gate -- every member role may see them, and
+ * nobody outside the org may (the same `requireOrgAccess` the console uses).
+ * `no-store`: they move with every issue, claim and view.
+ */
+export async function handleGetOrgAnalytics(
+  db: D1Database,
+  handle: string,
+  request: Request,
+  config: SessionConfig,
+): Promise<Response> {
+  const access = await requireOrgAccess(db, handle, request, config, 'READ')
+  if (!access.ok) return access.response
+
+  return json(await readOrgAnalytics(db, access.profile.id), 200, {
+    'cache-control': 'private, no-store',
+  })
 }
 
 /* ── Admin verification (F-069) ───────────────────────────────────────── */

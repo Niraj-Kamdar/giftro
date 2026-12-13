@@ -8,6 +8,7 @@ import {
   type SearchKind,
   type SearchSort,
 } from '../db/search'
+import { findBadgeTemplateWithIssuer } from '../db/badge'
 import { findProfileByOwnerId, isHandleTaken } from '../db/profile'
 import { verifyRequestSession, type SessionConfig } from '../auth/session'
 import {
@@ -16,7 +17,13 @@ import {
   listSavedSearches,
 } from '../db/discovery'
 import { normalizeHandle, validateHandle } from '../validation/handle'
-import { normalizeSkill } from '../validation/profile'
+import { BADGE_KINDS, type BadgeKind } from '../validation/badge'
+import {
+  AVAILABILITY_STATUSES,
+  MAX_LOCATION,
+  normalizeSkill,
+  type AvailabilityStatus,
+} from '../validation/profile'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
@@ -32,6 +39,11 @@ export type SearchParams = {
   sort: SearchSort
   /** Canonical skill to filter on, when the caller asked for one. */
   skill?: string
+  /** F-048/F-052/F-053: badge, availability and location narrowing. */
+  badgeKind?: BadgeKind
+  badgeTemplateId?: string
+  availability?: AvailabilityStatus
+  location?: string
   page: number
   pageSize: number
 }
@@ -66,6 +78,33 @@ export function parseSearchParams(params: URLSearchParams): SearchParamResult {
     return { ok: false, field: 'skill', reason: 'INVALID' }
   }
 
+  // Badge kind and availability are closed sets, so an unknown value is a
+  // validation failure rather than a filter that silently matches nothing.
+  const rawBadgeKind = (params.get('badgeKind') ?? '').trim().toUpperCase()
+  if (rawBadgeKind && !(BADGE_KINDS as readonly string[]).includes(rawBadgeKind)) {
+    return { ok: false, field: 'badgeKind', reason: 'NOT_ALLOWED' }
+  }
+
+  const rawAvailability = (params.get('availability') ?? '').trim().toUpperCase()
+  if (
+    rawAvailability &&
+    !(AVAILABILITY_STATUSES as readonly string[]).includes(rawAvailability)
+  ) {
+    return { ok: false, field: 'availability', reason: 'NOT_ALLOWED' }
+  }
+
+  // A template id is opaque here -- an unknown one is an empty result, not an
+  // error. Only its length is bounded, since it is bound into SQL.
+  const badgeTemplateId = (params.get('badge') ?? '').trim()
+  if (badgeTemplateId.length > 64) {
+    return { ok: false, field: 'badge', reason: 'TOO_LONG' }
+  }
+
+  const location = (params.get('location') ?? '').trim()
+  if (location.length > MAX_LOCATION) {
+    return { ok: false, field: 'location', reason: 'TOO_LONG' }
+  }
+
   const requestedPage = Math.trunc(Number(params.get('page') ?? '1'))
   const page =
     Number.isFinite(requestedPage) && requestedPage > 0
@@ -87,6 +126,10 @@ export function parseSearchParams(params: URLSearchParams): SearchParamResult {
       kind,
       sort,
       ...(skill ? { skill } : {}),
+      ...(rawBadgeKind ? { badgeKind: rawBadgeKind as BadgeKind } : {}),
+      ...(badgeTemplateId ? { badgeTemplateId } : {}),
+      ...(rawAvailability ? { availability: rawAvailability as AvailabilityStatus } : {}),
+      ...(location ? { location } : {}),
       page,
       pageSize,
     },
@@ -121,15 +164,26 @@ export async function handleSearchProfiles(
     }
   }
 
-  const { query, kind, sort, skill, page, pageSize } = parsed.value
+  const { query, kind, sort, skill, badgeKind, badgeTemplateId, availability, location, page, pageSize } =
+    parsed.value
   const { hits, total } = await searchProfiles(db, query, {
     kind,
     sort,
     skill,
+    badgeKind,
+    badgeTemplateId,
+    availability,
+    location,
     page,
     pageSize,
     excludeBlockedFor,
   })
+
+  // What the active badge filter is, so the search box can label the chip it
+  // shows instead of printing a uuid. One indexed lookup, only when filtered.
+  const badgeFilter = badgeTemplateId
+    ? await findBadgeTemplateWithIssuer(db, badgeTemplateId)
+    : null
 
   return json({
     results: hits,
@@ -137,6 +191,7 @@ export async function handleSearchProfiles(
     page,
     pageSize,
     pageCount: Math.ceil(total / pageSize),
+    ...(badgeFilter ? { filters: { badge: badgeFilter } } : {}),
   })
 }
 

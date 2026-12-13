@@ -13,7 +13,7 @@ import {
   WalletGateSignIn,
 } from '../auth/WalletGate'
 import { Choice, Field, FormError, PrimaryButton, TextArea, TextInput } from '../forms/controls'
-import { ArrowLeft, BadgeCheck, CalendarDays, Check, Copy, Loader2, Plus, ScrollText, Sparkles, Trash2, Trophy, Users } from '../icons'
+import { ArrowLeft, BadgeCheck, CalendarDays, Check, Copy, Loader2, Plus, ScrollText, Sparkles, Trash2, TrendingUp, Trophy, Users } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { api } from '../../lib/api/client'
 import { badgeMintErrorMessage } from '../../lib/mint/badge'
@@ -27,6 +27,7 @@ import type {
 } from '../../lib/db/badge'
 import type { Profile } from '../../lib/db/profile'
 import type { EventWithOrg } from '../../lib/db/event'
+import type { OrgAnalytics } from '../../lib/db/org'
 import { BADGE_AURA, BADGE_KINDS, INVITABLE_ORG_ROLES, type BadgeKind, type OrgRole } from '../../lib/validation/badge'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
@@ -35,7 +36,7 @@ import { EventPanel } from './EventPanel'
 
 type Access = { handle: string; displayName: string; role: OrgRole; verified: boolean }
 
-type Tab = 'TEMPLATES' | 'ISSUE' | 'ISSUED' | 'EVENTS' | 'TEAM' | 'AUDIT'
+type Tab = 'TEMPLATES' | 'ISSUE' | 'ISSUED' | 'EVENTS' | 'TEAM' | 'ANALYTICS' | 'AUDIT'
 
 const TABS: readonly { id: Tab; label: string; icon: typeof Trophy }[] = [
   { id: 'TEMPLATES', label: 'TEMPLATES', icon: Trophy },
@@ -43,6 +44,7 @@ const TABS: readonly { id: Tab; label: string; icon: typeof Trophy }[] = [
   { id: 'ISSUED', label: 'ISSUED', icon: BadgeCheck },
   { id: 'EVENTS', label: 'EVENTS', icon: CalendarDays },
   { id: 'TEAM', label: 'TEAM', icon: Users },
+  { id: 'ANALYTICS', label: 'ANALYTICS', icon: TrendingUp },
   { id: 'AUDIT', label: 'AUDIT', icon: ScrollText },
 ]
 
@@ -92,6 +94,7 @@ function Console({ profile }: { profile: Profile }) {
   const [issued, setIssued] = useState<IssuedBadge[]>([])
   const [events, setEvents] = useState<EventWithOrg[]>([])
   const [members, setMembers] = useState<{ ownerId: string | null; members: OrgMember[] } | null>(null)
+  const [analytics, setAnalytics] = useState<OrgAnalytics | null>(null)
   const [audit, setAudit] = useState<BadgeAuditEntry[]>([])
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -112,7 +115,7 @@ function Console({ profile }: { profile: Profile }) {
       setAccessError('')
       setAccess(accessResult.value)
 
-      const [templateResult, issuedResult, memberResult, auditResult, eventResult] =
+      const [templateResult, issuedResult, memberResult, auditResult, eventResult, analyticsResult] =
         await Promise.all([
           api.get<{ templates: BadgeTemplate[] }>(`/api/org/${profile.handle}/badges/templates`),
           api.get<{ badges: IssuedBadge[] }>(`/api/org/${profile.handle}/badges`),
@@ -121,6 +124,7 @@ function Console({ profile }: { profile: Profile }) {
           ),
           api.get<{ entries: BadgeAuditEntry[] }>(`/api/org/${profile.handle}/badges/audit`),
           api.get<{ events: EventWithOrg[] }>(`/api/org/${profile.handle}/events`),
+          api.get<OrgAnalytics>(`/api/org/${profile.handle}/analytics`),
         ])
       if (cancelled) return
 
@@ -129,6 +133,7 @@ function Console({ profile }: { profile: Profile }) {
       if (memberResult.ok) setMembers(memberResult.value)
       if (auditResult.ok) setAudit(auditResult.value.entries)
       if (eventResult.ok) setEvents(eventResult.value.events)
+      if (analyticsResult.ok) setAnalytics(analyticsResult.value)
     }
 
     void load()
@@ -281,6 +286,8 @@ function Console({ profile }: { profile: Profile }) {
             onChanged={refresh}
           />
         )}
+
+        {tab === 'ANALYTICS' && <AnalyticsPanel analytics={analytics} />}
 
         {tab === 'AUDIT' && <AuditPanel entries={audit} />}
       </main>
@@ -903,6 +910,96 @@ function TeamPanel({
             </p>
           )}
         </div>
+      </Panel>
+    </div>
+  )
+}
+
+/* ── Analytics ─────────────────────────────────────────────────────────── */
+
+/**
+ * F-074: the org's numbers from rows that already exist. Deliberately no
+ * charts -- six figures and a per-template breakdown are what the data can
+ * honestly say, and a graph of three days of views would imply more.
+ */
+function AnalyticsPanel({ analytics }: { analytics: OrgAnalytics | null }) {
+  if (!analytics) {
+    return (
+      <Panel accent="aqua">
+        <PanelHead icon={<TrendingUp className="h-3.5 w-3.5" />} title="ANALYTICS" accent="aqua" />
+        <p className="px-4 py-8 text-center font-data text-[11px] text-white/55">Loading…</p>
+      </Panel>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      <Panel accent="aqua">
+        <PanelHead
+          icon={<TrendingUp className="h-3.5 w-3.5" />}
+          title="ANALYTICS"
+          meta="DERIVED FROM LIVE ROWS"
+          accent="aqua"
+        />
+        <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-3">
+          <Stat label="TEMPLATES" value={String(analytics.templates)} accent="lavender" />
+          <Stat
+            label="ISSUED"
+            value={String(analytics.badges.issued)}
+            sub={`${analytics.badges.revoked} revoked`}
+            accent="sky"
+          />
+          <Stat label="CLAIMED" value={String(analytics.badges.claimed)} accent="aqua" />
+          <Stat label="PENDING" value={String(analytics.badges.pending)} accent="banana" />
+          <Stat
+            label="CHECK-INS"
+            value={String(analytics.attendanceCheckins)}
+            sub="event attendance"
+            accent="pink"
+          />
+          <Stat
+            label="SHEET VIEWS"
+            value={String(analytics.sheetViews.last30Days)}
+            sub={`${analytics.sheetViews.total} all time · 30d`}
+            accent="steel"
+          />
+        </div>
+        <p className="border-t border-white/8 px-4 py-2.5 font-data text-[9px] text-white/45">
+          Views are the org sheet's own beacon, deduped per visitor per day. There is no
+          per-badge view event, so none is reported.
+        </p>
+      </Panel>
+
+      <Panel accent="sky">
+        <PanelHead
+          icon={<Trophy className="h-3.5 w-3.5" />}
+          title="BY TEMPLATE"
+          meta={
+            analytics.truncated
+              ? `FIRST ${analytics.byTemplate.length}`
+              : `${analytics.byTemplate.length}`
+          }
+          accent="sky"
+        />
+        {analytics.byTemplate.length === 0 ? (
+          <p className="px-4 py-8 text-center font-data text-[11px] text-white/55">
+            No templates yet, so nothing to break down.
+          </p>
+        ) : (
+          <ul className="divide-y divide-white/8">
+            {analytics.byTemplate.map((template) => (
+              <li key={template.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+                <Chip accent={KIND_ACCENT[template.kind]}>{template.kind}</Chip>
+                <span className="min-w-0 flex-1 truncate font-display text-[11px] text-white">
+                  {template.name}
+                </span>
+                <span className="shrink-0 font-data text-[9px] text-white/55">
+                  {template.issued} issued · {template.claimed} claimed · {template.pending} pending
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Panel>
     </div>
   )

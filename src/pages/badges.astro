@@ -1,0 +1,294 @@
+---
+// F-068: the badge directory. Badges grouped by kind and by issuing org, with
+// counts and a link into each group; a group opens as the list of people who
+// hold one. F-048 reuses the same grouping for discovery.
+//
+// SSR: every number is a GROUP BY over D1, and the page is also the filter.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { Avatar } from '../components/sheet/avatar'
+import {
+  DEFAULT_BADGE_ORG_PAGE_SIZE,
+  findBadgeTemplateWithIssuer,
+  listBadgeKindGroups,
+  listBadgeOrgGroups,
+} from '../lib/db/badge'
+import { listProfilesByFilters, DEFAULT_DIRECTORY_PAGE_SIZE } from '../lib/db/search'
+import { BADGE_KINDS, type BadgeKind } from '../lib/validation/badge'
+
+const PAGE_SIZE = DEFAULT_BADGE_ORG_PAGE_SIZE
+const PEOPLE_PAGE_SIZE = DEFAULT_DIRECTORY_PAGE_SIZE
+
+const requested = Math.trunc(Number(Astro.url.searchParams.get('page') ?? '1'))
+const page = Number.isFinite(requested) && requested > 0 ? requested : 1
+
+const kindParam = (Astro.url.searchParams.get('kind') ?? '').trim().toUpperCase()
+const kind = (BADGE_KINDS as readonly string[]).includes(kindParam)
+  ? (kindParam as BadgeKind)
+  : null
+// Bounded before it reaches SQL; an unknown id is a 404 below, not a query.
+const templateId = (Astro.url.searchParams.get('template') ?? '').trim().slice(0, 64) || null
+const template = templateId ? await findBadgeTemplateWithIssuer(env.DB, templateId) : null
+const templateMissing = templateId !== null && template === null
+
+if (templateMissing) Astro.response.status = 404
+
+// Three rows, always -- the kind summary is cheap and is what the page is for.
+const kindGroups = await listBadgeKindGroups(env.DB)
+const orgPage =
+  kind || templateId ? null : await listBadgeOrgGroups(env.DB, { page, pageSize: PAGE_SIZE })
+
+const filtered = !templateMissing && (template !== null || kind !== null)
+const people = filtered
+  ? await listProfilesByFilters(
+      env.DB,
+      template ? { badgeTemplateId: template.id } : { badgeKind: kind! },
+      { page, pageSize: PEOPLE_PAGE_SIZE },
+    )
+  : null
+
+const total = orgPage?.total ?? people?.total ?? 0
+const pageCount = Math.max(1, Math.ceil(total / (orgPage ? PAGE_SIZE : PEOPLE_PAGE_SIZE)))
+const pageHref = (target: number) => {
+  const params = new URLSearchParams()
+  if (templateId) params.set('template', templateId)
+  else if (kind) params.set('kind', kind)
+  if (target > 1) params.set('page', String(target))
+  const query = params.toString()
+  return query ? `/badges?${query}` : '/badges'
+}
+
+const KIND_STYLE: Record<BadgeKind, { text: string; color: string }> = {
+  AWARD: { text: 'text-banana-500', color: '#fee440' },
+  MEMBERSHIP: { text: 'text-sky-500', color: '#00bbf9' },
+  ATTENDANCE: { text: 'text-aqua-500', color: '#00f5d4' },
+}
+---
+
+<Base
+  title={
+    template
+      ? `${template.name} — badge on Giftro`
+      : kind
+        ? `${kind} badges on Giftro`
+        : 'Badges — Giftro'
+  }
+  description="The badges orgs issue on Giftro, grouped by kind and by issuer, and who holds them."
+  canonical={
+    templateMissing
+      ? undefined
+      : templateId
+        ? `/badges?template=${templateId}`
+        : kind
+          ? `/badges?kind=${kind}`
+          : '/badges'
+  }
+  noindex={templateMissing}
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(254,228,64,0.10),transparent_60%)]"
+      >
+      </div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      {filtered ? (
+        <a
+          href="/badges"
+          class="inline-flex min-h-11 items-center font-display text-[9px] tracking-[0.18em] text-white/45 transition hover:text-white"
+        >
+          ← ALL BADGES
+        </a>
+      ) : (
+        <span
+          class="cut-sm inline-flex items-center gap-1.5 border border-banana-500/35 bg-banana-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-banana-500"
+        >
+          THIRD-PARTY CLAIMS
+        </span>
+      )}
+
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-4xl">
+        {template ? template.name : kind ? `${kind} badges` : 'Badges'}
+      </h1>
+      <p class="mt-2 max-w-xl text-[14px] leading-relaxed text-white/55">
+        {template
+          ? `Issued by @${template.issuerHandle}. Open a holder's sheet from the list below.`
+          : kind
+            ? 'Every badge of this kind, from every org. The people below hold at least one.'
+            : 'What orgs have recognised people for. Grouped by kind and by issuer; open a group to see who holds one.'}
+      </p>
+
+      {templateMissing ? (
+        <div class="slab cut mt-8 p-6 text-center">
+          <p class="font-display text-sm tracking-[0.16em] text-white/55">NO SUCH BADGE</p>
+          <p class="mt-2 font-data text-[11px] text-white/40">
+            <a href="/badges" class="text-banana-500 hover:text-white">Browse every badge</a>.
+          </p>
+        </div>
+      ) : filtered ? (
+        people && people.hits.length > 0 ? (
+          <ul class="mt-8 grid gap-3 sm:grid-cols-2">
+            {people.hits.map((person) => (
+              <li class="slab cut relative overflow-hidden p-4" style="--accent: #fee440">
+                <a href={`/${person.handle}`} class="group flex items-center gap-3">
+                  <Avatar seed={person.seed ?? 0} level={1} pct={0} size="h-14 w-14" label={null} />
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-2">
+                      <span class="truncate font-display text-[15px] font-semibold text-white group-hover:text-banana-500">
+                        {person.displayName}
+                      </span>
+                      <span class="inline-flex shrink-0 items-center border border-white/15 px-1.5 py-0.5 font-display text-[8px] tracking-[0.18em] text-white/45">
+                        {person.kind}
+                      </span>
+                    </span>
+                    <span class="mt-0.5 block truncate font-data text-[11px] text-white/55">
+                      giftro.fun/{person.handle}
+                    </span>
+                    {person.title && (
+                      <span class="mt-0.5 block truncate font-data text-[10px] text-white/40">
+                        {person.title}
+                      </span>
+                    )}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div class="slab cut mt-8 p-6 text-center">
+            <p class="font-display text-sm tracking-[0.16em] text-white/55">
+              {page > 1 ? 'NOTHING ON THIS PAGE' : 'NOBODY HOLDS ONE OF THESE YET'}
+            </p>
+            <p class="mt-2 font-data text-[11px] text-white/40">
+              {page > 1 ? (
+                <a href={pageHref(1)} class="text-banana-500 hover:text-white">
+                  back to the first page
+                </a>
+              ) : (
+                <a href="/badges" class="text-banana-500 hover:text-white">
+                  browse every badge
+                </a>
+              )}
+            </p>
+          </div>
+        )
+      ) : (
+        <>
+          <section class="mt-8" aria-labelledby="badge-kinds">
+            <h2 id="badge-kinds" class="font-display text-sm font-semibold tracking-[0.18em]">
+              BY KIND
+            </h2>
+            <ul class="mt-3 grid gap-2 sm:grid-cols-3">
+              {kindGroups.map((group) => (
+                <li>
+                  <a
+                    href={`/badges?kind=${group.kind}`}
+                    class="cut-sm block border px-3 py-3 transition hover:bg-white/5"
+                    style={`border-color: color-mix(in srgb, ${KIND_STYLE[group.kind].color} 35%, transparent)`}
+                  >
+                    <span
+                      class={`font-display text-[11px] tracking-[0.18em] ${KIND_STYLE[group.kind].text}`}
+                    >
+                      {group.kind}
+                    </span>
+                    <span class="mt-2 block font-display text-2xl font-bold text-white">
+                      {group.issued}
+                    </span>
+                    <span class="font-data text-[9px] text-white/45">
+                      issued · {group.claimed} claimed · {group.templates} types
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section class="mt-12" aria-labelledby="badge-orgs">
+            <h2 id="badge-orgs" class="font-display text-sm font-semibold tracking-[0.18em]">
+              BY ORG
+            </h2>
+            {orgPage && orgPage.orgs.length > 0 ? (
+              <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+                {orgPage.orgs.map((org) => (
+                  <li class="slab cut relative overflow-hidden p-4" style="--accent: #9b5de5">
+                    <a href={`/orgs/${org.handle}`} class="group flex items-center gap-3">
+                      <Avatar seed={org.seed ?? 0} level={1} pct={0} size="h-12 w-12" label={null} />
+                      <span class="min-w-0 flex-1">
+                        <span class="flex items-center gap-2">
+                          <span class="truncate font-display text-[14px] font-semibold text-white group-hover:text-lavender-500">
+                            {org.displayName}
+                          </span>
+                          {org.verified && (
+                            <span class="shrink-0 font-data text-[9px] text-aqua-500">✓</span>
+                          )}
+                        </span>
+                        <span class="mt-0.5 block truncate font-data text-[10px] text-white/50">
+                          {org.templates} types · {org.issued} issued · {org.claimed} claimed
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p class="slab cut mt-3 p-6 text-center font-data text-[11px] text-white/55">
+                No org has created a badge yet.
+              </p>
+            )}
+          </section>
+        </>
+      )}
+
+      {(orgPage || filtered) && (
+        <nav
+          class="mt-10 flex items-center justify-between gap-3 font-data text-[11px]"
+          aria-label="Badge directory pages"
+        >
+          <span class="text-white/55">
+            PAGE {page} / {pageCount} · {total} {orgPage ? 'ORGS' : 'PEOPLE'}
+          </span>
+          <span class="flex gap-2">
+            {
+              page > 1 && (
+                <a
+                  href={pageHref(page - 1)}
+                  class="cut-sm inline-flex min-h-11 items-center border border-white/10 bg-black/30 px-3 text-white/55 transition hover:border-white/20 hover:text-white"
+                >
+                  ← PREV
+                </a>
+              )
+            }
+            {
+              page < pageCount && (
+                <a
+                  href={pageHref(page + 1)}
+                  class="cut-sm inline-flex min-h-11 items-center border border-white/10 bg-black/30 px-3 text-white/55 transition hover:border-white/20 hover:text-white"
+                >
+                  NEXT →
+                </a>
+              )
+            }
+          </span>
+        </nav>
+      )}
+
+      <p class="mt-10 font-data text-[10px] text-white/35">
+        Browse by place at <a href="/places" class="text-banana-500 hover:text-white">/places</a>,
+        or filter search in <a href="/app" class="text-banana-500 hover:text-white">/app</a>.
+      </p>
+    </main>
+  </div>
+</Base>

@@ -31,12 +31,36 @@ type SearchPayload = {
   page: number
   pageSize: number
   pageCount: number
+  /** Present only when a badge filter resolved: what the chip should say. */
+  filters?: {
+    badge: { id: string; name: string; kind: string; issuerHandle: string }
+  }
 }
 
 type Meta = Pick<SearchPayload, 'total' | 'page' | 'pageCount'>
 
 const KIND_OPTIONS = ['ALL', 'USER', 'ORG'] as const
 type KindOption = (typeof KIND_OPTIONS)[number]
+
+// F-052: the same closed set the schema's CHECK enforces, with the blank as
+// "no filter". Labels are lower-case because they read as a filter, not a claim.
+const AVAILABILITY_OPTIONS = [
+  { value: '', label: 'any availability' },
+  { value: 'OPEN_TO_WORK', label: 'open to work' },
+  { value: 'HIRING', label: 'hiring' },
+  { value: 'OPEN_TO_COLLAB', label: 'open to collab' },
+  { value: 'MENTORING', label: 'mentoring' },
+] as const
+
+// F-048: kinds come from the badge taxonomy; the template filter has no list
+// here because there can be thousands of them -- /badges is where you pick one,
+// and the URL carries it in.
+const BADGE_KIND_OPTIONS = [
+  { value: '', label: 'any badge' },
+  { value: 'AWARD', label: 'award' },
+  { value: 'MEMBERSHIP', label: 'membership' },
+  { value: 'ATTENDANCE', label: 'attendance' },
+] as const
 
 const SORT_OPTIONS = [
   { value: 'relevance', label: 'relevance' },
@@ -78,6 +102,10 @@ const chipClass = (pressed: boolean) =>
       : 'border-white/10 bg-black/30 text-white/45 hover:text-white/75'
   }`
 
+/** The compact select shared by sort and the two filter dropdowns. */
+const SELECT_CLASS =
+  'cut-sm min-h-9 border border-white/10 bg-black/30 px-1.5 font-data text-[10px] text-white/70 outline-none transition focus:border-aqua-500/45'
+
 export function SearchBox({
   autoFocus,
   size = 'md',
@@ -99,6 +127,14 @@ export function SearchBox({
   const [meta, setMeta] = useState<Meta | null>(null)
   const [kind, setKind] = useState<KindOption>('ALL')
   const [sort, setSort] = useState<SortOption>('relevance')
+  // F-048/F-052/F-053. Availability and badge kind are picks; a badge template
+  // and a location arrive in the URL from /badges and /places, so they are
+  // shown as dismissible chips instead of lists this box would have to fetch.
+  const [availability, setAvailability] = useState('')
+  const [badgeKind, setBadgeKind] = useState('')
+  const [badgeFilter, setBadgeFilter] = useState<string | null>(null)
+  const [badgeName, setBadgeName] = useState('')
+  const [locationFilter, setLocationFilter] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -139,13 +175,17 @@ export function SearchBox({
     document.head.appendChild(link)
   }
 
-  // A saved search opens as /app?q=…&kind=…&sort=…, so the box adopts those on
-  // mount. In an effect rather than the initial state: this component also
-  // renders on the server, where there is no window.
+  // A saved search opens as /app?q=…&kind=…&sort=…, and /badges or /places link
+  // here with a badge or a location. In an effect rather than the initial
+  // state: this component also renders on the server, where there is no window.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const q = params.get('q')
-    if (!q) return
+    const q = params.get('q') ?? ''
+    const availabilityParam = params.get('availability') ?? ''
+    const badgeKindParam = params.get('badgeKind') ?? ''
+    const badgeParam = params.get('badge') ?? ''
+    const locationParam = params.get('location') ?? ''
+    if (!q && !availabilityParam && !badgeKindParam && !badgeParam && !locationParam) return
 
     // Deferred rather than set synchronously: an effect that sets state on
     // every run is a render loop waiting to happen.
@@ -155,6 +195,14 @@ export function SearchBox({
       if (KIND_OPTIONS.includes(k as KindOption)) setKind(k as KindOption)
       const s = params.get('sort')
       if (SORT_OPTIONS.some((option) => option.value === s)) setSort(s as SortOption)
+      if (AVAILABILITY_OPTIONS.some((option) => option.value === availabilityParam)) {
+        setAvailability(availabilityParam)
+      }
+      if (BADGE_KIND_OPTIONS.some((option) => option.value === badgeKindParam)) {
+        setBadgeKind(badgeKindParam)
+      }
+      if (badgeParam) setBadgeFilter(badgeParam)
+      if (locationParam) setLocationFilter(locationParam)
     })
   }, [])
 
@@ -162,7 +210,15 @@ export function SearchBox({
     let cancelled = false
     const controller = new AbortController()
     const trimmed = query.trim()
-    const key = `${trimmed}\u0000${kind}\u0000${sort}`
+    const key = [
+      trimmed,
+      kind,
+      sort,
+      availability,
+      badgeKind,
+      badgeFilter ?? '',
+      locationFilter ?? '',
+    ].join('\u0000')
     requestKeyRef.current = key
     // A new query invalidates every prefetched page: they are keyed by URL, so
     // they could never be served, but keeping them only grows the map.
@@ -191,6 +247,11 @@ export function SearchBox({
           page: '1',
           pageSize: String(PAGE_SIZE),
         })
+        if (availability) params.set('availability', availability)
+        if (badgeKind) params.set('badgeKind', badgeKind)
+        if (badgeFilter) params.set('badge', badgeFilter)
+        if (locationFilter) params.set('location', locationFilter)
+
         const result = await api.get<SearchPayload>(`/api/search?${params}`, {
           signal: controller.signal,
         })
@@ -201,6 +262,7 @@ export function SearchBox({
           return
         }
         setHits(result.value.results)
+        setBadgeName(result.value.filters?.badge.name ?? '')
         setMeta({
           total: result.value.total,
           page: result.value.page,
@@ -215,7 +277,7 @@ export function SearchBox({
       // Superseded keystrokes stop costing a request and a response body.
       controller.abort()
     }
-  }, [query, kind, sort])
+  }, [query, kind, sort, availability, badgeKind, badgeFilter, locationFilter])
 
   /** The next page's URL, or null when there is nothing more to load. */
   const nextPageUrl = (): string | null => {
@@ -228,6 +290,10 @@ export function SearchBox({
       page: String(meta.page + 1),
       pageSize: String(PAGE_SIZE),
     })
+    if (availability) params.set('availability', availability)
+    if (badgeKind) params.set('badgeKind', badgeKind)
+    if (badgeFilter) params.set('badge', badgeFilter)
+    if (locationFilter) params.set('location', locationFilter)
     return `/api/search?${params}`
   }
 
@@ -428,7 +494,7 @@ export function SearchBox({
                   setSort(event.target.value as SortOption)
                   setActive(0)
                 }}
-                className="cut-sm min-h-9 border border-white/10 bg-black/30 px-1.5 font-data text-[10px] text-white/70 outline-none transition focus:border-aqua-500/45"
+                className={SELECT_CLASS}
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value} className="bg-[#0a0a14]">
@@ -437,6 +503,71 @@ export function SearchBox({
                 ))}
               </select>
             </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-2 py-1.5">
+            <label className="flex items-center gap-1 font-data text-[10px] text-white/55">
+              <span className="sr-only">Filter by availability</span>
+              <select
+                value={availability}
+                onChange={(event) => {
+                  setAvailability(event.target.value)
+                  setActive(0)
+                }}
+                className={SELECT_CLASS}
+              >
+                {AVAILABILITY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value} className="bg-[#0a0a14]">
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex items-center gap-1 font-data text-[10px] text-white/55">
+              <span className="sr-only">Filter by badge kind</span>
+              <select
+                value={badgeKind}
+                onChange={(event) => {
+                  setBadgeKind(event.target.value)
+                  setActive(0)
+                }}
+                className={SELECT_CLASS}
+              >
+                {BADGE_KIND_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value} className="bg-[#0a0a14]">
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {badgeFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBadgeFilter(null)
+                  setBadgeName('')
+                }}
+                title="Clear the badge filter"
+                className={chipClass(true)}
+              >
+                BADGE: {badgeName || badgeFilter.slice(0, 8)}
+                <X className="ml-1 h-2.5 w-2.5" />
+              </button>
+            )}
+
+            {locationFilter && (
+              <button
+                type="button"
+                onClick={() => setLocationFilter(null)}
+                title="Clear the location filter"
+                className={chipClass(true)}
+              >
+                AT: {locationFilter}
+                <X className="ml-1 h-2.5 w-2.5" />
+              </button>
+            )}
           </div>
 
           {(saveOpen || saveNote) && (
@@ -574,7 +705,17 @@ export function SearchBox({
               )}
 
               {rows.length === 0 && (
-                <EmptyLine query={query} check={check} filtered={kind !== 'ALL'} />
+                <EmptyLine
+                  query={query}
+                  check={check}
+                  filtered={
+                    kind !== 'ALL' ||
+                    availability !== '' ||
+                    badgeKind !== '' ||
+                    badgeFilter !== null ||
+                    locationFilter !== null
+                  }
+                />
               )}
 
               {meta && (

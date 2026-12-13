@@ -14,7 +14,8 @@
  */
 
 import { HANDLE_MAX_LENGTH } from '../validation/handle'
-import type { ProfileKind } from '../validation/profile'
+import type { BadgeKind } from '../validation/badge'
+import type { AvailabilityStatus, ProfileKind } from '../validation/profile'
 
 export type ProfileSearchHit = {
   handle: string
@@ -79,6 +80,138 @@ export type SearchOptions = {
    * without this (or with no valid session) everybody sees everything.
    */
   excludeBlockedFor?: string
+} & ProfileFilters
+
+/**
+ * The filters that describe a person rather than the query string (F-048,
+ * F-052, F-053). Shared by search and the directory pages so a link from
+ * /badges or /places means exactly what it means in the search box.
+ */
+export type ProfileFilters = {
+  /** One of `AVAILABILITY_STATUSES`, e.g. HIRING. */
+  availability?: AvailabilityStatus
+  /** Free-form city/region; matched case-insensitively on the stored field. */
+  location?: string
+  /** Any claimed badge whose template has this kind. */
+  badgeKind?: BadgeKind
+  /** A claimed badge from this exact template. */
+  badgeTemplateId?: string
+}
+
+/**
+ * The one normalisation of a location: trim the ends, fold case. Internal
+ * spacing is left alone on purpose -- the same expression is an index
+ * (`profile_by_location` in 0027), and SQLite only uses an expression index
+ * when the query repeats it verbatim.
+ */
+export function normalizeLocation(value: string): string {
+  return value.trim().toLowerCase()
+}
+
+/**
+ * The SQL half of `ProfileFilters`, always aliased to `p`. Badge conditions
+ * are EXISTS rather than a join: a profile with three badges from one template
+ * must stay one row, and `badge_by_recipient_profile` makes each lookup an
+ * index probe. Only CLAIMED counts -- a pending badge is not on a sheet.
+ */
+function profileFilterSql(filters: ProfileFilters): {
+  conditions: string[]
+  params: (string | number)[]
+} {
+  const conditions: string[] = []
+  const params: (string | number)[] = []
+
+  if (filters.availability) {
+    conditions.push('p.availability = ?')
+    params.push(filters.availability)
+  }
+
+  if (filters.location) {
+    conditions.push('lower(trim(p.location)) = ?')
+    params.push(normalizeLocation(filters.location))
+  }
+
+  if (filters.badgeKind) {
+    conditions.push(
+      `EXISTS (
+         SELECT 1 FROM badge b
+           JOIN badge_template t ON t.id = b.template_id
+          WHERE b.recipient_profile_id = p.id AND b.status = 'CLAIMED' AND t.kind = ?
+       )`,
+    )
+    params.push(filters.badgeKind)
+  }
+
+  if (filters.badgeTemplateId) {
+    conditions.push(
+      `EXISTS (
+         SELECT 1 FROM badge b
+          WHERE b.recipient_profile_id = p.id AND b.status = 'CLAIMED' AND b.template_id = ?
+       )`,
+    )
+    params.push(filters.badgeTemplateId)
+  }
+
+  return { conditions, params }
+}
+
+export const DEFAULT_DIRECTORY_PAGE_SIZE = 24
+export const MAX_DIRECTORY_PAGE_SIZE = 100
+/** Same reasoning as MAX_SEARCH_PAGE: a deep OFFSET is a scan for little gain. */
+export const MAX_DIRECTORY_PAGE = 1000
+
+export type ProfileDirectoryPage = { hits: ProfileSearchHit[]; total: number }
+
+/**
+ * A paginated profile list for the directory pages (/badges, /places), where
+ * there is no query string to rank against -- only filters.
+ *
+ * No filters returns nothing rather than every profile: these pages exist to
+ * narrow, and an unfiltered call would be the table dump this is bounded to
+ * avoid. The COUNT is over the same filtered set as the page, and both are
+ * capped by the LIMIT/OFFSET bounds above.
+ */
+export async function listProfilesByFilters(
+  db: D1Database,
+  filters: ProfileFilters,
+  { page = 1, pageSize = DEFAULT_DIRECTORY_PAGE_SIZE }: { page?: number; pageSize?: number } = {},
+): Promise<ProfileDirectoryPage> {
+  const { conditions, params } = profileFilterSql(filters)
+  if (conditions.length === 0) return { hits: [], total: 0 }
+
+  const requestedPage = Math.trunc(page)
+  const boundedPage =
+    Number.isFinite(requestedPage) && requestedPage > 0
+      ? Math.min(MAX_DIRECTORY_PAGE, requestedPage)
+      : 1
+
+  const requestedSize = Math.trunc(pageSize)
+  const boundedSize =
+    Number.isFinite(requestedSize) && requestedSize > 0
+      ? Math.min(MAX_DIRECTORY_PAGE_SIZE, requestedSize)
+      : DEFAULT_DIRECTORY_PAGE_SIZE
+
+  const where = `WHERE ${conditions.join(' AND ')}`
+
+  const [countRow, pageRows] = await Promise.all([
+    db
+      .prepare(`SELECT COUNT(*) AS total FROM profile p ${where}`)
+      .bind(...params)
+      .first<{ total: number }>()
+      .then((row) => row ?? { total: 0 }),
+    db
+      .prepare(
+        `SELECT p.handle, p.display_name, p.title, p.kind, p.seed
+           FROM profile p
+           ${where}
+          ORDER BY p.updated_at DESC, p.handle ASC
+          LIMIT ? OFFSET ?`,
+      )
+      .bind(...params, boundedSize, (boundedPage - 1) * boundedSize)
+      .all<SearchRow>(),
+  ])
+
+  return { hits: pageRows.results.map(toHit), total: countRow.total }
 }
 
 export type ProfileSearchPage = { hits: ProfileSearchHit[]; total: number }
@@ -211,6 +344,11 @@ export async function searchProfiles(
   // either.
   const conditions: string[] = []
   const filterParams: (string | number)[] = []
+
+  // Badge, availability and location first, then the search-specific ones.
+  const profileFilters = profileFilterSql(options)
+  conditions.push(...profileFilters.conditions)
+  filterParams.push(...profileFilters.params)
 
   if (kind !== 'ALL') {
     conditions.push('p.kind = ?')

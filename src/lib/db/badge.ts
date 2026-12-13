@@ -14,7 +14,7 @@
  */
 
 import type { BadgeKind, InvitableOrgRole, OrgRole } from '../validation/badge'
-import { CLAIM_CODE_ALPHABET, CLAIM_CODE_LENGTH } from '../validation/badge'
+import { BADGE_KINDS, CLAIM_CODE_ALPHABET, CLAIM_CODE_LENGTH } from '../validation/badge'
 import type { ProfileKind } from '../validation/profile'
 import { isUniqueViolation } from './profile'
 
@@ -310,6 +310,166 @@ export async function findBadgeTemplateById(
   return row ? toBadgeTemplate(row) : null
 }
 
+/** The template plus who issues it -- a filter chip's label, a directory row. */
+export type BadgeTemplateWithIssuer = {
+  id: string
+  name: string
+  kind: BadgeKind
+  issuerHandle: string
+  issuerDisplayName: string
+  issuerVerified: boolean
+}
+
+export async function findBadgeTemplateWithIssuer(
+  db: D1Database,
+  id: string,
+): Promise<BadgeTemplateWithIssuer | null> {
+  const row = await db
+    .prepare(
+      `SELECT t.id, t.name, t.kind, p.handle AS issuer_handle,
+              p.display_name AS issuer_display_name, p.verified AS issuer_verified
+         FROM badge_template t
+         JOIN profile p ON p.id = t.issuer_profile_id
+        WHERE t.id = ?`,
+    )
+    .bind(id)
+    .first<{
+      id: string
+      name: string
+      kind: BadgeKind
+      issuer_handle: string
+      issuer_display_name: string
+      issuer_verified: number
+    }>()
+
+  return row
+    ? {
+        id: row.id,
+        name: row.name,
+        kind: row.kind,
+        issuerHandle: row.issuer_handle,
+        issuerDisplayName: row.issuer_display_name,
+        issuerVerified: row.issuer_verified === 1,
+      }
+    : null
+}
+
+/* ── Collections and grouping (F-068) ─────────────────────────────────── */
+
+/** One kind's slice of the badge directory: how many templates and issues. */
+export type BadgeKindGroup = {
+  kind: BadgeKind
+  templates: number
+  /** Badges that are not revoked -- pending and claimed both count. */
+  issued: number
+  claimed: number
+}
+
+/**
+ * Three rows, always: every kind in `BADGE_KINDS` is present even when nobody
+ * has issued it, so the directory renders a stable set instead of a list that
+ * appears one kind at a time.
+ */
+export async function listBadgeKindGroups(db: D1Database): Promise<BadgeKindGroup[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.kind,
+              COUNT(DISTINCT t.id) AS templates,
+              COALESCE(SUM(CASE WHEN b.status != 'REVOKED' THEN 1 ELSE 0 END), 0) AS issued,
+              COALESCE(SUM(CASE WHEN b.status = 'CLAIMED' THEN 1 ELSE 0 END), 0) AS claimed
+         FROM badge_template t
+    LEFT JOIN badge b ON b.template_id = t.id
+        GROUP BY t.kind`,
+    )
+    .all<{ kind: BadgeKind; templates: number; issued: number; claimed: number }>()
+
+  const byKind = new Map(results.map((row) => [row.kind, row]))
+  return BADGE_KINDS.map(
+    (kind) => byKind.get(kind) ?? { kind, templates: 0, issued: 0, claimed: 0 },
+  )
+}
+
+/** One issuing org in the badge directory. */
+export type BadgeOrgGroup = {
+  profileId: string
+  handle: string
+  displayName: string
+  verified: boolean
+  seed: number | null
+  templates: number
+  issued: number
+  claimed: number
+}
+
+export type BadgeOrgGroupPage = { orgs: BadgeOrgGroup[]; total: number }
+
+export const DEFAULT_BADGE_ORG_PAGE_SIZE = 20
+export const MAX_BADGE_ORG_PAGE_SIZE = 100
+
+/**
+ * Orgs that have at least one template, busiest first. Paginated because the
+ * number of issuers grows with the product; the COUNT is over
+ * `badge_template`'s issuer index, not the badge table.
+ */
+export async function listBadgeOrgGroups(
+  db: D1Database,
+  { page = 1, pageSize = DEFAULT_BADGE_ORG_PAGE_SIZE }: { page?: number; pageSize?: number } = {},
+): Promise<BadgeOrgGroupPage> {
+  const requestedPage = Math.trunc(page)
+  const boundedPage =
+    Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1
+  const requestedSize = Math.trunc(pageSize)
+  const boundedSize =
+    Number.isFinite(requestedSize) && requestedSize > 0
+      ? Math.min(MAX_BADGE_ORG_PAGE_SIZE, requestedSize)
+      : DEFAULT_BADGE_ORG_PAGE_SIZE
+
+  const [countRow, pageRows] = await Promise.all([
+    db
+      .prepare('SELECT COUNT(DISTINCT issuer_profile_id) AS total FROM badge_template')
+      .first<{ total: number }>()
+      .then((row) => row ?? { total: 0 }),
+    db
+      .prepare(
+        `SELECT p.id, p.handle, p.display_name, p.verified, p.seed,
+                COUNT(DISTINCT t.id) AS templates,
+                COALESCE(SUM(CASE WHEN b.status != 'REVOKED' THEN 1 ELSE 0 END), 0) AS issued,
+                COALESCE(SUM(CASE WHEN b.status = 'CLAIMED' THEN 1 ELSE 0 END), 0) AS claimed
+           FROM badge_template t
+           JOIN profile p ON p.id = t.issuer_profile_id
+      LEFT JOIN badge b ON b.template_id = t.id
+          GROUP BY p.id
+          ORDER BY issued DESC, p.handle ASC
+          LIMIT ? OFFSET ?`,
+      )
+      .bind(boundedSize, (boundedPage - 1) * boundedSize)
+      .all<{
+        id: string
+        handle: string
+        display_name: string
+        verified: number
+        seed: number | null
+        templates: number
+        issued: number
+        claimed: number
+      }>(),
+  ])
+
+  return {
+    orgs: pageRows.results.map((row) => ({
+      profileId: row.id,
+      handle: row.handle,
+      displayName: row.display_name,
+      verified: row.verified === 1,
+      seed: row.seed,
+      templates: row.templates,
+      issued: row.issued,
+      claimed: row.claimed,
+    })),
+    total: countRow.total,
+  }
+}
+
 /* ── Org members ───────────────────────────────────────────────────────── */
 
 export async function findOrgMember(
@@ -361,6 +521,29 @@ export async function deleteOrgMember(
     .bind(orgProfileId, wallet)
     .run()
   return (result.meta.changes ?? 0) > 0
+}
+
+/** The public org page's team block (F-041): the owner plus invited members. */
+export type OrgRoster = {
+  /** `profile.owner_id` -- the org's primary wallet, and the source of OWNER. */
+  ownerWallet: string | null
+  /**
+   * Invited members. A row for the owner's own wallet is dropped: 0011 allows
+   * one for a future transfer, but the page renders the owner separately and
+   * listing them twice would overstate the team.
+   */
+  members: OrgMember[]
+}
+
+export async function getOrgRoster(
+  db: D1Database,
+  org: { id: string; ownerId: string | null },
+): Promise<OrgRoster> {
+  const members = await listOrgMembers(db, org.id)
+  return {
+    ownerWallet: org.ownerId,
+    members: org.ownerId ? members.filter((member) => member.wallet !== org.ownerId) : members,
+  }
 }
 
 /* ── Issuance ──────────────────────────────────────────────────────────── */

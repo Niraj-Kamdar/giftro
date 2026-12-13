@@ -79,6 +79,8 @@ describe('buildDiscoverySitemapUrls', () => {
       '  <url><loc>https://giftro.fun/discover</loc></url>',
       '  <url><loc>https://giftro.fun/digest</loc></url>',
       '  <url><loc>https://giftro.fun/skills</loc></url>',
+      '  <url><loc>https://giftro.fun/badges</loc></url>',
+      '  <url><loc>https://giftro.fun/places</loc></url>',
       '  <url><loc>https://giftro.fun/skills/rust</loc></url>',
       '  <url><loc>https://giftro.fun/skills/react</loc></url>',
       '  <url><loc>https://giftro.fun/orgs/superteam-th</loc></url>',

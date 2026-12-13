@@ -31,6 +31,8 @@ export function buildDiscoverySitemapUrls(
     entry(base, '/discover'),
     entry(base, '/digest'),
     entry(base, '/skills'),
+    entry(base, '/badges'),
+    entry(base, '/places'),
     ...uniqueSkills.map((skill) => entry(base, `/skills/${skill}`)),
     ...uniqueOrgs.map((handle) => entry(base, `/orgs/${handle}`)),
   ]

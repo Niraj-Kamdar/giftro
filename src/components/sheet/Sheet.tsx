@@ -13,7 +13,13 @@ import {
   resolveAppearance,
   type SheetPanel,
 } from '../../lib/sheet/appearance'
-import { deriveProgression, pinnedQuests, profileUrl, questAuraTotal } from '../../lib/sheet/view'
+import {
+  deriveProgression,
+  pinnedQuests,
+  profileUrl,
+  questAuraTotal,
+  type AuraLedgerMovement,
+} from '../../lib/sheet/view'
 import { badgeAuraTotal } from '../../lib/validation/badge'
 import { MintCallout } from '../mint/MintLauncher'
 import { AuraPanel, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
@@ -26,6 +32,8 @@ export function Sheet({
   quests,
   badges = [],
   baseAura = 0,
+  vouchAura = 0,
+  auraHistory = [],
   nav,
   preview = false,
 }: {
@@ -38,6 +46,13 @@ export function Sheet({
    * `lib/aura` on the server. A number here, never a stored Aura.
    */
   baseAura?: number
+  /**
+   * The vouch ledger's sum for this profile: cycle movements, contests and
+   * vesting releases. May be negative; the progression clamps the total.
+   */
+  vouchAura?: number
+  /** The ledger rows behind that sum, newest first, for the history chart. */
+  auraHistory?: AuraLedgerMovement[]
   /** Extra top-bar controls. Only /preview uses this, for its sheet switcher. */
   nav?: ReactNode
   /**
@@ -60,8 +75,8 @@ export function Sheet({
   const badgeAura = useMemo(() => badgeAuraTotal(badges), [badges])
   const questAura = useMemo(() => questAuraTotal(quests), [quests])
   const progression = useMemo(
-    () => deriveProgression(quests, badgeAura, baseAura),
-    [quests, badgeAura, baseAura],
+    () => deriveProgression(quests, badgeAura, baseAura, vouchAura),
+    [quests, badgeAura, baseAura, vouchAura],
   )
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
   const card = useMemo(() => cardFromProfile(profile), [profile])
@@ -106,7 +121,15 @@ export function Sheet({
     progression: (
       <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAura} />
     ),
-    aura: <AuraPanel baseAura={baseAura} questAura={questAura} badgeAura={badgeAura} />,
+    aura: (
+      <AuraPanel
+        baseAura={baseAura}
+        questAura={questAura}
+        badgeAura={badgeAura}
+        vouchAura={vouchAura}
+        history={auraHistory}
+      />
+    ),
     quests: (
       <QuestLog
         pinned={pinned}

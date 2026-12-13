@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Quest } from '../../src/lib/db/quest'
 import { MAX_PINNED_COMMS, type Comm } from '../../src/lib/validation/profile'
 import {
+  auraHistory,
   avatarSeed,
   deriveProgression,
   formatMonth,
+  levelForAura,
   linkLabel,
   PINNED_LIMIT,
   pinnedComms,
@@ -17,6 +19,7 @@ import {
   questAuraTotal,
   statusLabel,
   XP_PER_LEVEL,
+  type AuraLedgerMovement,
 } from '../../src/lib/sheet/view'
 
 function quest(overrides: Partial<Quest> = {}): Quest {
@@ -73,10 +76,42 @@ describe('deriveProgression', () => {
     expect(withEverything.level).toBe(2)
   })
 
+  it('counts vouch-ledger Aura toward the level', () => {
+    const withVouch = deriveProgression([], 0, 0, 500)
+
+    expect(withVouch.totalXp).toBe(500)
+    expect(withVouch.level).toBe(1)
+    expect(withVouch.percent).toBe(50)
+  })
+
+  it('adds every source together, in any combination', () => {
+    // 500 quest + 250 badge + 300 base + 200 vouch.
+    const progression = deriveProgression([quest({ type: 'PROJECT' })], 250, 300, 200)
+
+    expect(progression.totalXp).toBe(1250)
+    expect(progression.level).toBe(2)
+    expect(progression.percent).toBe(25)
+    expect(progression.toNext).toBe(750)
+  })
+
+  it('clamps a negative vouch deficit at zero instead of a level below one', () => {
+    // Downvotes can outweigh earlier vouches; the sheet still starts at zero.
+    const progression = deriveProgression([quest({ type: 'PROJECT' })], 0, 0, -900)
+
+    expect(progression.totalXp).toBe(0)
+    expect(progression.level).toBe(1)
+    expect(progression.fraction).toBe(0)
+    expect(progression.percent).toBe(0)
+  })
+
+  it('lets a positive ledger lift a profile whose other sources are zero', () => {
+    expect(deriveProgression([], 0, 0, 2000).level).toBe(3)
+  })
+
   it('keeps callers that know nothing about Aura unchanged', () => {
     const quests = [quest({ type: 'PROJECT' }), quest({ type: 'CONTENT' })]
 
-    expect(deriveProgression(quests)).toEqual(deriveProgression(quests, 0, 0))
+    expect(deriveProgression(quests)).toEqual(deriveProgression(quests, 0, 0, 0))
   })
 
   it('sums quest Aura independently of pinning', () => {
@@ -134,6 +169,71 @@ describe('deriveProgression', () => {
 
     expect(progression.projects).toBe(1)
     expect(progression.content).toBe(2)
+  })
+})
+
+describe('levelForAura', () => {
+  it('starts at level 1 and crosses exactly on the threshold', () => {
+    expect(levelForAura(0)).toBe(1)
+    expect(levelForAura(XP_PER_LEVEL - 1)).toBe(1)
+    expect(levelForAura(XP_PER_LEVEL)).toBe(2)
+    expect(levelForAura(XP_PER_LEVEL * 2.5)).toBe(3)
+  })
+
+  it('never reports a level below one', () => {
+    expect(levelForAura(-500)).toBe(1)
+  })
+})
+
+describe('auraHistory', () => {
+  const movement = (
+    id: number,
+    overrides: Partial<AuraLedgerMovement> = {},
+  ): AuraLedgerMovement => ({
+    id,
+    kind: 'VOUCH_TARGET',
+    delta: 10,
+    auraAfter: id * 10,
+    createdAt: `2026-01-0${id}T00:00:00.000Z`,
+    ...overrides,
+  })
+
+  it('is an empty series for a profile with no ledger', () => {
+    expect(auraHistory([])).toEqual({ points: [], net: 0, ledgerTotal: 0 })
+  })
+
+  it('orders oldest first even though the ledger read is newest first', () => {
+    const history = auraHistory([movement(3), movement(1), movement(2)])
+
+    expect(history.points.map((point) => point.id)).toEqual([1, 2, 3])
+  })
+
+  it('labels each kind and keeps the running balance', () => {
+    const history = auraHistory([
+      movement(2, { kind: 'VESTING', delta: 25, auraAfter: 75 }),
+      movement(1, { kind: 'VOUCH_TARGET', delta: 50, auraAfter: 50 }),
+      movement(3, { kind: 'CONTEST', delta: -10, auraAfter: 65 }),
+    ])
+
+    expect(history.points.map((point) => point.label)).toEqual(['VOUCH', 'VESTING', 'CONTEST'])
+    expect(history.net).toBe(65)
+    expect(history.ledgerTotal).toBe(65)
+  })
+
+  it('keeps a downvote as a negative movement rather than dropping it', () => {
+    const history = auraHistory([
+      movement(1, { kind: 'VOUCH_VOTER', delta: -30, auraAfter: -30 }),
+    ])
+
+    expect(history.points).toHaveLength(1)
+    expect(history.points[0]).toMatchObject({ label: 'VOTER', delta: -30, aura: -30 })
+    expect(history.net).toBe(-30)
+  })
+
+  it('falls back to the raw kind for a row written by a future ledger writer', () => {
+    const history = auraHistory([movement(1, { kind: 'SOMETHING_NEW' })])
+
+    expect(history.points[0].label).toBe('SOMETHING_NEW')
   })
 })
 

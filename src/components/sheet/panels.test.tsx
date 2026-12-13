@@ -170,6 +170,50 @@ describe('AuraPanel', () => {
       screen.getByRole('link', { name: /how every number is counted/i }).getAttribute('href'),
     ).toBe('/methodology')
   })
+
+  it('turns vouches live and adds them to the total when the ledger is loaded', () => {
+    render(<AuraPanel baseAura={700} questAura={1000} badgeAura={250} vouchAura={120} />)
+
+    expect(screen.getByText('2,070 TOTAL')).toBeTruthy()
+    expect(screen.getByText('+120')).toBeTruthy()
+    expect(screen.queryByText('NOT LIVE')).toBeNull()
+  })
+
+  it('shows a negative ledger movement without pretending it is zero', () => {
+    render(<AuraPanel baseAura={100} vouchAura={-40} />)
+
+    expect(screen.getByText('60 TOTAL')).toBeTruthy()
+    expect(screen.getByText('-40')).toBeTruthy()
+  })
+
+  it('draws an accessible history chart when the ledger has movements', async () => {
+    const { container } = render(
+      <AuraPanel
+        baseAura={100}
+        vouchAura={10}
+        history={[
+          {
+            id: 1,
+            kind: 'VOUCH_TARGET',
+            delta: 10,
+            auraAfter: 10,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]}
+      />,
+    )
+
+    expect(screen.getByRole('img', { name: /aura history: 1 movement/i })).toBeTruthy()
+    await expectNoA11yViolations(container)
+  })
+
+  it('falls back to the breakdown instead of an empty chart with no history', () => {
+    render(<AuraPanel baseAura={100} vouchAura={0} />)
+
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByText('LINKED ACCOUNTS')).toBeTruthy()
+    expect(screen.getByText('100 TOTAL')).toBeTruthy()
+  })
 })
 
 describe('BadgeWall', () => {

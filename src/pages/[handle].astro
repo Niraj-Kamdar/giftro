@@ -12,7 +12,9 @@ import { findProfileByHandle } from '../lib/db/profile'
 import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
+import { ledgerAuraByProfile } from '../lib/db/auraLedger'
 import { baseAuraFromAccounts } from '../lib/aura/score'
+import { listLedger } from '../lib/aura/vouchStore'
 import { profileEtag } from '../lib/sheet/view'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
 
@@ -50,13 +52,27 @@ if (profile) {
   Astro.response.headers.set('Cache-Control', CACHE_CONTROL)
 }
 
-const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
-// Claimed badges only; a pending claim is not on the sheet yet.
-const badges = profile ? await listBadgesByProfileId(env.DB, profile.id) : []
-// Base Aura is derived here, from the raw signals, exactly as the level meter
-// derives quest and badge Aura. The stored `score` column is never read.
-const linkedAccounts = profile ? await listLinkedAccountsByProfileId(env.DB, profile.id) : []
+// Every Aura source the sheet renders, read in one round trip. Each one is
+// derived from rows -- there is no stored Aura column anywhere:
+//   quests     -> QUEST_XP per type
+//   badges     -> badgeAura per kind (claimed only; a pending claim is not on
+//                 the sheet yet)
+//   accounts   -> baseAuraFromAccounts over the raw GitHub signals (the stored
+//                 `score` column is never read)
+//   ledger     -> the vouch sum, which may be negative
+// The ledger rows themselves are the history chart, newest first.
+const [quests, badges, linkedAccounts, ledgerAura, ledgerHistory] = profile
+  ? await Promise.all([
+      listQuestsByProfileId(env.DB, profile.id),
+      listBadgesByProfileId(env.DB, profile.id),
+      listLinkedAccountsByProfileId(env.DB, profile.id),
+      ledgerAuraByProfile(env.DB, profile.id),
+      listLedger(env.DB, profile.id, 60),
+    ])
+  : [[], [], [], new Map<string, number>(), []]
+
 const baseAura = baseAuraFromAccounts(linkedAccounts)
+const vouchAura = profile ? (ledgerAura.get(profile.id) ?? 0) : 0
 
 // Lookups normalise but do not validate: an unclaimable handle is a 404, not a
 // 400, so the response never reveals which handles are reserved.
@@ -105,7 +121,15 @@ const oembedHref = profile
           in it randomises before mount. Not client:idle either: the banner
           canvas is the first thing on the page and only animates after mount,
           so deferring hydration would leave the hero blank on a busy thread. */}
-      <Sheet profile={profile} quests={quests} badges={badges} baseAura={baseAura} client:load />
+      <Sheet
+        profile={profile}
+        quests={quests}
+        badges={badges}
+        baseAura={baseAura}
+        vouchAura={vouchAura}
+        auraHistory={ledgerHistory}
+        client:load
+      />
     </Base>
   ) : (
     <Base title={title} description={description} noindex>

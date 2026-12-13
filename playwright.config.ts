@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// E2E runs against a real Astro dev server over the local D1, on a port of its
-// own so it cannot fight the dev server you have open on 4321.
+// E2E runs against a real Astro dev server on a port of its own so it cannot
+// fight the dev server you have open on 4321. Its D1 is a throwaway miniflare
+// state directory, not the one `bun run dev` uses — see e2e/server.ts.
 const PORT = 4322
 
 export default defineConfig({
@@ -28,16 +29,18 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 
   webServer: {
-    // Seeding first is the point of the config: the spec edits a profile that
-    // already exists, so the database has to be migrated and seeded before the
-    // server starts reading it. `bun run seed` is `--local` only, by design.
-    command: `bun run seed && bun run dev -- --port ${PORT}`,
+    // The script migrates and seeds an isolated state directory and only then
+    // starts the dev server pointed at it, so the specs edit demo rows that
+    // exist and the developer's own database is never opened.
+    command: 'bun e2e/server.ts',
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    // Never adopt a server that happens to be listening: it could be the normal
+    // dev server, whose D1 is exactly the one e2e must not write to.
+    reuseExistingServer: false,
     timeout: 180_000,
-    // Astro detects it is running under an agent and daemonises itself, which
-    // looks like the server exiting immediately to Playwright's webServer.
-    // Setting this is the documented way to force a foreground process.
-    env: { ASTRO_DEV_BACKGROUND: '1' },
+    // Ask first, so e2e/server.ts gets to delete its state directory. Without
+    // this Playwright skips the graceful attempt and SIGKILLs the process
+    // group, which cannot clean up after itself.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
   },
 })

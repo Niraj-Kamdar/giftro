@@ -1,3 +1,7 @@
+> **Historical.** This is the original v1 plan for the typing-effect GIF
+> generator. Giftro is now a profile-sheet product and the animation pipeline
+> survives only as the sheet banner. Kept for context, not current guidance.
+
 # Plan: Developer Intro GIF Generator
 
 ## Overview

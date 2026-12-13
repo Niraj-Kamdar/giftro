@@ -1,0 +1,12 @@
+-- F-001 … F-004, F-020: what a sheet looks like.
+--
+-- One opaque JSON column, for the same reason banner_config is one: the shape
+-- is display-only and owned by the sheet, so the request parser checks only
+-- that it is an object under a size cap, and the sheet's resolver merges every
+-- field over defaults and range-checks it. That is what keeps a hand-written
+-- or half-migrated row rendering the default sheet instead of failing the page.
+--
+-- It holds the theme preset, the optional custom accent, the layout variant,
+-- the type scale, and the avatar's media URL (the image itself lives in R2).
+-- NULL means "all defaults", which is what every existing row is.
+ALTER TABLE profile ADD COLUMN appearance TEXT;

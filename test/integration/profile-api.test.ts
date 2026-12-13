@@ -212,6 +212,31 @@ describe('PATCH /api/profile/:handle', () => {
     )
     expect(response.status).toBe(404)
   })
+
+  // Appearance is one opaque JSON column, read by the sheet's own resolver.
+  // The API's job is only to round-trip it whole and to move `rev` with it.
+  it('round-trips appearance and bumps rev', async () => {
+    const appearance = {
+      theme: 'violet',
+      accent: '#ff00aa',
+      layout: 'showcase',
+      typography: 'large',
+      avatarUrl: '/media/profiles/niraj/avatar-0123456789abcdef0123456789abcdef.png',
+    }
+
+    const updated = await expectStatus<Profile>(await patchAs(WALLET, { appearance }), 200)
+    expect(updated.appearance).toEqual(appearance)
+    expect(updated.rev).toBe(2)
+
+    const fetched = await expectStatus<Profile>(await handleGetProfile(db(), 'niraj'), 200)
+    expect(fetched.appearance).toEqual(appearance)
+  })
+
+  it('rejects an appearance that is not an object', async () => {
+    const response = await patchAs(WALLET, { appearance: 'violet' })
+    const body = await expectStatus<ApiErrorBody>(response, 422)
+    expect(body.error.fields).toEqual([{ field: 'appearance', reason: 'EXPECTED_OBJECT' }])
+  })
 })
 
 describe('DELETE /api/profile/:handle', () => {

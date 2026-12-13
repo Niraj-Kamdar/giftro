@@ -22,6 +22,8 @@ export const MAX_COMMS = 12
 /** What fits the printed card without the handles being cut to stumps. */
 export const MAX_PINNED_COMMS = 6
 const MAX_BANNER_CONFIG_BYTES = 8_192
+/** Theme, accent, layout, type scale and avatar URL. Far smaller than a banner. */
+const MAX_APPEARANCE_BYTES = 4_096
 
 /** Every writable field. Create requires a subset; PATCH takes any subset. */
 export type ProfileFields = {
@@ -36,6 +38,8 @@ export type ProfileFields = {
   bannerConfig: Record<string, unknown> | null
   bannerUrl: string | null
   ogUrl: string | null
+  /** Opaque JSON; `lib/sheet/appearance.ts` owns the shape. */
+  appearance: Record<string, unknown> | null
 }
 
 export type ProfilePatch = Partial<ProfileFields>
@@ -106,6 +110,7 @@ export function parseProfilePatch(body: unknown): Validated<ProfilePatch> {
   assign(patch, 'bannerConfig', reader.jsonObject('bannerConfig', MAX_BANNER_CONFIG_BYTES))
   assign(patch, 'bannerUrl', reader.nullableText('bannerUrl', 512))
   assign(patch, 'ogUrl', reader.nullableText('ogUrl', 512))
+  assign(patch, 'appearance', reader.jsonObject('appearance', MAX_APPEARANCE_BYTES))
 
   if (!reader.ok) return { ok: false, errors: reader.errors }
   return { ok: true, value: patch }

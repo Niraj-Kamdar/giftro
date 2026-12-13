@@ -51,6 +51,14 @@ export type Profile = {
   bannerConfig: Record<string, unknown> | null
   bannerUrl: string | null
   ogUrl: string | null
+  /**
+   * Theme, accent, layout, type scale and avatar URL as one opaque blob. Read
+   * through `lib/sheet/appearance.ts`, never field-by-field.
+   *
+   * Optional because fixtures and callers that predate the column build
+   * Profiles by hand; the row mapper always sets it.
+   */
+  appearance?: Record<string, unknown> | null
   /** The wallet address that can edit this profile. `null` until claimed. */
   ownerId: string | null
   /** `null` until minted, which is the normal state — minting is optional. */
@@ -74,6 +82,7 @@ export type ProfileRow = {
   banner_config: string | null
   banner_url: string | null
   og_url: string | null
+  appearance: string | null
   owner_id: string | null
   mint_asset: string | null
   mint_signature: string | null
@@ -96,11 +105,12 @@ const PATCH_COLUMNS = {
   bannerConfig: 'banner_config',
   bannerUrl: 'banner_url',
   ogUrl: 'og_url',
+  appearance: 'appearance',
 } as const satisfies Record<string, string>
 
 type PatchKey = keyof typeof PATCH_COLUMNS
 
-const JSON_KEYS = new Set<PatchKey>(['comms', 'bannerConfig'])
+const JSON_KEYS = new Set<PatchKey>(['comms', 'bannerConfig', 'appearance'])
 
 function encode(key: PatchKey, value: unknown): string | number | null {
   if (JSON_KEYS.has(key)) return value === null ? null : JSON.stringify(value)
@@ -149,6 +159,7 @@ export function toProfile(row: ProfileRow): Profile {
     bannerConfig: decodeJson<Record<string, unknown> | null>(row.banner_config, null),
     bannerUrl: row.banner_url,
     ogUrl: row.og_url,
+    appearance: decodeJson<Record<string, unknown> | null>(row.appearance, null),
     ownerId: row.owner_id,
     mint: toProfileMint(row),
     rev: row.rev,
@@ -250,8 +261,8 @@ export function insertProfileStatement(
     .prepare(
       `INSERT INTO profile (
          id, handle, kind, display_name, title, bio, seed, joined_on,
-         comms, banner_config, banner_url, og_url, owner_id, rev, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         comms, banner_config, banner_url, og_url, appearance, owner_id, rev, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
        RETURNING *`,
     )
     .bind(
@@ -267,6 +278,7 @@ export function insertProfileStatement(
       input.bannerConfig ? JSON.stringify(input.bannerConfig) : null,
       input.bannerUrl ?? null,
       input.ogUrl ?? null,
+      input.appearance ? JSON.stringify(input.appearance) : null,
       ownerId,
       now,
       now,

@@ -66,12 +66,13 @@ error, and it recurs whenever the SSR import graph grows.
 |---|---|---|
 | `/` | static | Landing page; the primary action is claiming a handle. |
 | `/new` | static | Onboarding wizard: handle → identity → banner. |
+| `/app` | `prerender = false` | The signed-in surface: search, and what this wallet owns. `noindex`. |
 | `/<handle>` | `prerender = false` | The public sheet, SSR from D1. |
 | `/<handle>/edit` | `prerender = false` | Identity, banner and quest CRUD. |
 | `/preview` | static | Design loop: real sheet on fixtures, plus the org exploration at `#org`. |
 | `/admin` | `prerender = false` | The org request queue. Behind Cloudflare Access. |
 
-Two rules the routes follow:
+Three rules the routes follow:
 
 - **A sheet is `client:load`, not `client:only`.** The page exists to be pasted
   into Discord and X, so the profile must be in the HTML. It hydrates cleanly
@@ -80,6 +81,32 @@ Two rules the routes follow:
 - **Forms are `client:only`.** Nothing on `/new` or `/edit` is worth indexing,
   and `/new` is static, so it reads `?handle=` from `window.location` rather
   than `Astro.url` (which would be frozen at build time).
+- **No island's entry chunk may statically import `WalletProvider`.** Mount it
+  behind `React.lazy` and a click, the way `AccountControl` does. This is the
+  same rule as the `transaction.ts` note under Minting, one level out, and it
+  is the more dangerous half: that one is caught by the SSR size limit, this
+  one is caught by nothing.
+
+  `/app` wrapped its whole shell in `WalletProvider` and cost itself **2.9 MB**
+  on the critical path — the provider chunk is only ~134 kB, but it statically
+  pulls Privy's index, `useActiveWallet` and `toViemAccount`, i.e. the EVM half
+  this Solana-only app never calls. Combined with `client:only`, which puts
+  nothing at all in the initial HTML, that is a black screen until the whole
+  thing lands. It looks exactly like a broken page, throws no error, and every
+  chunk 200s. Fixed by reading `useSession` (the cookie: one GET, no wallet
+  stack) and letting the header mount the provider on CONNECT — 299 kB.
+
+  Watch for it whenever an island grows a wallet-shaped import. The check is
+  `React.lazy` at the boundary, **not** whether the code merely *runs*: lazy
+  defers execution, and this limit is about what is reachable.
+
+**Giftro answers on one hostname.** The signed-in surface is `giftro.fun/app`,
+not `app.giftro.fun` — `app` is in `RESERVED_HANDLES` so it cannot collide with
+the `/<handle>` catch-all. That is an auth property, not just routing: a second
+hostname needs `Domain=.giftro.fun` on the session cookie, which hands the
+session to every subdomain the zone will ever host. The cookie is host-only.
+If a second hostname is ever added, widen it in `cookieOptionsFromRequest`, and
+note `verifySignIn` binds the SIWS message to the host that issued it.
 
 `/<handle>/edit` is **gated by wallet ownership**, and the gate that counts is
 in the PATCH/DELETE handlers — hiding the UI would leave the API just as open.
@@ -192,6 +219,15 @@ Things that will bite:
 - **`SOLANA_RPC_URL` must answer DAS** (`getAsset`). The public
   `api.*.solana.com` endpoints do not, so verification fails against them with
   `NOT_FOUND`. It is a secret, not a var — provider URLs carry the API key.
+- **The browser and server Helius keys are two different keys**, and swapping
+  them breaks minting. `SOLANA_PUBLIC_RPC_URL` is a var because browsers read
+  it anyway; what protects it is being **origin-gated to giftro.fun**, not
+  secrecy. But `rpc()` in `das.ts` sends no `Origin` header at all, so a gated
+  key answers the *server* with `401` on every DAS call. The public key must be
+  gated, the secret key must not be, and neither may stand in for the other.
+  The trap: `getHealth` returns 200 through the gate either way, so a gated key
+  smoke-tests as healthy while every mint verification fails. `docs/deployment.md`
+  has the measured matrix.
 - **Metadata is keyed by profile id, not handle** (`/api/metadata/:id.json`).
   The asset stores that URL permanently and org approval renames incumbents, so
   a handle-keyed URI would orphan assets.

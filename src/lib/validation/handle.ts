@@ -38,6 +38,11 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   // /offline is the service worker's shell (F-136); /share is the mobile share
   // target (F-137).
   'offline', 'share',
+  // Growth surfaces: /go/<code> short links, /ref/<code> referral attribution,
+  // /waitlist capture, /supporters and /changelog (F-103, F-105, F-109,
+  // F-113, F-114). /status was already reserved above, and /discover already
+  // hosts featured placement.
+  'go', 'ref', 'waitlist', 'supporters', 'changelog',
   'blog', 'about', 'terms', 'privacy', 'security', 'legal', 'contact',
   'static', 'assets', 'public', '_astro', 'favicon', 'og', 'robots',
   'sitemap', 'cdn', 'img', 'images', 'methodology',

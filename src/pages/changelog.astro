@@ -1,0 +1,98 @@
+---
+// F-113: the public changelog, rendered from the repo's own CHANGELOG.md.
+//
+// Imported as raw text at build time, so this page is static, needs no runtime
+// filesystem, and cannot drift from the file a release actually edits. The
+// parser only produces data; the template renders plain elements, so no HTML
+// from the file is ever trusted.
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import changelogSource from '../../CHANGELOG.md?raw'
+import { parseChangelog } from '../lib/growth/changelog'
+
+const changelog = parseChangelog(changelogSource)
+---
+
+<Base
+  title="Changelog — Giftro"
+  description="Everything that changed in Giftro, newest first, from the repository's own changelog."
+  canonical="/changelog"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,187,249,0.1),transparent_60%)]"
+      >
+      </div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
+      <span
+        class="cut-sm inline-flex items-center gap-1.5 border border-sky-500/35 bg-sky-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-sky-500"
+      >
+        WHAT SHIPPED
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-5xl">CHANGELOG</h1>
+      <p class="mt-3 max-w-xl text-[15px] leading-relaxed text-white/60">
+        Rendered from the repository's own CHANGELOG.md, so it says exactly what the
+        release notes say and nothing more.
+      </p>
+
+      {
+        changelog.intro.length > 0 && (
+          <div class="mt-8 space-y-2 font-data text-[11px] leading-relaxed text-white/55">
+            {changelog.intro.map((line) => (
+              <p>{line}</p>
+            ))}
+          </div>
+        )
+      }
+
+      <div class="mt-10 space-y-10">
+        {
+          changelog.releases.map((release) => (
+            <section>
+              <h2 class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-white/10 pb-2">
+                <span class="font-display text-xl font-bold tracking-tight text-white">
+                  {release.version}
+                </span>
+                {release.date && (
+                  <time
+                    datetime={release.date}
+                    class="font-data text-[10px] tracking-[0.16em] text-white/55"
+                  >
+                    {release.date}
+                  </time>
+                )}
+              </h2>
+
+              {release.sections.map((section) => (
+                <div class="mt-4">
+                  <h3 class="font-display text-[10px] tracking-[0.2em] text-aqua-500">
+                    {section.title.toUpperCase()}
+                  </h3>
+                  <ul class="mt-2 space-y-1.5">
+                    {section.items.map((item) => (
+                      <li class="flex gap-2 text-[14px] leading-relaxed text-white/60">
+                        <span class="mt-[7px] h-1 w-1 shrink-0 bg-white/30" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </section>
+          ))
+        }
+      </div>
+    </main>
+  </div>
+</Base>

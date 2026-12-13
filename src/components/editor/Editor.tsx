@@ -32,7 +32,6 @@ import {
   appearanceForSave,
   LAYOUTS,
   resolveAppearance,
-  SHEET_THEMES,
   sheetTheme,
   TYPE_SCALES,
   type Appearance,
@@ -40,6 +39,10 @@ import {
   type ThemeId,
   type TypeScale,
 } from '../../lib/sheet/appearance'
+import { themeOptions, type ThemeOption } from '../../lib/growth/themes'
+import { ThemePicker } from '../growth/ThemePicker'
+import { ReferralPanel } from '../growth/ReferralPanel'
+import { ShareLinksPanel } from '../growth/ShareLinksPanel'
 import { CardPreview } from '../sheet/CardExport'
 import { Sheet } from '../sheet/Sheet'
 import type { AnimationConfig } from '../../lib/types'
@@ -107,6 +110,12 @@ function EditorForm({
   const [appearance, setAppearance] = useState<Appearance>(() =>
     resolveAppearance(initialProfile.appearance),
   )
+
+  // F-107: the ownership half of the theme picker. The catalog is code; this
+  // is only which premium entries this profile already owns or has pending.
+  // It starts fully locked, so the first paint can never show a paid theme as
+  // available before the server has answered.
+  const [themeCatalog, setThemeCatalog] = useState<ThemeOption[]>(() => themeOptions([]))
 
   const [identity, setIdentity] = useState<IdentityDraft>({
     displayName: profile.displayName,
@@ -182,6 +191,35 @@ function EditorForm({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openTab])
+
+  // Ownership comes from the API once the session is real. A failed read
+  // leaves every premium theme locked, which is the safe direction: the schema
+  // refuses the save anyway, so the picker must not pretend otherwise.
+  useEffect(() => {
+    if (!signedIn) return
+    let cancelled = false
+    api.get<{ themes: ThemeOption[] }>('/api/themes').then((result) => {
+      if (!cancelled && result.ok) setThemeCatalog(result.value.themes)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn])
+
+  const purchaseTheme = async (themeId: ThemeId) => {
+    const result = await api.post<{ themeId: string; status: string; priceCents: number }>(
+      `/api/themes/${themeId}/purchase`,
+      {},
+    )
+    if (!result.ok) return
+    setThemeCatalog((current) =>
+      current.map((entry) =>
+        entry.id === themeId
+          ? { ...entry, status: result.value.status as ThemeOption['status'] }
+          : entry,
+      ),
+    )
+  }
 
   // F-013: derived from the drafts, so the meter moves as you type rather than
   // only after a save -- and it can never disagree with what the form shows.
@@ -436,7 +474,12 @@ function EditorForm({
             <Heading>APPEARANCE</Heading>
             <div className="grid gap-7 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
               <div>
-                <AppearanceForm appearance={appearance} onChange={setAppearance} />
+                <AppearanceForm
+                  appearance={appearance}
+                  onChange={setAppearance}
+                  themes={themeCatalog}
+                  onPurchaseTheme={purchaseTheme}
+                />
                 <SaveRow
                   saving={saving}
                   saved={saved}
@@ -450,6 +493,14 @@ function EditorForm({
               <div className="lg:sticky lg:top-24">
                 <SheetPreview profile={profile} quests={quests} appearance={appearance} />
               </div>
+            </div>
+
+            {/* The sharing corner of the editor: attribution, redirects and the
+                widget. Each panel owns its own reads; none of them can change
+                the sheet, so they sit outside the appearance SAVE row. */}
+            <div className="mt-8 grid gap-4 lg:grid-cols-2">
+              <ReferralPanel />
+              <ShareLinksPanel handle={profile.handle} />
             </div>
           </section>
         )}
@@ -686,9 +737,13 @@ function Legend({ children }: { children: string }) {
 function AppearanceForm({
   appearance,
   onChange,
+  themes,
+  onPurchaseTheme,
 }: {
   appearance: Appearance
   onChange: (next: Appearance) => void
+  themes: ThemeOption[]
+  onPurchaseTheme: (theme: ThemeId) => void
 }) {
   const theme = sheetTheme(appearance.theme)
 
@@ -696,36 +751,12 @@ function AppearanceForm({
     <div className="space-y-6">
       <fieldset>
         <Legend>THEME</Legend>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          {SHEET_THEMES.map((entry) => {
-            const active = entry.id === appearance.theme
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onChange({ ...appearance, theme: entry.id as ThemeId })}
-                className={`cut-sm border p-2 text-left transition ${
-                  active
-                    ? 'border-aqua-500/45 bg-aqua-500/12'
-                    : 'border-white/10 bg-black/30 hover:border-white/25'
-                }`}
-              >
-                <span className="cut-sm flex h-6 overflow-hidden border border-white/10">
-                  {Object.values(entry.accents).map((color) => (
-                    <span key={color} className="flex-1" style={{ background: color }} />
-                  ))}
-                </span>
-                <span className="mt-1.5 block font-display text-[10px] tracking-[0.16em] text-white/80">
-                  {entry.label}
-                </span>
-                <span className="block font-data text-[9px] leading-tight text-white/55">
-                  {entry.blurb}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        <ThemePicker
+          options={themes}
+          value={appearance.theme}
+          onChange={(next) => onChange({ ...appearance, theme: next })}
+          onPurchase={onPurchaseTheme}
+        />
       </fieldset>
 
       <Field label="ACCENT" hint="the primary hue; the theme supplies the rest">

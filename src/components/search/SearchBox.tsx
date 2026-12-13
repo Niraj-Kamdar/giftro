@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowRight, Loader2, Search, Sparkles } from '../icons'
-import { Avatar } from '../sheet/shared'
+import { Avatar } from '../sheet/avatar'
 import { api } from '../../lib/api/client'
 import { useHandleCheck, type HandleCheckState } from '../../hooks/useHandleCheck'
 import { HANDLE_REJECTION_MESSAGES } from '../../lib/validation/handle'

@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "budget": "bun scripts/bundle-budget.mjs",
     "preview": "astro preview",
     "check": "wrangler types && astro check",
     "lint": "eslint .",

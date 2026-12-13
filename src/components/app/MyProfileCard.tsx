@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { ArrowRight, Pencil } from '../icons'
-import { Avatar } from '../sheet/shared'
+import { Avatar } from '../sheet/avatar'
 import { Panel } from '../sheet/ui'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
 import { api } from '../../lib/api/client'

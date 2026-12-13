@@ -37,7 +37,8 @@ import {
   Stat,
   type AccentName,
 } from './ui'
-import { Avatar, CommsRail, QrPlate } from './shared'
+import { Avatar } from './avatar'
+import { CommsRail, QrPlate } from './shared'
 import { CardDownloadButton } from './CardExport'
 import type { CardData } from '../../lib/card/render'
 

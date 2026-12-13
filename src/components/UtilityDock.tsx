@@ -6,6 +6,7 @@
 // anything it imported would be on the critical path of all of them. The
 // pieces are separate components so each keeps its own state, tests and copy.
 
+import { ContrastToggle } from './ContrastToggle'
 import { PwaInstall } from './PwaInstall'
 
 export function UtilityDock() {
@@ -13,6 +14,9 @@ export function UtilityDock() {
     <div className="pointer-events-none fixed right-3 bottom-3 z-40 flex flex-col items-end gap-2 print:hidden">
       <div className="pointer-events-auto flex flex-col items-end gap-2">
         <PwaInstall />
+        <div className="flex items-center gap-2">
+          <ContrastToggle />
+        </div>
       </div>
     </div>
   )

@@ -52,6 +52,25 @@ const showDock = !Astro.url.pathname.startsWith('/embed')
     <noscript><link rel="stylesheet" href={FONT_HREF} /></noscript>
     <meta name="theme-color" content="#9b5de5" />
     <meta name="color-scheme" content="dark" />
+    {/*
+      Applies the remembered high-contrast choice before first paint. Inline
+      on purpose: a module would land after the first frame and flash the
+      default theme. It only writes an attribute; index.css does the rest.
+    */}
+    <script is:inline>
+      ;(function () {
+        try {
+          var stored = localStorage.getItem('giftro.contrast.v1')
+          var prefers =
+            window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches
+          if (stored === 'high' || (stored === null && prefers)) {
+            document.documentElement.dataset.contrast = 'high'
+          }
+        } catch (error) {
+          // Storage blocked: the CSS media query still honours the OS setting.
+        }
+      })()
+    </script>
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     {canonicalUrl && <link rel="canonical" href={canonicalUrl.href} />}

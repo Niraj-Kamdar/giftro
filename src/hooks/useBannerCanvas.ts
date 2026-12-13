@@ -2,12 +2,12 @@
 // sheet and the live preview in the banner editor, so the thing you tune in the
 // editor is drawn by exactly the code that draws it on the sheet.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAnimationFrames } from './useAnimationFrames'
 import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 import { renderFrame } from '../lib/canvasRenderer'
 import { createPainter, stepsBy, type Painter } from '../lib/backgrounds'
-import type { AnimationConfig } from '../lib/types'
+import { FONT_FAMILIES, type AnimationConfig } from '../lib/types'
 
 export function useBannerCanvas(config: AnimationConfig) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -23,6 +23,30 @@ export function useBannerCanvas(config: AnimationConfig) {
   // preference the painter is pinned to its first frame even if somebody
   // presses play. The text may still animate on request; the field does not.
   const reducedMotion = usePrefersReducedMotion()
+
+  // `font-display: swap` is a CSS rule and canvas does not read it: a frame
+  // drawn before the face has loaded is drawn in the fallback and stays that
+  // way until the next frame. Asking for the face explicitly (the canvas font
+  // string does not trigger a fetch on its own) and bumping this epoch when it
+  // arrives forces one redraw in the right font. The animation itself is
+  // untouched -- same frames, same timing, better type.
+  const [fontEpoch, setFontEpoch] = useState(0)
+  const { family, bold, size } = config.font
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return
+    let cancelled = false
+    void document.fonts
+      .load(`${bold ? 700 : 400} ${size}px ${FONT_FAMILIES[family]}`)
+      .then(() => {
+        if (!cancelled) setFontEpoch((epoch) => epoch + 1)
+      })
+      .catch(() => {
+        // A font that cannot load is what the fallback is for.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [family, bold, size])
 
   const { background } = config
   const { width, height } = background
@@ -59,7 +83,7 @@ export function useBannerCanvas(config: AnimationConfig) {
       font: config.font,
       accent: background.colors[0],
     })
-  }, [config, frameState, background, width, height, reducedMotion])
+  }, [config, frameState, background, width, height, reducedMotion, fontEpoch])
 
   return { canvasRef, isPlaying, play, pause, durationMs, width, height }
 }

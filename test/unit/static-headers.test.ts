@@ -48,4 +48,17 @@ describe('public/_headers', () => {
   it('still covers every path', () => {
     expect(Object.keys(rules(TEXT))).toContain('/*')
   })
+
+  it('leaves /_astro to the adapter, which injects the immutable rule at build', () => {
+    // A Cache-Control here that matched /_astro would make the adapter skip its
+    // injection (two merged Cache-Control values are worse than none), so the
+    // absence is the thing worth pinning.
+    expect(rules(TEXT)['/_astro/*']).toBeUndefined()
+  })
+
+  it('caches the fingerprinted font subsets forever', () => {
+    expect(rules(TEXT)['/fonts/*.woff2']?.['cache-control']).toBe(
+      'public, max-age=31536000, immutable',
+    )
+  })
 })

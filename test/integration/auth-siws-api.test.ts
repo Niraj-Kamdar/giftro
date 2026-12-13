@@ -46,13 +46,20 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 async function generateWallet() {
-  const keys = (await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])) as CryptoKeyPair
+  const keys = (await crypto.subtle.generateKey('Ed25519', true, [
+    'sign',
+    'verify',
+  ])) as CryptoKeyPair
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
   return { keys, address: base58Encode(raw) }
 }
 
 async function sign(message: string, privateKey: CryptoKey): Promise<string> {
-  const signature = await crypto.subtle.sign('Ed25519', privateKey, new TextEncoder().encode(message))
+  const signature = await crypto.subtle.sign(
+    'Ed25519',
+    privateKey,
+    new TextEncoder().encode(message),
+  )
   return toBase64(new Uint8Array(signature))
 }
 
@@ -65,8 +72,8 @@ function cookieValue(setCookieHeaders: string[], name: string): string | undefin
 }
 
 /** Mints a nonce and returns everything needed to sign for it. */
-async function requestNonce() {
-  const response = handleNonce(new Request(`${ORIGIN}/api/auth/nonce`, { method: 'POST' }))
+async function requestNonce(origin = ORIGIN) {
+  const response = handleNonce(new Request(`${origin}/api/auth/nonce`, { method: 'POST' }))
   const body = await expectStatus<{ nonce: string; issuedAt: string }>(response, 200)
   const cookie = cookieValue(response.headers.getSetCookie(), 'giftro-nonce')
   return { ...body, cookie: cookie! }
@@ -77,18 +84,25 @@ async function verifyRequest(
   signature: string,
   nonceCookie: string | undefined,
   nonceStore?: KvLike,
+  options: { origin?: string; config?: SessionConfig; sessionCookie?: string } = {},
 ): Promise<Response> {
+  const origin = options.origin ?? ORIGIN
+  const cookies = [
+    nonceCookie ? `giftro-nonce=${nonceCookie}` : '',
+    options.sessionCookie ? `giftro-session=${options.sessionCookie}` : '',
+  ].filter(Boolean)
+
   return handleVerify(
     db(),
-    new Request(`${ORIGIN}/api/auth/verify`, {
+    new Request(`${origin}/api/auth/verify`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        ...(nonceCookie ? { cookie: `giftro-nonce=${nonceCookie}` } : {}),
+        ...(cookies.length > 0 ? { cookie: cookies.join('; ') } : {}),
       },
       body: JSON.stringify({ message, signature }),
     }),
-    CONFIG,
+    options.config ?? CONFIG,
     nonceStore,
   )
 }
@@ -100,7 +114,13 @@ describe('nonce → verify → session cookie', () => {
     const wallet = await generateWallet()
     const { nonce, issuedAt, cookie } = await requestNonce()
 
-    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const message = buildSiwsMessage({
+      domain: HOST,
+      address: wallet.address,
+      nonce,
+      issuedAt,
+      uri: ORIGIN,
+    })
     const signature = await sign(message, wallet.keys.privateKey)
 
     const response = await verifyRequest(message, signature, cookie)
@@ -115,7 +135,9 @@ describe('nonce → verify → session cookie', () => {
     const sessionCookie = cookieValue(setCookies, 'giftro-session')!
     const sessionResponse = await handleGetSession(
       db(),
-      new Request(`${ORIGIN}/api/auth/session`, { headers: { cookie: `giftro-session=${sessionCookie}` } }),
+      new Request(`${ORIGIN}/api/auth/session`, {
+        headers: { cookie: `giftro-session=${sessionCookie}` },
+      }),
       CONFIG,
     )
     const sessionBody = await expectStatus<{ address: string }>(sessionResponse, 200)
@@ -165,7 +187,13 @@ describe('nonce → verify → session cookie', () => {
   it('refuses a verbatim replay of a successful verify', async () => {
     const wallet = await generateWallet()
     const { nonce, issuedAt, cookie } = await requestNonce()
-    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const message = buildSiwsMessage({
+      domain: HOST,
+      address: wallet.address,
+      nonce,
+      issuedAt,
+      uri: ORIGIN,
+    })
     const signature = await sign(message, wallet.keys.privateKey)
     const store = memoryKv()
 
@@ -182,7 +210,13 @@ describe('nonce → verify → session cookie', () => {
     const wallet = await generateWallet()
     const impostor = await generateWallet()
     const { nonce, issuedAt, cookie } = await requestNonce()
-    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const message = buildSiwsMessage({
+      domain: HOST,
+      address: wallet.address,
+      nonce,
+      issuedAt,
+      uri: ORIGIN,
+    })
     const badSignature = await sign(message, impostor.keys.privateKey)
     const goodSignature = await sign(message, wallet.keys.privateKey)
     const store = memoryKv()
@@ -191,28 +225,107 @@ describe('nonce → verify → session cookie', () => {
     expect((await verifyRequest(message, goodSignature, cookie, store)).status).toBe(401)
   })
 
-  it('rejects a message signed for a different domain', async () => {
-    const wallet = await generateWallet()
-    const { nonce, issuedAt, cookie } = await requestNonce()
-    const message = buildSiwsMessage({
-      domain: 'evil.example',
-      address: wallet.address,
-      nonce,
-      issuedAt,
+  // The signature is valid over the exact text; what makes it useless elsewhere
+  // is that `verify` compares the message's domain to the host it arrived on.
+  // A subdomain is a different host, so it is in the table too.
+  it.each([
+    ['giftro.fun', 'evil.example'],
+    ['giftro.fun', 'app.giftro.fun'],
+    ['app.giftro.fun', 'giftro.fun'],
+    ['localhost:4321', 'giftro.fun'],
+  ] as const)(
+    'rejects a message signed for %s when it is presented to %s',
+    async (signedHost, presentedHost) => {
+      const wallet = await generateWallet()
+      const signedOrigin = `https://${signedHost}`
+      const { nonce, issuedAt, cookie } = await requestNonce(signedOrigin)
+      const message = buildSiwsMessage({
+        domain: signedHost,
+        address: wallet.address,
+        nonce,
+        issuedAt,
+        uri: signedOrigin,
+      })
+      const signature = await sign(message, wallet.keys.privateKey)
+
+      const response = await verifyRequest(message, signature, cookie, undefined, {
+        origin: `https://${presentedHost}`,
+      })
+      const body = await expectStatus<ApiErrorBody>(response, 401)
+      expect(body.error.code).toBe('UNAUTHORIZED')
+    },
+  )
+
+  it('revokes the old session when a different wallet signs in over it', async () => {
+    const store = memoryKv()
+    const config: SessionConfig = { secret: CONFIG.secret, revocations: store }
+    const first = await generateWallet()
+    const second = await generateWallet()
+
+    const firstNonce = await requestNonce()
+    const firstMessage = buildSiwsMessage({
+      domain: HOST,
+      address: first.address,
+      nonce: firstNonce.nonce,
+      issuedAt: firstNonce.issuedAt,
       uri: ORIGIN,
     })
-    const signature = await sign(message, wallet.keys.privateKey)
+    const firstResponse = await verifyRequest(
+      firstMessage,
+      await sign(firstMessage, first.keys.privateKey),
+      firstNonce.cookie,
+      store,
+      { config },
+    )
+    expect(firstResponse.status).toBe(200)
+    const firstSession = cookieValue(firstResponse.headers.getSetCookie(), 'giftro-session')!
 
-    const response = await verifyRequest(message, signature, cookie)
-    const body = await expectStatus<ApiErrorBody>(response, 401)
-    expect(body.error.code).toBe('UNAUTHORIZED')
+    // The old cookie is still attached to the request: switching wallets
+    // replaces it, and the point is that replacing the browser's copy alone
+    // would leave the old token valid if it had been captured.
+    const secondNonce = await requestNonce()
+    const secondMessage = buildSiwsMessage({
+      domain: HOST,
+      address: second.address,
+      nonce: secondNonce.nonce,
+      issuedAt: secondNonce.issuedAt,
+      uri: ORIGIN,
+    })
+    const secondResponse = await verifyRequest(
+      secondMessage,
+      await sign(secondMessage, second.keys.privateKey),
+      secondNonce.cookie,
+      store,
+      { config, sessionCookie: firstSession },
+    )
+    expect(secondResponse.status).toBe(200)
+    const secondSession = cookieValue(secondResponse.headers.getSetCookie(), 'giftro-session')!
+
+    const readSession = (token: string) =>
+      handleGetSession(
+        db(),
+        new Request(`${ORIGIN}/api/auth/session`, {
+          headers: { cookie: `giftro-session=${encodeURIComponent(token)}` },
+        }),
+        config,
+      )
+
+    expect((await readSession(firstSession)).status).toBe(401)
+    const body = await expectStatus<{ address: string }>(await readSession(secondSession), 200)
+    expect(body.address).toBe(second.address)
   })
 
   it('rejects an invalid signature outright', async () => {
     const wallet = await generateWallet()
     const impostor = await generateWallet()
     const { nonce, issuedAt, cookie } = await requestNonce()
-    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const message = buildSiwsMessage({
+      domain: HOST,
+      address: wallet.address,
+      nonce,
+      issuedAt,
+      uri: ORIGIN,
+    })
     // Signed by the wrong key for the address the message claims.
     const signature = await sign(message, impostor.keys.privateKey)
 
@@ -226,7 +339,13 @@ describe('nonce → verify → session cookie', () => {
   it('rejects an oversized message or signature before parsing it', async () => {
     const wallet = await generateWallet()
     const { nonce, issuedAt, cookie } = await requestNonce()
-    const message = buildSiwsMessage({ domain: HOST, address: wallet.address, nonce, issuedAt, uri: ORIGIN })
+    const message = buildSiwsMessage({
+      domain: HOST,
+      address: wallet.address,
+      nonce,
+      issuedAt,
+      uri: ORIGIN,
+    })
     const signature = await sign(message, wallet.keys.privateKey)
 
     for (const [oversizedMessage, oversizedSignature] of [

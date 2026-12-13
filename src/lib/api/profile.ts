@@ -1,4 +1,4 @@
-import type { SessionConfig } from '../auth/session'
+import { revokeSessionsFor, type SessionConfig } from '../auth/session'
 import { requireProfileOwner, resolveAuthenticatedWallet } from '../auth/ownership'
 import {
   deleteProfileByHandle,
@@ -9,7 +9,12 @@ import {
   updateProfileByHandle,
 } from '../db/profile'
 import { normalizeHandle } from '../validation/handle'
-import { parseProfileCreate, parseProfilePatch, PROFILE_KINDS, type ProfileKind } from '../validation/profile'
+import {
+  parseProfileCreate,
+  parseProfilePatch,
+  PROFILE_KINDS,
+  type ProfileKind,
+} from '../validation/profile'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from './http'
 
 /**
@@ -117,5 +122,13 @@ export async function handleDeleteProfile(
   if (!owned.ok) return owned.response
 
   const deleted = await deleteProfileByHandle(db, owned.profile.handle)
-  return deleted ? noContent() : notFound('profile')
+  if (!deleted) return notFound('profile')
+
+  // The thing those cookies proved ownership of is gone. Revoke every session
+  // for the wallet, not just this request's token: a second browser holding
+  // one would otherwise keep a valid identity for a profile that no longer
+  // exists. Best effort by design (see `revokeSessionsFor`).
+  await revokeSessionsFor(config, owned.wallet.walletAddress)
+
+  return noContent()
 }

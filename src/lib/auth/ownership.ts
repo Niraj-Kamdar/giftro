@@ -11,23 +11,21 @@
 
 import { claimProfileOwner, type Profile } from '../db/profile'
 import { apiError } from '../api/http'
-import { readSession, verifySession, type SessionConfig } from './session'
+import { verifyRequestSession, type SessionConfig } from './session'
 
 export type AuthenticatedWallet = {
   walletAddress: string
 }
 
 export type AuthResult =
-  | { ok: true; wallet: AuthenticatedWallet }
-  | { ok: false; response: Response }
+  { ok: true; wallet: AuthenticatedWallet } | { ok: false; response: Response }
 
 /** Verifies the request carries a wallet identity at all. No ownership check yet. */
 export async function resolveAuthenticatedWallet(
   request: Request,
   config: SessionConfig,
 ): Promise<AuthResult> {
-  const token = readSession(request)
-  const session = token ? await verifySession(token, config.secret) : null
+  const session = await verifyRequestSession(request, config)
 
   if (!session) {
     return {
@@ -40,8 +38,7 @@ export async function resolveAuthenticatedWallet(
 }
 
 export type OwnershipResult =
-  | { ok: true; profile: Profile; wallet: AuthenticatedWallet }
-  | { ok: false; response: Response }
+  { ok: true; profile: Profile; wallet: AuthenticatedWallet } | { ok: false; response: Response }
 
 /**
  * Authenticates the request, then either claims an ownerless profile for the
@@ -63,13 +60,19 @@ export async function requireProfileOwner(
     // `claimed` is `null` only if another wallet won the race between the read
     // and this UPDATE — that wallet is now the owner, and it was not this one.
     if (!claimed) {
-      return { ok: false, response: apiError(403, 'FORBIDDEN', 'This profile has an owner already.') }
+      return {
+        ok: false,
+        response: apiError(403, 'FORBIDDEN', 'This profile has an owner already.'),
+      }
     }
     return { ok: true, profile: claimed, wallet: auth.wallet }
   }
 
   if (profile.ownerId !== auth.wallet.walletAddress) {
-    return { ok: false, response: apiError(403, 'FORBIDDEN', 'This wallet does not own this profile.') }
+    return {
+      ok: false,
+      response: apiError(403, 'FORBIDDEN', 'This wallet does not own this profile.'),
+    }
   }
 
   return { ok: true, profile, wallet: auth.wallet }
@@ -98,8 +101,7 @@ export async function isSignedInNonOwner(
 ): Promise<boolean> {
   if (profile.ownerId === null) return false
 
-  const token = readSession(request)
-  const session = token ? await verifySession(token, config.secret) : null
+  const session = await verifyRequestSession(request, config)
   if (!session) return false
 
   return profile.ownerId !== session.address

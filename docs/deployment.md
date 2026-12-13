@@ -174,6 +174,10 @@ If a second hostname is ever wanted, widen the cookie in
 (`src/lib/api/session.ts`), so it needs the same treatment or sign-in breaks
 on whichever host did not issue the nonce.
 
+The full cookie policy — both cookies, every flag, lifetimes, and what is
+deliberately *not* stored — is in [`docs/cookies.md`](cookies.md). The
+user-facing summary stays on `/privacy`.
+
 ### Residual gaps — worth knowing, none currently exploitable
 
 **1. Ownerless profiles are claimed by the first writer.**
@@ -355,6 +359,55 @@ written into `.env` before `bun run build`.
 `wrangler.jsonc`, so its type is declared by hand in `src/env.d.ts` — as are
 `SESSION_SECRET` and `SOLANA_RPC_URL`, since `wrangler types` only sees what is
 in `wrangler.jsonc`.
+
+### 3.5 Rotation plan
+
+Nothing in this list rotates itself, and a deploy rotates nothing. The order is
+always the same and is never reversed:
+
+1. **Create** the replacement at the provider.
+2. **Put it where the consumer reads it** — `wrangler.jsonc` for a var,
+   `wrangler secret put` for a secret, `.env` for a build-time client var.
+3. **Rebuild if it is a var** (`bun run build`), then deploy. Skipping this
+   ships the old value while looking like it worked (§1.3).
+4. **Verify** the feature that uses it.
+5. **Only then revoke the old one.**
+
+Revoking first takes the feature down. Every credential below is listed with
+what a leak actually costs, so rotation can be proportional.
+
+| Credential | Kind | Where it lives | How to replace it | If leaked |
+|---|---|---|---|---|
+| `SOLANA_PUBLIC_RPC_URL` (Helius) | Public by design | var, `wrangler.jsonc` | Helius dashboard → new key, **origin-gated to `https://giftro.fun`** → edit var → rebuild → deploy | Somebody spends your Helius quota. The gate stops other origins; rotation limits the window. |
+| `SOLANA_RPC_URL` (Helius) | Secret | `wrangler secret put` | Helius dashboard → new **ungated** key → `wrangler secret put SOLANA_RPC_URL` → deploy | Somebody spends your quota and can watch DAS reads. It cannot sign anything: no keypair lives here. |
+| `SESSION_SECRET` | Secret | `wrangler secret put` | Generate a fresh random value, `wrangler secret put SESSION_SECRET` | Anyone holding it can forge a session for any address. Rotating invalidates every existing session, which is the point. |
+| `PYTH_API_KEY` | Secret | `wrangler secret put` | Pyth portal → `wrangler secret put PYTH_API_KEY` | Quota abuse. Minting still works: the CoinGecko fallback takes over. |
+| `COINGECKO_API_KEY` | Optional secret | `wrangler secret put` | CoinGecko dashboard → same | Quota abuse only; the fallback is optional. |
+| `PUBLIC_PRIVY_APP_ID` | Public, build-time | `.env` (gitignored) | Privy dashboard → new app id → `.env` → rebuild → deploy | It is inlined in the browser bundle anyway. A wrong one breaks wallet connect, so verification is the wallet button. |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | Public config | vars, `wrangler.jsonc` | Cloudflare Zero Trust dashboard → edit var → rebuild → deploy | Not secrets. Wrong values 403 the admin area (fail closed). Access signing keys rotate themselves through the JWKS cache. |
+| `GIFTRO_TREASURY` | Public address | var, `wrangler.jsonc` | Change only as a product decision → rebuild → deploy | Donations go to the wrong wallet — unrecoverable. It is an address, not a credential. |
+| Cloudflare API token / wrangler OAuth | Account credential | Not in the repo | Cloudflare dashboard | Full account control. Rotate there; nothing here can. |
+
+#### The committed Helius key
+
+`SOLANA_PUBLIC_RPC_URL` carries a real Helius key in `wrangler.jsonc`, which is
+committed. That is deliberate: it is the key browsers use, so it is public no
+matter what, and the origin gate — not secrecy — is what protects it. It is
+still worth rotating on a schedule or on signs of abuse:
+
+1. Create a new devnet (or mainnet, after the flip) key in Helius.
+2. Restrict it to `https://giftro.fun`. An ungated replacement is a downgrade
+   even though nothing else about the deploy changes.
+3. Update `SOLANA_PUBLIC_RPC_URL` in `wrangler.jsonc` and any local `.dev.vars`.
+4. `bun run build && bunx wrangler deploy`.
+5. Verify from a browser on `giftro.fun` that a DAS call succeeds, and from
+   another origin that it gets `401`. Note `getHealth` answers `200` either way,
+   so it proves nothing (§3.1, "Two Helius keys, not one").
+6. Delete the old key in Helius.
+
+Rotating `SESSION_SECRET` is the one with an intentional blast radius: every
+signed-in browser is signed out, because every cookie's MAC stops verifying.
+That is correct on suspicion of compromise, and unnecessary otherwise.
 
 ---
 
@@ -639,7 +692,54 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
 
 ---
 
-## 6. Open items
+## 6. Mainnet launch checklist
+
+> **Status: not done.** This is the list to work through, not a record that it
+> was. `SOLANA_CLUSTER` is `devnet` today, and every box below is unchecked
+> until somebody checks it in a commit that says so.
+
+- [ ] **Decide the treasury address** and confirm somebody controls its
+      keypair. Set `GIFTRO_TREASURY` to it. It must not be the System Program
+      (`111…111`).
+- [ ] **Re-issue BOTH Helius keys for mainnet-beta.** They are two keys, not
+      one:
+      - `SOLANA_PUBLIC_RPC_URL` — the browser key, **origin-gated to
+        `https://giftro.fun`** in the Helius dashboard, set as a var.
+      - `SOLANA_RPC_URL` — the server key, **ungated** (the Worker sends no
+        `Origin`), set with `wrangler secret put`.
+      Reusing one key for both fails in one direction or the other; the
+      measured matrix is in §3.1.
+- [ ] **Confirm the server key answers DAS**, not just `getHealth`:
+      `getAsset` must work. The public `api.*.solana.com` endpoints do not
+      answer DAS, and `getHealth` returns 200 through the origin gate either
+      way, so it is not a smoke test.
+- [ ] **Confirm `GIFTRO_COLLECTION` is empty.** It must stay that way; a value
+      rejects every honest mint.
+- [ ] **Confirm the SOL price sources**: `PYTH_API_KEY` set and accepted, with
+      `COINGECKO_API_KEY` as the fallback.
+- [ ] **Flip `SOLANA_CLUSTER` to `mainnet-beta`** in `wrangler.jsonc`.
+- [ ] **Rebuild, then redeploy** — `bun run build && bunx wrangler deploy`.
+      A redeploy alone ships the old config (§1.3).
+- [ ] **Verify a quote**: `GET /api/mint/quote` returns 200, a plausible
+      `solUsd` from Pyth (not the fallback), priced tiers, the mainnet treasury,
+      and the mainnet cluster in the public config.
+- [ ] **Verify one mint end to end** with a real wallet and the smallest
+      donation: quote → sign → confirm → `POST /api/mint/:handle` → 201.
+- [ ] **Verify DAS agrees** with the recorded asset: owned by the session
+      wallet, frozen (`PermanentFreezeDelegate`, authority `None`), not burned,
+      and `/api/metadata/:id.json` resolves to the recorded mint.
+- [ ] **Verify the sheet and the OG card** for the minted profile, and that
+      `/<handle>` still renders.
+- [ ] **Re-check auth on the real hostname**: `/app` sign-in sets a host-only
+      cookie, `/admin` reaches Access, and `/api/admin/*` is refused without it.
+- [ ] **Take a D1 export before touching the production database**, and know
+      the rollback: flip the cluster back, rebuild, redeploy. An on-chain mint
+      cannot be rolled back, which is why the mint verification comes after the
+      quote and before announcing anything.
+
+---
+
+## 7. Open items
 
 1. ~~**Verify `/api/og/:handle.png` on the edge**~~ — done, 200 `image/png`. §5.
 2. ~~**Configure Cloudflare Access**~~ — done. `/admin` and `/api/admin/*` both

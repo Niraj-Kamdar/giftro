@@ -7,7 +7,6 @@ import {
   BadgeCheck,
   Plus,
   ScrollText,
-  Share2,
   TrendingUp,
   Zap,
   Icon,
@@ -39,6 +38,7 @@ import {
 } from './ui'
 import { Avatar, CommsRail, QrPlate } from './shared'
 import { CardDownloadButton } from './CardExport'
+import { ShareMenu } from '../share/ShareMenu'
 import type { CardData } from '../../lib/card/render'
 
 const QUEST_ICON: Record<QuestType, string> = {
@@ -403,31 +403,19 @@ export function ShareStrip({
             <div className="font-display text-[11px] tracking-[0.24em] text-white/80">
               SHEET IS PUBLIC
             </div>
-            <div className="font-data text-[10px] text-white/45">
+            <div className="font-data text-[10px] text-white/55">
               free forever · everything on it is yours to edit ·{' '}
               {profile.mint ? 'minted as a soulbound token' : 'minting is optional'}
             </div>
           </div>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          <ShareButton url={url} />
+          <ShareMenu url={url} title={`${profile.displayName} on Giftro`} />
           {/* The printable half of sharing: same link, on card stock. */}
           <CardDownloadButton card={card} className="px-4 py-2 text-[11px]" />
           <MintButton profile={profile} isOwner={isOwner} onMinted={onMinted} />
         </div>
       </div>
     </Panel>
-  )
-}
-
-function ShareButton({ url }: { url: string }) {
-  return (
-    <GhostButton
-      className="px-4 py-2 text-[11px]"
-      accent="sky"
-      onClick={() => void navigator.clipboard?.writeText(`https://${url}`)}
-    >
-      <Share2 className="h-3.5 w-3.5" /> SHARE SHEET
-    </GhostButton>
   )
 }

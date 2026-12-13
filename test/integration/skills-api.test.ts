@@ -183,3 +183,15 @@ describe('the skills API', () => {
     expect(await listSkillsForProfile(db(), profile.id)).toEqual([])
   })
 })
+
+describe('skill counts', () => {
+  it('groups spellings that differ only in case', async () => {
+    await seedProfile('niraj', ['React'])
+    await seedProfile('ploy', ['react'])
+
+    const counts = await listSkillCounts(db())
+    const react = counts.filter((entry) => entry.skill.toLowerCase() === 'react')
+    expect(react).toHaveLength(1)
+    expect(react[0].count).toBe(2)
+  })
+})

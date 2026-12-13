@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   fillWithRecent,
@@ -100,5 +101,15 @@ describe('landing-page paths', () => {
     expect(skillLandingPath('rust')).toBe('/skills/rust')
     expect(skillLandingPath(skillSlug('Node.js'))).toBe('/skills/node-js')
     expect(orgLandingPath('superteam-th')).toBe('/orgs/superteam-th')
+  })
+
+  // There is no Astro renderer in the unit project, so the wiring itself is
+  // asserted at the seam that matters: the page hands Base the canonical the
+  // helper builds, rather than a second spelling that could drift.
+  it('is what the landing pages pass to Base as canonical', () => {
+    const read = (path: string) => readFileSync(new URL(`../../src/pages/${path}`, import.meta.url), 'utf8')
+
+    expect(read('skills/[skill].astro')).toContain('canonical={skill ? skillLandingPath(slug) : undefined}')
+    expect(read('orgs/[handle].astro')).toContain('canonical={profile ? orgLandingPath(profile.handle) : undefined}')
   })
 })

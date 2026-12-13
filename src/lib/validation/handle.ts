@@ -22,6 +22,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'leaderboard',
   // Discovery surfaces (F-043, F-046, F-049, F-050).
   'discover', 'digest', 'skills',
+  // F-053 and F-068: the place and badge directories are real top-level pages.
+  'places', 'badges',
   // /recover is the email magic-link landing (F-035).
   'recover',
   // /vouch is the VOTE and contest console (F-079 … F-087).

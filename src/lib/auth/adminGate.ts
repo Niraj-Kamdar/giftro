@@ -25,6 +25,12 @@ export type AdminGateOptions = {
   loadConfig: () => Promise<AccessConfig>
   /** Injectable so tests need neither a real team nor real keys; defaults to RS256. */
   verify?: (token: string, config: AccessConfig) => Promise<AccessIdentity | null>
+  /**
+   * Called with the verified identity, so the caller can attribute whatever
+   * happens next (the admin audit does). Never called under the dev bypass or
+   * when the request is refused.
+   */
+  onVerified?: (identity: AccessIdentity) => void
 }
 
 export const ADMIN_PREFIXES = ['/admin', '/api/admin']
@@ -106,5 +112,6 @@ export async function adminGate(
 
   if (!identity) return forbidden(pathname, 'Not signed in to the admin area.')
 
+  options.onVerified?.(identity)
   return null
 }

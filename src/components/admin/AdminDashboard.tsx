@@ -1,6 +1,6 @@
-// The /admin shell — three sections behind tabs, mounted once as the page's
-// sole client:only island. OrgQueue keeps its SSR-fetched rows as a prop; the
-// other two tabs fetch their own data once selected.
+// The /admin shell -- one section per tab, mounted once as the page's sole
+// client:only island. OrgQueue keeps its SSR-fetched rows as a prop; the other
+// tabs fetch their own data once selected.
 //
 // ProfileGrid is the one tab that pulls in AG Grid (~200 kB gzipped on its
 // own), and the first tab is the org queue, so a static import would make
@@ -12,6 +12,8 @@ import { lazy, Suspense, useState } from 'react'
 import { BlogPosts } from './BlogPosts'
 import { OrgQueue } from './OrgQueue'
 import { StatsOverview } from './StatsOverview'
+import { ModerationQueue } from './ModerationQueue'
+import { AuditLog } from './AuditLog'
 import { OrgVerification } from '../org/OrgVerification'
 import type { OrgRequest } from '../../lib/db/orgRequest'
 
@@ -19,9 +21,17 @@ const ProfileGrid = lazy(() =>
   import('./ProfileGrid').then((module) => ({ default: module.ProfileGrid })),
 )
 
-type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS' | 'ORGS'
+type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS' | 'ORGS' | 'MODERATION' | 'AUDIT'
 
-const TABS: readonly Tab[] = ['ORG QUEUE', 'PROFILES', 'OVERVIEW', 'BLOGS', 'ORGS']
+const TABS: readonly Tab[] = [
+  'ORG QUEUE',
+  'PROFILES',
+  'OVERVIEW',
+  'BLOGS',
+  'ORGS',
+  'MODERATION',
+  'AUDIT',
+]
 
 export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
   const [tab, setTab] = useState<Tab>('ORG QUEUE')
@@ -55,6 +65,8 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       {tab === 'OVERVIEW' && <StatsOverview />}
       {tab === 'BLOGS' && <BlogPosts />}
       {tab === 'ORGS' && <OrgVerification />}
+      {tab === 'MODERATION' && <ModerationQueue />}
+      {tab === 'AUDIT' && <AuditLog />}
     </div>
   )
 }

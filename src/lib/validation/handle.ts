@@ -18,7 +18,7 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   // Routes that exist, or that the roadmap already claims.
   'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet', 'media',
   'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
-  'app', 'random', 'search', 'blog', 'blogs', 'orgs', 'badge', 'claim', 'report',
+  'app', 'random', 'search', 'blog', 'blogs', 'orgs', 'events', 'badge', 'claim', 'report',
   // /embed/<handle> is the iframe widget (F-017), a real top-level route.
   'embed',
   // The error pages are real routes too: /404 and /500 are served by

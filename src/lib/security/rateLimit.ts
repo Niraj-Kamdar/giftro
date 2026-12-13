@@ -60,6 +60,8 @@ export const RATE_LIMIT_POLICIES = {
   report: { limit: 5, windowSeconds: 60 },
   /** Aura refresh hits GitHub twice per linked account on shared anonymous quota. */
   'aura:refresh': { limit: 10, windowSeconds: 60 },
+  /** Check-in redeems a per-event secret; a session is required, this bounds guessing. */
+  'event:checkin': { limit: 10, windowSeconds: 60 },
   /** OG cards are the most expensive render and are fetched by unfurlers. */
   og: { limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>
@@ -110,6 +112,7 @@ export function rateLimitBucketFor(request: Request): RateLimitBucket | null {
   if (path === '/api/mint/quote' && method === 'GET') return 'mint:quote'
   if (path === '/api/report' && method === 'POST') return 'report'
   if (path === '/api/aura/refresh' && method === 'POST') return 'aura:refresh'
+  if (/^\/api\/event\/[^/]+\/checkin$/.test(path) && method === 'POST') return 'event:checkin'
   if (path.startsWith('/api/og/') && method === 'GET') return 'og'
 
   return null

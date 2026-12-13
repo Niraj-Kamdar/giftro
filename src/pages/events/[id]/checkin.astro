@@ -1,0 +1,74 @@
+---
+// The door. The QR encodes /events/<id>/checkin?code=<code>, so the code arrives
+// in the query string and the island posts it after the attendee signs in.
+// noindex: a check-in link is not a page to find.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../../layouts/Base.astro'
+import SiteHeader from '../../../components/SiteHeader.astro'
+import { EventCheckin } from '../../../components/events/EventCheckin'
+import { findEventWithOrg } from '../../../lib/db/event'
+import { formatEventWhen } from '../../../lib/event/format'
+
+const event = await findEventWithOrg(env.DB, Astro.params.id ?? '')
+if (!event) Astro.response.status = 404
+
+const code = Astro.url.searchParams.get('code') ?? ''
+---
+
+{
+  event ? (
+    <Base title={`Check in: ${event.title} — Giftro`} noindex>
+      <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+        <div class="pointer-events-none fixed inset-0 z-0">
+          <div class="deco-grid absolute inset-0" />
+          <div class="deco-scan absolute inset-0 opacity-40" />
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,187,249,0.10),transparent_60%)]" />
+          <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]" />
+        </div>
+
+        <SiteHeader />
+
+        <main class="relative z-10 mx-auto flex max-w-xl flex-col items-center px-4 py-16 text-center md:px-6 md:py-24">
+          <p class="font-display text-[10px] tracking-[0.24em] text-aqua-500">CHECK IN</p>
+          <h1 class="mt-3 font-display text-2xl font-bold tracking-tight md:text-3xl">
+            {event.title}
+          </h1>
+          <p class="mt-2 font-data text-[11px] text-white/55">
+            {formatEventWhen(event.startsAt, event.endsAt)} · @{event.orgHandle}
+          </p>
+
+          <div class="mt-8 w-full">
+            <EventCheckin
+              eventId={event.id}
+              eventTitle={event.title}
+              code={code}
+              client:load
+            />
+          </div>
+
+          <a
+            href={`/events/${event.id}`}
+            class="mt-6 font-display text-[10px] tracking-[0.2em] text-white/45 hover:text-aqua-500"
+          >
+            EVENT PAGE →
+          </a>
+        </main>
+      </div>
+    </Base>
+  ) : (
+    <Base title="Not found — Giftro" noindex>
+      <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+        <SiteHeader />
+        <main class="relative z-10 mx-auto max-w-xl px-4 py-24 text-center">
+          <p class="font-display text-[11px] tracking-[0.2em] text-white/40">404</p>
+          <h1 class="mt-3 font-display text-2xl font-bold tracking-tight">No event at this address.</h1>
+          <a href="/events" class="mt-6 inline-block font-display text-[10px] tracking-[0.2em] text-aqua-500 hover:text-white">
+            &larr; ALL EVENTS
+          </a>
+        </main>
+      </div>
+    </Base>
+  )
+}

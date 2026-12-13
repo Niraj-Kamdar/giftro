@@ -15,6 +15,14 @@ declare global {
        */
       SOLANA_RPC_URL: string
       /**
+       * Keys the visitor hash in profile analytics, so the stored pseudonym is
+       * not reversible without it. Optional: when unset the handler uses
+       * SESSION_SECRET with domain separation, and in dev a fixed string. Set
+       * it with `wrangler secret put ANALYTICS_SALT` -- a deploy syncs `vars`
+       * over a secret of the same name, which is why it is not in wrangler.jsonc.
+       */
+      ANALYTICS_SALT?: string
+      /**
        * The Workers Static Assets binding — serves everything under `public/`
        * and the Vite build's own asset output. Injected automatically by
        * `@astrojs/cloudflare` at build time, so it never appears in

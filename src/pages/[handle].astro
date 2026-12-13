@@ -70,6 +70,11 @@ const description = profile
       canonical={`/${profile.handle}`}
       ogType="profile"
     >
+      {/* The analytics beacon reads the handle from here (see the script at the
+          bottom): a bundled <script> cannot interpolate server values, and
+          `define:vars` would force it inline and un-bundleable. Owner-only
+          numbers are served separately from /api/profile/:handle/analytics. */}
+      <div id="sheet-analytics" data-handle={profile.handle} hidden />
       {/* client:load, not client:only — the sheet has to exist in the HTML for
           anything that unfurls a link, and it hydrates cleanly because nothing
           in it randomises before mount. Not client:idle either: the banner
@@ -83,3 +88,26 @@ const description = profile
     </Base>
   )
 }
+
+{/*
+  Views and outbound clicks are beacons, not writes in the SSR path above.
+  Three reasons, all of which the naive server-side counter gets wrong:
+
+  - The sheet is edge-cached (`s-maxage=60`), so Cloudflare can answer without
+    running the Worker at all. A server counter would miss the busiest sheets.
+  - The ETag branch returns a 304 with no body before rendering. Counting
+    there would count revalidations as views; not counting would lose them.
+    The beacon only exists on a rendered page, so 304s stay untouched.
+  - Clicks leave the site and never reach the server, so the client needs to
+    be involved for half the feature regardless.
+
+  The tradeoff accepted: no JS or an ad blocker means no event, and a beacon
+  can be spoofed. The server dedupes per visitor per day, so the ceiling on
+  what one caller can inflate is one row.
+*/}
+<script>
+  import { installSheetAnalytics } from '../lib/analytics/beacon'
+
+  installSheetAnalytics()
+</script>
+

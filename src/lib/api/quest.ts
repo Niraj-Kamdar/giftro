@@ -10,7 +10,7 @@ import {
 } from '../db/quest'
 import { normalizeHandle } from '../validation/handle'
 import { parseQuestCreate, parseQuestPatch } from '../validation/quest'
-import { invalidBody, json, noContent, notFound, readJsonBody } from './http'
+import { invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
  * Quests are addressed two ways on purpose: the collection hangs off the owning
@@ -44,8 +44,9 @@ export async function handleCreateQuest(
   const parsed = parseQuestCreate(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const quest = await insertQuest(db, owned.profile.id, parsed.value)
-  return json(quest, 201, { location: `/api/quest/${quest.id}` })
+  const written = await runWrite(() => insertQuest(db, owned.profile.id, parsed.value))
+  if (!written.ok) return written.response
+  return json(written.value, 201, { location: `/api/quest/${written.value.id}` })
 }
 
 export async function handleGetQuest(db: D1Database, id: string): Promise<Response> {
@@ -84,8 +85,9 @@ export async function handlePatchQuest(
   const parsed = parseQuestPatch(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const quest = await updateQuestById(db, id, parsed.value)
-  return quest ? json(quest) : notFound('quest')
+  const written = await runWrite(() => updateQuestById(db, id, parsed.value))
+  if (!written.ok) return written.response
+  return written.value ? json(written.value) : notFound('quest')
 }
 
 export async function handleDeleteQuest(
@@ -97,5 +99,7 @@ export async function handleDeleteQuest(
   const owned = await requireQuestOwner(db, id, request, config)
   if (!owned.ok) return owned.response
 
-  return (await deleteQuestById(db, id)) ? noContent() : notFound('quest')
+  const written = await runWrite(() => deleteQuestById(db, id))
+  if (!written.ok) return written.response
+  return written.value ? noContent() : notFound('quest')
 }

@@ -104,6 +104,20 @@ function OnboardingForm() {
   const [handle, setHandle] = useState(handleFromQuery)
   const [kind, setKind] = useState<ProfileKind>('USER')
 
+  // F-034: a gated beta wave makes a code mandatory; with no gated wave the
+  // field is just an optional way to redeem one.
+  const [inviteRequired, setInviteRequired] = useState(false)
+  const [inviteCode, setInviteCode] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    void api.get<{ required: boolean }>('/api/invites/status').then((result) => {
+      if (!cancelled && result.ok) setInviteRequired(result.value.required)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const [identity, setIdentity] = useState<IdentityDraft>({
     displayName: '',
     title: '',
@@ -196,7 +210,13 @@ function OnboardingForm() {
     setFormError('')
     setFieldErrors({})
 
-    const draft = { handle, kind, ...identityForSave(identity), bannerConfig: banner }
+    const draft = {
+      handle,
+      kind,
+      ...identityForSave(identity),
+      bannerConfig: banner,
+      ...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),
+    }
 
     // Same draft either way. An approved request replays it into a profile, so
     // an org fills this in once rather than again after someone says yes.
@@ -261,7 +281,7 @@ function OnboardingForm() {
       setStep(1)
     }
     setFormError(result.error.message)
-  }, [handle, kind, identity, banner, isOrg, contact, note, templateId, overrideHandleCheck])
+  }, [handle, kind, identity, banner, isOrg, contact, note, templateId, inviteCode, overrideHandleCheck])
 
   // The wallet moment, and the only one: sign, then write.
   const verifyThenSubmit = useCallback(async () => {
@@ -308,7 +328,9 @@ function OnboardingForm() {
   // A taken handle stops a person and does not stop an org: asking for one
   // somebody else holds is exactly the report the queue exists to receive.
   const canLeaveHandle =
-    check.ok && (availability === 'free' || (isOrg && availability === 'taken'))
+    check.ok &&
+    (availability === 'free' || (isOrg && availability === 'taken')) &&
+    (!inviteRequired || isOrg || inviteCode.trim().length > 0)
   const canLeaveIdentity =
     identity.displayName.trim().length > 0 && (!isOrg || contact.trim().length > 0)
 
@@ -375,6 +397,22 @@ function OnboardingForm() {
                     value={kind}
                     onChange={setKind}
                     columns={2}
+                  />
+                </Field>
+
+                {/* A gated wave turns this from optional into required. The
+                    server is the one that decides (a live gated wave exists),
+                    so this only mirrors what /api/invites/status said. */}
+                <Field
+                  label="INVITE CODE"
+                  hint={inviteRequired && !isOrg ? 'required for this beta' : 'optional'}
+                  error={fieldErrors.inviteCode}
+                >
+                  <TextInput
+                    value={inviteCode}
+                    onChange={setInviteCode}
+                    placeholder="GIFTRO-XXXXX-XXXXX-XXXXX-XXXXX"
+                    maxLength={64}
                   />
                 </Field>
 

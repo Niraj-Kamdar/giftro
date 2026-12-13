@@ -1,0 +1,1599 @@
+openapi: 3.1.0
+info:
+  title: Giftro API
+  summary: Public JSON endpoints of the Giftro profile API.
+  version: 0.0.0
+  description: |
+    A skeleton of the public JSON API. The API is unversioned; this document is
+    a reference, not a release number.
+
+    Every route is same-origin and unauthenticated unless it says otherwise.
+    Session-authenticated routes use the `giftro-session` cookie set by
+    `POST /api/auth/verify`. Admin routes (`/api/admin/*`, Cloudflare Access),
+    multipart uploads (`POST /api/upload`) and binary responses
+    (`GET /api/og/{handle}.png`, `GET /media/{key}`) are documented in
+    `docs/api.md` but are not part of this document.
+
+    Errors share one envelope: `{ "error": { "code", "message", "fields"? } }`.
+
+servers:
+  - url: https://giftro.fun
+    description: Production
+  - url: http://localhost:4321
+    description: Local development
+
+tags:
+  - name: Auth
+    description: SIWS sign-in and the session cookie.
+  - name: Profiles
+    description: Sheets, their identity and their quests.
+  - name: Discovery
+    description: Search and handle availability.
+  - name: Minting
+    description: Soulbound mint quoting and recording.
+  - name: Orgs
+    description: Organisation handle requests.
+  - name: Account
+    description: The signed-in wallet's own settings.
+  - name: Analytics
+    description: The privacy-preserving view beacon and its owner-only summary.
+  - name: Artifacts
+    description: Public documents generated from a profile.
+
+paths:
+  /api/auth/nonce:
+    post:
+      tags: [Auth]
+      summary: Issue a sign-in nonce
+      description: |
+        Returns a nonce and stamps it in the `giftro-nonce` cookie. The wallet
+        signs a SIWS message containing it and posts the result to
+        `/api/auth/verify`.
+      operationId: issueAuthNonce
+      responses:
+        '200':
+          description: The nonce, when it was issued, and the nonce cookie.
+          headers:
+            Set-Cookie:
+              description: The `giftro-nonce` cookie (HttpOnly, SameSite=Lax, five minutes).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NonceResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/verify:
+    post:
+      tags: [Auth]
+      summary: Verify a signed SIWS message and start a session
+      description: |
+        On success, clears the nonce cookie and sets the `giftro-session`
+        cookie. `profile` is null when the wallet has no profile yet.
+      operationId: verifyAuthSignature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+      responses:
+        '200':
+          description: The authenticated wallet and the profile it owns, if any.
+          headers:
+            Set-Cookie:
+              description: Clears `giftro-nonce` and sets `giftro-session`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/auth/session:
+    get:
+      tags: [Auth]
+      summary: Who is signed in, and what they own
+      operationId: getAuthSession
+      security:
+        - walletSession: []
+      responses:
+        '200':
+          description: The session wallet and its profile, or null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Clear the session cookie
+      operationId: logout
+      responses:
+        '200':
+          description: Always succeeds; there is no server-side session to end.
+          headers:
+            Set-Cookie:
+              description: Clears `giftro-session`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+
+  /api/profile:
+    post:
+      tags: [Profiles]
+      summary: Create a profile for the signed-in wallet
+      description: |
+        One profile per wallet. The handle is normalised and validated by the
+        server; the wallet is taken from the session, never the body.
+      operationId: createProfile
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileCreate'
+      responses:
+        '201':
+          description: The created profile.
+          headers:
+            Location:
+              description: The new profile's API path.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/profile/{handle}:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    get:
+      tags: [Profiles]
+      summary: Read a profile
+      operationId: getProfile
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Profiles]
+      summary: Update a profile
+      description: |
+        Any subset of the writable fields. `handle` and `kind` are ignored.
+        An ownerless profile is claimed by the first wallet that patches it.
+        A non-empty patch bumps `rev`; an empty one does not.
+      operationId: updateProfile
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilePatch'
+      responses:
+        '200':
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [Profiles]
+      summary: Delete a profile
+      description: |
+        Cascades to quests, analytics and the account email; revokes every
+        session for the wallet.
+      operationId: deleteProfile
+      security:
+        - walletSession: []
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/profile/{handle}/quests:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    get:
+      tags: [Profiles]
+      summary: List a profile's quests
+      operationId: listQuests
+      responses:
+        '200':
+          description: Quests ordered pinned first, then by sort and creation.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Quest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Profiles]
+      summary: Add a quest
+      description: Bumps the owning profile's `rev` in the same transaction.
+      operationId: createQuest
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestCreate'
+      responses:
+        '201':
+          description: The created quest.
+          headers:
+            Location:
+              description: The quest's API path.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/quest/{id}:
+    parameters:
+      - $ref: '#/components/parameters/questId'
+    get:
+      tags: [Profiles]
+      summary: Read a quest
+      operationId: getQuest
+      responses:
+        '200':
+          description: The quest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Profiles]
+      summary: Update a quest
+      description: Any subset of the quest fields; a non-empty patch bumps the profile's `rev`.
+      operationId: updateQuest
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestPatch'
+      responses:
+        '200':
+          description: The updated quest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [Profiles]
+      summary: Delete a quest
+      description: Bumps the owning profile's `rev` before deleting.
+      operationId: deleteQuest
+      security:
+        - walletSession: []
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/search:
+    get:
+      tags: [Discovery]
+      summary: Search profiles
+      description: |
+        Unions an FTS5 match over handle, display name, title and bio with a
+        handle-prefix scan. `total` is independent of the page.
+      operationId: searchProfiles
+      parameters:
+        - name: q
+          in: query
+          description: Truncated to 100 characters. Empty means no results.
+          schema:
+            type: string
+            default: ''
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [ALL, USER, ORG]
+            default: ALL
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevance, newest, handle]
+            default: relevance
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 8
+      responses:
+        '200':
+          description: One page of matching profiles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/handle/{handle}:
+    get:
+      tags: [Discovery]
+      summary: Check a handle
+      description: Always 200; an invalid handle is reported in the body, not as an error.
+      operationId: checkHandle
+      parameters:
+        - $ref: '#/components/parameters/handle'
+      responses:
+        '200':
+          description: Whether the handle is valid and available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandleCheck'
+
+  /api/mint/quote:
+    get:
+      tags: [Minting]
+      summary: Quote a mint donation
+      description: |
+        Prices the tiers server-side from the SOL/USD feed. `expiresAt` is Unix
+        seconds; the client should re-fetch when it lapses.
+      operationId: getMintQuote
+      responses:
+        '200':
+          description: The priced menu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MintQuote'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/mint/{handle}:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    post:
+      tags: [Minting]
+      summary: Record a verified mint
+      description: |
+        Send `{}` to reconcile against the chain (look for an asset owned by
+        this wallet whose metadata URI matches the profile), or a claim naming
+        one asset, signature and donation. The chain decides either way.
+      operationId: recordMint
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MintRequest'
+      responses:
+        '200':
+          description: Already minted (a retry, a second tab, or a lost race).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '201':
+          description: The mint was verified and recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/org-request:
+    post:
+      tags: [Orgs]
+      summary: Request an organisation handle
+      description: |
+        Exactly a profile-create body with `kind: ORG`, plus `contact` and
+        `note`. A handle already held by someone else is accepted on purpose.
+      operationId: createOrgRequest
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgRequestCreate'
+      responses:
+        '201':
+          description: The stored request.
+          headers:
+            Location:
+              description: The admin API path for this request.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/account/email:
+    patch:
+      tags: [Account]
+      summary: Set or clear the contact email
+      description: Resolves the profile from the session wallet. `null` or `""` clears it.
+      operationId: updateAccountEmail
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailUpdate'
+      responses:
+        '200':
+          description: The stored address, or null after clearing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/import/github:
+    post:
+      tags: [Account]
+      summary: Import public data from GitHub
+      description: The body is only a username; every returned field came from GitHub.
+      operationId: importGitHub
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+      responses:
+        '200':
+          description: The mapped public profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitHubImport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+
+  /api/profile/{handle}/analytics:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    get:
+      tags: [Analytics]
+      summary: Read a profile's analytics
+      description: Owner only. An ownerless profile is 403; a read never claims it.
+      operationId: getProfileAnalytics
+      security:
+        - walletSession: []
+      responses:
+        '200':
+          description: Aggregates only; no visitor hash is ever returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/analytics/event:
+    post:
+      tags: [Analytics]
+      summary: Record a sheet view or link click
+      description: |
+        A fire-and-forget beacon. It answers 204 for success, for a bot or
+        missing user agent, for an unknown handle and for a deployment with no
+        analytics salt -- deliberately indistinguishable.
+      operationId: recordAnalyticsEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalyticsEventRequest'
+      responses:
+        '204':
+          description: Accepted, ignored, or deduped -- the caller cannot tell.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/oembed:
+    get:
+      tags: [Artifacts]
+      summary: oEmbed payload for a sheet
+      description: |
+        `url` must be this origin's sheet (`/{handle}`) or widget
+        (`/embed/{handle}`). `maxwidth`/`maxheight` can only shrink the default
+        480x640. Success carries `access-control-allow-origin: *`.
+      operationId: getOembed
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+        - name: format
+          in: query
+          description: Only `json` is supported; anything else is 501.
+          schema:
+            type: string
+            enum: [json]
+        - name: maxwidth
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: maxheight
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: The oEmbed payload.
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: '*'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OembedPayload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '501':
+          description: A representation other than JSON was asked for.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/metadata/{id}.json:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The profile id, not the handle.
+        schema:
+          type: string
+    get:
+      tags: [Artifacts]
+      summary: Mint metadata for a profile
+      description: |
+        Keyed by profile id because a minted asset stores this URL permanently
+        and org approval can rename a handle.
+      operationId: getMintMetadata
+      responses:
+        '200':
+          description: The metadata document.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetadataDocument'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    walletSession:
+      type: apiKey
+      in: cookie
+      name: giftro-session
+      description: The HMAC-signed session cookie set by `POST /api/auth/verify`.
+
+  parameters:
+    handle:
+      name: handle
+      in: path
+      required: true
+      description: |
+        Normalised (NFKC, trimmed, lowercased) but not validated. An
+        unclaimable handle is a 404, exactly like an unclaimed one.
+      schema:
+        type: string
+    questId:
+      name: id
+      in: path
+      required: true
+      description: The quest's opaque server-generated id.
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Malformed JSON body, or a required field missing or too long.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: No valid wallet session on the request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Sign in with your wallet to do this.
+    Forbidden:
+      description: Authenticated, but not allowed to act on this resource.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: FORBIDDEN
+              message: This wallet does not own this profile.
+    NotFound:
+      description: No such resource.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: NOT_FOUND
+              message: No such profile.
+    Conflict:
+      description: |
+        A state conflict: handle taken, already has a profile, already decided,
+        asset already recorded, or a mint the chain has not indexed yet.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: The request body is over the endpoint's limit (64 KiB of JSON, or 2 MiB for uploads).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ValidationFailed:
+      description: The body parsed but one or more fields were rejected; `fields` explains which.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: VALIDATION_FAILED
+              message: One or more fields were rejected.
+              fields:
+                - field: handle
+                  reason: TOO_SHORT
+    RateLimited:
+      description: Too many requests from this client in the current window.
+      headers:
+        Retry-After:
+          description: Seconds until the window resets.
+          schema:
+            type: integer
+        x-ratelimit-limit:
+          schema:
+            type: integer
+        x-ratelimit-remaining:
+          schema:
+            type: integer
+            const: 0
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: RATE_LIMITED
+              message: Too many requests. Try again in a moment.
+    ServiceUnavailable:
+      description: Minting is not configured, the price feed is down, or Solana could not be reached.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    BadGateway:
+      description: An upstream (GitHub, Solana) gave an answer this API could not use.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    FieldError:
+      type: object
+      required: [field, reason]
+      properties:
+        field:
+          type: string
+        reason:
+          type: string
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            fields:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldError'
+
+    ProfileKind:
+      type: string
+      enum: [USER, ORG]
+
+    Comm:
+      type: object
+      required: [label, handle]
+      properties:
+        label:
+          type: string
+          maxLength: 24
+        handle:
+          type: string
+          maxLength: 120
+        icon:
+          type: string
+          maxLength: 32
+        tone:
+          type: string
+          maxLength: 24
+        pinned:
+          type: boolean
+
+    ProfileMint:
+      type: object
+      required: [asset, signature, mintedAt, donationLamports, donationCents]
+      properties:
+        asset:
+          type: string
+        signature:
+          type: string
+        mintedAt:
+          type: string
+        donationLamports:
+          type: integer
+        donationCents:
+          type: integer
+
+    Profile:
+      type: object
+      required:
+        - id
+        - handle
+        - kind
+        - displayName
+        - title
+        - bio
+        - seed
+        - joinedOn
+        - comms
+        - bannerConfig
+        - bannerUrl
+        - ogUrl
+        - ownerId
+        - mint
+        - rev
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        handle:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ProfileKind'
+        displayName:
+          type: string
+        title:
+          type: [string, 'null']
+        bio:
+          type: [string, 'null']
+        seed:
+          type: [integer, 'null']
+        joinedOn:
+          type: string
+          format: date
+        comms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comm'
+        bannerConfig:
+          type: [object, 'null']
+          additionalProperties: true
+        bannerUrl:
+          type: [string, 'null']
+        ogUrl:
+          type: [string, 'null']
+        ownerId:
+          type: [string, 'null']
+          description: The owning wallet, public in this response.
+        mint:
+          oneOf:
+            - $ref: '#/components/schemas/ProfileMint'
+            - type: 'null'
+        rev:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ProfileCreate:
+      type: object
+      required: [handle, kind, displayName, joinedOn]
+      properties:
+        handle:
+          type: string
+          description: 4-32 chars, `a-z0-9-`, no edge hyphen, not reserved.
+        kind:
+          $ref: '#/components/schemas/ProfileKind'
+        displayName:
+          type: string
+          maxLength: 80
+        joinedOn:
+          type: string
+          format: date
+        title:
+          type: [string, 'null']
+          maxLength: 48
+        bio:
+          type: [string, 'null']
+          maxLength: 280
+        seed:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483647
+        comms:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/Comm'
+        bannerConfig:
+          type: [object, 'null']
+          additionalProperties: true
+        bannerUrl:
+          type: [string, 'null']
+          maxLength: 512
+        ogUrl:
+          type: [string, 'null']
+          maxLength: 512
+
+    ProfilePatch:
+      type: object
+      description: Any subset of the writable fields; `handle` and `kind` are ignored.
+      properties:
+        displayName:
+          type: string
+          maxLength: 80
+        title:
+          type: [string, 'null']
+          maxLength: 48
+        bio:
+          type: [string, 'null']
+          maxLength: 280
+        seed:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 2147483647
+        joinedOn:
+          type: string
+          format: date
+        comms:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/Comm'
+        bannerConfig:
+          type: [object, 'null']
+          additionalProperties: true
+        bannerUrl:
+          type: [string, 'null']
+          maxLength: 512
+        ogUrl:
+          type: [string, 'null']
+          maxLength: 512
+
+    QuestType:
+      type: string
+      enum: [PROJECT, CONTENT]
+
+    QuestStatus:
+      type: string
+      enum: [IN_PROGRESS, SHIPPED]
+
+    Quest:
+      type: object
+      required:
+        - id
+        - profileId
+        - type
+        - status
+        - title
+        - blurb
+        - stack
+        - link
+        - datedOn
+        - pinned
+        - sort
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        profileId:
+          type: string
+        type:
+          $ref: '#/components/schemas/QuestType'
+        status:
+          $ref: '#/components/schemas/QuestStatus'
+        title:
+          type: string
+        blurb:
+          type: [string, 'null']
+        stack:
+          type: array
+          items:
+            type: string
+        link:
+          type: [string, 'null']
+        datedOn:
+          type: [string, 'null']
+          format: date
+        pinned:
+          type: boolean
+        sort:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    QuestCreate:
+      type: object
+      required: [type, status, title]
+      properties:
+        type:
+          $ref: '#/components/schemas/QuestType'
+        status:
+          $ref: '#/components/schemas/QuestStatus'
+        title:
+          type: string
+          maxLength: 80
+        blurb:
+          type: [string, 'null']
+          maxLength: 200
+        stack:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 24
+        link:
+          type: [string, 'null']
+          maxLength: 512
+          description: No whitespace; only http(s) if a scheme is present.
+        datedOn:
+          type: [string, 'null']
+          format: date
+        pinned:
+          type: boolean
+        sort:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+
+    QuestPatch:
+      type: object
+      description: Any subset of the quest fields.
+      properties:
+        type:
+          $ref: '#/components/schemas/QuestType'
+        status:
+          $ref: '#/components/schemas/QuestStatus'
+        title:
+          type: string
+          maxLength: 80
+        blurb:
+          type: [string, 'null']
+          maxLength: 200
+        stack:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 24
+        link:
+          type: [string, 'null']
+          maxLength: 512
+        datedOn:
+          type: [string, 'null']
+          format: date
+        pinned:
+          type: boolean
+        sort:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+
+    SearchHit:
+      type: object
+      required: [handle, displayName, title, kind, seed]
+      properties:
+        handle:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: [string, 'null']
+        kind:
+          $ref: '#/components/schemas/ProfileKind'
+        seed:
+          type: [integer, 'null']
+
+    SearchResponse:
+      type: object
+      required: [results, total, page, pageSize, pageCount]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHit'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        pageCount:
+          type: integer
+
+    HandleRejection:
+      type: string
+      enum: [TOO_SHORT, TOO_LONG, CHARSET, EDGE_HYPHEN, RESERVED]
+
+    HandleCheck:
+      type: object
+      required: [handle, valid, available]
+      properties:
+        handle:
+          type: string
+        valid:
+          type: boolean
+        reason:
+          $ref: '#/components/schemas/HandleRejection'
+        available:
+          type: boolean
+
+    NonceResponse:
+      type: object
+      required: [nonce, issuedAt]
+      properties:
+        nonce:
+          type: string
+        issuedAt:
+          type: string
+          format: date-time
+
+    VerifyRequest:
+      type: object
+      required: [message, signature]
+      properties:
+        message:
+          type: string
+          maxLength: 1024
+          description: The exact SIWS text that was signed.
+        signature:
+          type: string
+          maxLength: 256
+          description: Base64 of the 64-byte Ed25519 signature.
+
+    VerifyResponse:
+      type: object
+      required: [address, profile]
+      properties:
+        address:
+          type: string
+        profile:
+          oneOf:
+            - $ref: '#/components/schemas/Profile'
+            - type: 'null'
+
+    SessionResponse:
+      type: object
+      required: [address, profile]
+      properties:
+        address:
+          type: string
+        profile:
+          oneOf:
+            - $ref: '#/components/schemas/Profile'
+            - type: 'null'
+
+    PublicMintConfig:
+      type: object
+      required: [cluster, rpcUrl, treasury, collection]
+      properties:
+        cluster:
+          type: string
+          enum: [devnet, mainnet-beta]
+        rpcUrl:
+          type: string
+          format: uri
+          description: The public RPC browsers send through; the server's DAS endpoint is never exposed.
+        treasury:
+          type: string
+        collection:
+          type: [string, 'null']
+
+    DonationTier:
+      type: object
+      required: [cents, label, blurb, lamports]
+      properties:
+        cents:
+          type: integer
+        label:
+          type: string
+        blurb:
+          type: string
+        lamports:
+          type: integer
+
+    MintQuote:
+      type: object
+      required: [config, solUsd, expiresAt, tiers, lamportsPerCent, maxCents]
+      properties:
+        config:
+          $ref: '#/components/schemas/PublicMintConfig'
+        solUsd:
+          type: number
+        expiresAt:
+          type: integer
+          description: Unix seconds; the quote is good for 30 seconds.
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DonationTier'
+        lamportsPerCent:
+          type: number
+        maxCents:
+          type: integer
+
+    MintRequest:
+      type: object
+      description: |
+        `{}` means "look at the chain yourself". A non-empty body must carry all
+        four fields and is checked as one claim.
+      properties:
+        asset:
+          type: string
+        signature:
+          type: string
+        donationCents:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        donationLamports:
+          type: integer
+          minimum: 0
+
+    OrgRequestCreate:
+      allOf:
+        - $ref: '#/components/schemas/ProfileCreate'
+        - type: object
+          required: [contact]
+          properties:
+            contact:
+              type: string
+              maxLength: 160
+            note:
+              type: [string, 'null']
+              maxLength: 500
+
+    OrgRequest:
+      type: object
+      required:
+        - id
+        - handle
+        - contact
+        - note
+        - profile
+        - ownerId
+        - status
+        - decidedAt
+        - decisionNote
+        - profileId
+        - claimedBy
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        handle:
+          type: string
+        contact:
+          type: string
+        note:
+          type: [string, 'null']
+        profile:
+          $ref: '#/components/schemas/ProfileCreate'
+        ownerId:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        decidedAt:
+          type: [string, 'null']
+        decisionNote:
+          type: [string, 'null']
+        profileId:
+          type: [string, 'null']
+        claimedBy:
+          oneOf:
+            - type: object
+              required: [handle, kind, displayName]
+              properties:
+                handle:
+                  type: string
+                kind:
+                  $ref: '#/components/schemas/ProfileKind'
+                displayName:
+                  type: string
+            - type: 'null'
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    EmailUpdate:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: [string, 'null']
+          description: Null or an empty string clears the address.
+
+    EmailResponse:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: [string, 'null']
+
+    GitHubImport:
+      type: object
+      required: [username, displayName, bio, comms]
+      properties:
+        username:
+          type: string
+        displayName:
+          type: string
+        bio:
+          type: [string, 'null']
+        comms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comm'
+
+    AnalyticsEventRequest:
+      type: object
+      required: [handle, kind]
+      properties:
+        handle:
+          type: string
+          maxLength: 64
+        kind:
+          type: string
+          enum: [VIEW, LINK_CLICK]
+        source:
+          type: [string, 'null']
+          maxLength: 2048
+          description: Referrer for a view, outbound URL for a click; only the host is kept.
+
+    AnalyticsSummary:
+      type: object
+      required: [totals, viewsByDay, referrers, links]
+      properties:
+        totals:
+          type: object
+          required: [views, visitors, clicks]
+          properties:
+            views:
+              type: integer
+            visitors:
+              type: integer
+            clicks:
+              type: integer
+        viewsByDay:
+          type: array
+          items:
+            type: object
+            required: [day, views]
+            properties:
+              day:
+                type: string
+              views:
+                type: integer
+        referrers:
+          type: array
+          items:
+            type: object
+            required: [host, views]
+            properties:
+              host:
+                type: string
+              views:
+                type: integer
+        links:
+          type: array
+          items:
+            type: object
+            required: [host, clicks]
+            properties:
+              host:
+                type: string
+              clicks:
+                type: integer
+
+    OembedPayload:
+      type: object
+      required:
+        - version
+        - type
+        - provider_name
+        - provider_url
+        - title
+        - author_name
+        - author_url
+        - html
+        - width
+        - height
+      properties:
+        version:
+          type: string
+          const: '1.0'
+        type:
+          type: string
+          const: rich
+        provider_name:
+          type: string
+          const: Giftro
+        provider_url:
+          type: string
+          format: uri
+        title:
+          type: string
+        author_name:
+          type: string
+        author_url:
+          type: string
+          format: uri
+        html:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+
+    MetadataAttribute:
+      type: object
+      required: [trait_type, value]
+      properties:
+        trait_type:
+          type: string
+        value:
+          type: [string, number]
+
+    MetadataDocument:
+      type: object
+      required: [name, symbol, description, external_url, attributes]
+      properties:
+        name:
+          type: string
+        symbol:
+          type: string
+        description:
+          type: string
+        external_url:
+          type: string
+          format: uri
+        attributes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetadataAttribute'
+        image:
+          type: string
+        properties:
+          type: object
+          additionalProperties: true

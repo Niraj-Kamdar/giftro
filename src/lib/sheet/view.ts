@@ -157,9 +157,18 @@ export function avatarSeed(profile: Pick<Profile, 'seed' | 'handle'>): number {
   return hash >>> 0
 }
 
+/**
+ * The public host the QR code, the card and the share strip all point at.
+ * Taken from Astro's configured `site` so a preview or a future domain does
+ * not silently keep printing giftro.fun into people's shared links.
+ */
+const SITE_HOST = (import.meta.env.SITE ?? 'https://giftro.fun')
+  .replace(/^https?:\/\//, '')
+  .replace(/\/$/, '')
+
 /** What the sheet, the QR code and the share strip all point at. */
-export function profileUrl(handle: string): string {
-  return `giftro.fun/${handle}`
+export function profileUrl(handle: string, origin: string = SITE_HOST): string {
+  return `${origin}/${handle}`
 }
 
 /**

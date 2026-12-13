@@ -271,6 +271,10 @@ describe('profileUrl', () => {
   it('builds the shareable URL the QR code encodes', () => {
     expect(profileUrl('niraj')).toBe('giftro.fun/niraj')
   })
+
+  it('takes an origin, so a preview or another domain does not print giftro.fun', () => {
+    expect(profileUrl('niraj', 'localhost:4321')).toBe('localhost:4321/niraj')
+  })
 })
 
 describe('profileEtag', () => {

@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Giftro v2 is a shareable RPG-character-sheet profile page. A profile (`USER` or
-`ORG`) posts quests and renders as `giftro.dev/<handle>`. The v1 product — a
+`ORG`) posts quests and renders as `giftro.fun/<handle>`. The v1 product — a
 generator for animated typing-effect GIFs — survives as the banner on the sheet,
 and its animation pipeline is still live code (see below).
 

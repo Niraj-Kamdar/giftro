@@ -1,11 +1,10 @@
 # Giftro — Vision
 
-Built by Metasquare Labs. Live at `giftro.dev`; `giftro.net` to be registered as
-a second entry point.
+Built by Metasquare Labs. Live at `giftro.fun`.
 
 ## What Giftro is
 
-A character sheet for a person in web3. One page — `giftro.dev/<handle>` — that
+A character sheet for a person in web3. One page — `giftro.fun/<handle>` — that
 carries who you are, what you're into, where to find you, and what you've done.
 
 It is four things at once, and the framing is what makes it more than any one of

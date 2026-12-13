@@ -26,7 +26,7 @@
     "cf-typegen": "wrangler types",
     "db:migrate": "wrangler d1 migrations apply giftro --local",
     "seed": "wrangler d1 migrations apply giftro --local && wrangler d1 execute giftro --local --file=scripts/seed.sql --yes",
-    "db:migrate:remote": "wrangler d1 migrations apply giftro --remote",
+    "db:migrate:remote": "bun scripts/db-backup.mjs --migrate",
     "db:shell": "wrangler d1 execute giftro --local --command",
     "roadmap": "bun scripts/roadmap-status.mjs",
     "prepare": "husky"

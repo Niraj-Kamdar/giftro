@@ -13,6 +13,9 @@ worker-configuration.d.ts
 # Cloudflare local state (miniflare storage, local D1)
 .wrangler
 
+# D1 exports (production data, written by scripts/db-backup.mjs)
+backups/
+
 # Editor
 .vscode/*
 !.vscode/extensions.json

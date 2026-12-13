@@ -759,10 +759,10 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
       `/<handle>` still renders.
 - [ ] **Re-check auth on the real hostname**: `/app` sign-in sets a host-only
       cookie, `/admin` reaches Access, and `/api/admin/*` is refused without it.
-- [ ] **Take a D1 export before touching the production database**, and know
-      the rollback: flip the cluster back, rebuild, redeploy. An on-chain mint
-      cannot be rolled back, which is why the mint verification comes after the
-      quote and before announcing anything.
+- [ ] **Take a D1 export before touching the production database** (§8), and
+      know the rollback: flip the cluster back, rebuild, redeploy. An on-chain
+      mint cannot be rolled back, which is why the mint verification comes
+      after the quote and before announcing anything.
 
 ---
 
@@ -785,3 +785,31 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
    `cosmic-text` + `tiny-skia`, compare the output against today's PNG, and
    replace `/api/og/:handle.png` only if it looks right. Not urgent; headroom
    is 1067 of 3072 KiB.
+
+---
+
+## 8. Backups before a remote migration
+
+D1 has no rollback. `wrangler d1 migrations apply --remote` rewrites the
+production database in place, and a migration that drops or reshapes a column
+is not undone by deleting its row from `d1_migrations`. So
+`bun run db:migrate:remote` refuses to run unless `backups/` holds a non-empty
+`.sql` export less than 24 hours old.
+
+```bash
+bun scripts/db-backup.mjs      # export the remote database into backups/
+bun run db:migrate:remote      # checks the export, then applies migrations
+```
+
+- `bun scripts/db-backup.mjs --check` checks without exporting or migrating.
+- Exports are named `giftro-<timestamp>.sql` and `backups/` is **gitignored**:
+  an export is production data and must never be committed or pasted around.
+- Both commands need the same authenticated wrangler session a deploy uses.
+- The 24-hour window is `MAX_BACKUP_AGE_MS` in `scripts/db-backup.mjs`. It is a
+  guard against migrating from a stale snapshot, not a retention policy — keep
+  the older exports too.
+- To restore:
+  `bunx wrangler d1 execute giftro --remote --file backups/<file>.sql` (drop
+  `--remote` for the local database), then re-apply migrations. A restore
+  overwrites rows and is a manual operation: the last resort, not the first
+  response to a bad migration.

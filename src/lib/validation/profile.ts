@@ -1,3 +1,4 @@
+import { normalizeComm } from '../comms'
 import { assign, FieldReader, isRecord, type FieldError, type Validated } from './field'
 import { validateHandle } from './handle'
 import { isHttpUrl, isMediaUrl } from './url'
@@ -257,9 +258,19 @@ function readComms(reader: FieldReader, body: unknown): Comm[] | undefined {
     if (handle === undefined) reader.errors.push({ field: `comms[${index}].handle`, reason: 'REQUIRED' })
     if (label === undefined || handle === undefined) return
 
+    // Canonical label and a platform-checked handle. A known network gets its
+    // rule; an unknown one is the user's own and is only trimmed.
+    const normalized = normalizeComm({ label, handle })
+    if (!normalized.ok) {
+      reader.errors.push({
+        field: `comms[${index}].${normalized.problem.field}`,
+        reason: normalized.problem.reason,
+      })
+      return
+    }
+
     comms.push({
-      label,
-      handle,
+      ...normalized.value,
       ...(icon ? { icon } : {}),
       ...(tone ? { tone } : {}),
       ...(pinned ? { pinned } : {}),
@@ -298,6 +309,25 @@ function readAvailability(
     return undefined
   }
   return raw as AvailabilityStatus
+}
+
+/**
+ * A join date is a date that already happened. The ISO read stays in
+ * `FieldReader.isoDate`, so a malformed date keeps its own reason and only a
+ * well-formed one can reach the future check; `YYYY-MM-DD` compares correctly
+ * as a string. UTC is the reference because that is the date the form seeds
+ * and the one the column stores.
+ */
+function readJoinedOn(reader: FieldReader): string | undefined {
+  const value = reader.isoDate('joinedOn')
+  if (value === undefined) return undefined
+
+  const today = new Date().toISOString().slice(0, 10)
+  if (value > today) {
+    reader.errors.push({ field: 'joinedOn', reason: 'FUTURE_DATE' })
+    return undefined
+  }
+  return value
 }
 
 /** Timezone is text with a real-world constraint, so it validates after cleaning. */
@@ -421,7 +451,7 @@ export function parseProfilePatch(body: unknown): Validated<ProfilePatch> {
   assign(patch, 'title', reader.nullableText('title', 48))
   assign(patch, 'bio', reader.nullableText('bio', 280))
   assign(patch, 'seed', reader.nullableInt('seed', 0, 2_147_483_647))
-  assign(patch, 'joinedOn', reader.isoDate('joinedOn'))
+  assign(patch, 'joinedOn', readJoinedOn(reader))
   assign(patch, 'comms', readComms(reader, body))
   assign(patch, 'bannerConfig', reader.jsonObject('bannerConfig', MAX_BANNER_CONFIG_BYTES))
   assign(patch, 'bannerUrl', reader.nullableText('bannerUrl', 512))

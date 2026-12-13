@@ -169,6 +169,115 @@ export function commMark(comm: { label: string; icon?: string }): Mark {
   return stored ?? MARKS.Globe
 }
 
+/* ── Writing a comm ─────────────────────────────────────────────────────── */
+
+/** A refused field, in the same `{ field, reason }` shape the API speaks. */
+export type CommProblem = { field: 'label' | 'handle'; reason: string }
+
+export type CommWrite =
+  | { ok: true; value: { label: string; handle: string } }
+  | { ok: false; problem: CommProblem }
+
+/** GitHub's own rule: alphanumeric, single hyphens inside, at most 39. */
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/
+
+/** X caps a handle at 15 and allows letters, digits and underscore. */
+const X_LOGIN = /^[A-Za-z0-9_]{1,15}$/
+
+/** Telegram: 5–32, letters, digits and underscore. */
+const TELEGRAM_LOGIN = /^[A-Za-z0-9_]{5,32}$/
+
+/**
+ * A site is a URL, or something a browser can be handed as one: a hostname
+ * with a dot, an optional port, path and query. A bare word is not a site
+ * (`commHref` already renders it as text), and a non-http scheme is refused.
+ */
+function isSiteAddress(value: string): boolean {
+  if (/\s/.test(value)) return false
+
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      return new URL(value).hostname.length > 0
+    } catch {
+      return false
+    }
+  }
+
+  // `javascript:` and friends are caught before the bare-host rule, which
+  // would otherwise read `javascript:alert` as a host and a port-ish tail.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return false
+
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?(?:[/?#][^\s]*)?$/i.test(
+    value,
+  )
+}
+
+/** Platforms write their handle with an @; the sheet stores it without. */
+function bareHandle(handle: string): string {
+  return handle.trim().replace(/^@/, '').replace(/\/+$/, '')
+}
+
+/**
+ * Canonical label plus a checked handle for one comm, on the way into the
+ * database.
+ *
+ * A known label is normalised to its row's spelling (`twitter` and `TWITTER`
+ * both become `X`, `EMAIL` becomes `MAIL`) and its handle is checked against
+ * the platform's own rule. An unknown label is the user's own: it is trimmed
+ * and its handle is left alone, because inventing a rule for a network we do
+ * not know would refuse things that used to save.
+ *
+ * The rules are the conservative half of each platform's — charset, length
+ * and whether a site is a URL at all — not "does this account exist", which
+ * would need the network.
+ */
+export function normalizeComm(comm: { label: string; handle: string }): CommWrite {
+  const spec = commSpec(comm.label)
+  const label = spec?.label ?? comm.label.trim()
+  const raw = comm.handle.trim()
+
+  switch (label) {
+    case 'GITHUB': {
+      const handle = bareHandle(raw)
+      if (!GITHUB_LOGIN.test(handle)) {
+        return { ok: false, problem: { field: 'handle', reason: 'INVALID_GITHUB_HANDLE' } }
+      }
+      return { ok: true, value: { label, handle } }
+    }
+
+    case 'X': {
+      const handle = bareHandle(raw)
+      if (!X_LOGIN.test(handle)) {
+        return { ok: false, problem: { field: 'handle', reason: 'INVALID_X_HANDLE' } }
+      }
+      return { ok: true, value: { label, handle } }
+    }
+
+    case 'TELEGRAM': {
+      const handle = bareHandle(raw)
+      if (!TELEGRAM_LOGIN.test(handle)) {
+        return { ok: false, problem: { field: 'handle', reason: 'INVALID_TELEGRAM_HANDLE' } }
+      }
+      return { ok: true, value: { label, handle } }
+    }
+
+    case 'SITE': {
+      if (!isSiteAddress(raw)) {
+        return { ok: false, problem: { field: 'handle', reason: 'INVALID_URL' } }
+      }
+      return { ok: true, value: { label, handle: raw } }
+    }
+
+    // On-chain names are case-insensitive and written lowercase.
+    case 'SNS':
+    case 'ENS':
+      return { ok: true, value: { label, handle: bareHandle(raw).toLowerCase() } }
+
+    default:
+      return { ok: true, value: { label, handle: raw } }
+  }
+}
+
 /** `null` means "render as text, not a link" — see `CommSpec.prefix`. */
 export function commHref(comm: { label: string; handle: string }): string | null {
   const handle = comm.handle.trim()

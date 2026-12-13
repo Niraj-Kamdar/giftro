@@ -55,6 +55,23 @@ describe('parseProfileCreate', () => {
     })
   })
 
+  it('accepts today but refuses a join date in the future', () => {
+    const today = new Date().toISOString().slice(0, 10)
+    expect(parseProfileCreate({ ...validProfile, joinedOn: today }).ok).toBe(true)
+    expect(reasons(parseProfileCreate({ ...validProfile, joinedOn: '2999-01-01' }))).toEqual({
+      joinedOn: 'FUTURE_DATE',
+    })
+  })
+
+  // A malformed date keeps its own reason: telling someone their typo is
+  // "in the future" would send them looking at the calendar instead of the
+  // format.
+  it('does not call a malformed date a future one', () => {
+    expect(reasons(parseProfileCreate({ ...validProfile, joinedOn: '2999-13-01' }))).toEqual({
+      joinedOn: 'EXPECTED_ISO_DATE',
+    })
+  })
+
   it('rejects a body that is not an object', () => {
     expect(parseProfileCreate('niraj').ok).toBe(false)
     expect(parseProfileCreate(null).ok).toBe(false)
@@ -80,6 +97,16 @@ describe('parseProfilePatch', () => {
 
     const omitted = parseProfilePatch({})
     expect(omitted.ok && 'title' in omitted.value).toBe(false)
+  })
+
+  it('refuses a future join date on a patch too', () => {
+    expect(reasons(parseProfilePatch({ joinedOn: '2999-01-01' }))).toEqual({
+      joinedOn: 'FUTURE_DATE',
+    })
+    expect(parseProfilePatch({ joinedOn: '2021-03-01' })).toEqual({
+      ok: true,
+      value: { joinedOn: '2021-03-01' },
+    })
   })
 
   it('ignores attempts to rewrite the handle or kind', () => {

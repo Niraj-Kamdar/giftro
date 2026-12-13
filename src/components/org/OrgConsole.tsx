@@ -13,7 +13,7 @@ import {
   WalletGateSignIn,
 } from '../auth/WalletGate'
 import { Choice, Field, FormError, PrimaryButton, TextArea, TextInput } from '../forms/controls'
-import { ArrowLeft, BadgeCheck, Check, Copy, Loader2, Plus, ScrollText, Trash2, Trophy, Users } from '../icons'
+import { ArrowLeft, BadgeCheck, CalendarDays, Check, Copy, Loader2, Plus, ScrollText, Trash2, Trophy, Users } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { api } from '../../lib/api/client'
 import type {
@@ -24,19 +24,22 @@ import type {
   OrgMember,
 } from '../../lib/db/badge'
 import type { Profile } from '../../lib/db/profile'
+import type { EventWithOrg } from '../../lib/db/event'
 import { BADGE_AURA, BADGE_KINDS, INVITABLE_ORG_ROLES, type BadgeKind, type OrgRole } from '../../lib/validation/badge'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
 import { ACCENT, Chip, Panel, PanelHead, Stat } from '../sheet/ui'
+import { EventPanel } from './EventPanel'
 
 type Access = { handle: string; displayName: string; role: OrgRole; verified: boolean }
 
-type Tab = 'TEMPLATES' | 'ISSUE' | 'ISSUED' | 'TEAM' | 'AUDIT'
+type Tab = 'TEMPLATES' | 'ISSUE' | 'ISSUED' | 'EVENTS' | 'TEAM' | 'AUDIT'
 
 const TABS: readonly { id: Tab; label: string; icon: typeof Trophy }[] = [
   { id: 'TEMPLATES', label: 'TEMPLATES', icon: Trophy },
   { id: 'ISSUE', label: 'ISSUE', icon: Plus },
   { id: 'ISSUED', label: 'ISSUED', icon: BadgeCheck },
+  { id: 'EVENTS', label: 'EVENTS', icon: CalendarDays },
   { id: 'TEAM', label: 'TEAM', icon: Users },
   { id: 'AUDIT', label: 'AUDIT', icon: ScrollText },
 ]
@@ -85,6 +88,7 @@ function Console({ profile }: { profile: Profile }) {
 
   const [templates, setTemplates] = useState<BadgeTemplate[]>([])
   const [issued, setIssued] = useState<IssuedBadge[]>([])
+  const [events, setEvents] = useState<EventWithOrg[]>([])
   const [members, setMembers] = useState<{ ownerId: string | null; members: OrgMember[] } | null>(null)
   const [audit, setAudit] = useState<BadgeAuditEntry[]>([])
   const [refreshKey, setRefreshKey] = useState(0)
@@ -106,20 +110,23 @@ function Console({ profile }: { profile: Profile }) {
       setAccessError('')
       setAccess(accessResult.value)
 
-      const [templateResult, issuedResult, memberResult, auditResult] = await Promise.all([
-        api.get<{ templates: BadgeTemplate[] }>(`/api/org/${profile.handle}/badges/templates`),
-        api.get<{ badges: IssuedBadge[] }>(`/api/org/${profile.handle}/badges`),
-        api.get<{ ownerId: string | null; members: OrgMember[] }>(
-          `/api/org/${profile.handle}/members`,
-        ),
-        api.get<{ entries: BadgeAuditEntry[] }>(`/api/org/${profile.handle}/badges/audit`),
-      ])
+      const [templateResult, issuedResult, memberResult, auditResult, eventResult] =
+        await Promise.all([
+          api.get<{ templates: BadgeTemplate[] }>(`/api/org/${profile.handle}/badges/templates`),
+          api.get<{ badges: IssuedBadge[] }>(`/api/org/${profile.handle}/badges`),
+          api.get<{ ownerId: string | null; members: OrgMember[] }>(
+            `/api/org/${profile.handle}/members`,
+          ),
+          api.get<{ entries: BadgeAuditEntry[] }>(`/api/org/${profile.handle}/badges/audit`),
+          api.get<{ events: EventWithOrg[] }>(`/api/org/${profile.handle}/events`),
+        ])
       if (cancelled) return
 
       if (templateResult.ok) setTemplates(templateResult.value.templates)
       if (issuedResult.ok) setIssued(issuedResult.value.badges)
       if (memberResult.ok) setMembers(memberResult.value)
       if (auditResult.ok) setAudit(auditResult.value.entries)
+      if (eventResult.ok) setEvents(eventResult.value.events)
     }
 
     void load()
@@ -253,6 +260,15 @@ function Console({ profile }: { profile: Profile }) {
 
         {tab === 'ISSUED' && (
           <IssuedPanel handle={profile.handle} badges={issued} canIssue={canIssue} onChanged={refresh} />
+        )}
+
+        {tab === 'EVENTS' && (
+          <EventPanel
+            handle={profile.handle}
+            events={events}
+            canIssue={canIssue}
+            onChanged={refresh}
+          />
         )}
 
         {tab === 'TEAM' && (

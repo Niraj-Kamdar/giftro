@@ -38,6 +38,8 @@ export type AssetVerification =
   | { ok: false; reason: 'WRONG_OWNER' }
   /** Not one of ours: created outside the configured collection. */
   | { ok: false; reason: 'WRONG_COLLECTION' }
+  /** Its permanent metadata URI does not name the record being claimed. */
+  | { ok: false; reason: 'WRONG_METADATA' }
   /** Not soulbound. A transferable asset is not the thing we offered to mint. */
   | { ok: false; reason: 'NOT_SOULBOUND' }
   | { ok: false; reason: 'BURNED' }
@@ -97,6 +99,16 @@ export type VerifyMintedAssetInput = {
   expectedOwner: string
   /** When configured, the asset must be in this collection. */
   expectedCollection: string | null
+  /**
+   * When given, the asset's immutable metadata URI must end at this path.
+   *
+   * Optional because a profile mint's identity is "owned by this wallet", while
+   * a badge mint's is "this badge, not another one the same org issued". The
+   * org controls both ends of the claim, so ownership alone would let it point
+   * badge A at badge B's asset -- and the URI is the one field the minter
+   * cannot rewrite after creation.
+   */
+  expectedMetadataPath?: string
 }
 
 /**
@@ -122,6 +134,13 @@ export async function verifyMintedAsset(
 
   if (!inCollection(asset, input.expectedCollection)) {
     return { ok: false, reason: 'WRONG_COLLECTION' }
+  }
+
+  if (
+    input.expectedMetadataPath !== undefined &&
+    metadataPathOf(asset) !== input.expectedMetadataPath
+  ) {
+    return { ok: false, reason: 'WRONG_METADATA' }
   }
 
   if (!isSoulbound(asset)) return { ok: false, reason: 'NOT_SOULBOUND' }
@@ -265,5 +284,15 @@ function isSoulbound(asset: DasAsset): boolean {
 
   if (!freeze || typeof freeze !== 'object') return false
   const data = (freeze as { data?: { frozen?: unknown } }).data
-  return data?.frozen === true
+  if (data?.frozen !== true) return false
+
+  // Frozen is not enough on its own: a freeze with a live authority can be
+  // thawed by that authority, so it is a loan rather than a soulbound token.
+  // Absent authority is accepted because some indexers simply omit it, and the
+  // frozen state is then the only signal they give; an explicit non-None one
+  // is refused.
+  const authority = (freeze as { authority?: unknown }).authority
+  if (authority === undefined || authority === null || authority === 'None') return true
+  if (typeof authority === 'object') return (authority as { type?: unknown }).type === 'None'
+  return false
 }

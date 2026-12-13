@@ -13,9 +13,11 @@ import {
   WalletGateSignIn,
 } from '../auth/WalletGate'
 import { Choice, Field, FormError, PrimaryButton, TextArea, TextInput } from '../forms/controls'
-import { ArrowLeft, BadgeCheck, CalendarDays, Check, Copy, Loader2, Plus, ScrollText, Trash2, Trophy, Users } from '../icons'
+import { ArrowLeft, BadgeCheck, CalendarDays, Check, Copy, Loader2, Plus, ScrollText, Sparkles, Trash2, Trophy, Users } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { api } from '../../lib/api/client'
+import { badgeMintErrorMessage } from '../../lib/mint/badge'
+import type { PublicMintConfig } from '../../lib/mint/config'
 import type {
   Badge,
   BadgeAuditEntry,
@@ -593,6 +595,13 @@ function TemplatePicker({
 
 /* ── Issued ────────────────────────────────────────────────────────────── */
 
+type BadgeMintTarget = {
+  config: PublicMintConfig
+  metadataPath: string
+  assetName: string
+  recipientWallet: string
+}
+
 function IssuedPanel({
   handle,
   badges,
@@ -605,6 +614,8 @@ function IssuedPanel({
   onChanged: () => void
 }) {
   const [error, setError] = useState('')
+  const [minting, setMinting] = useState<string | null>(null)
+  const { signer } = useWalletSession()
 
   const revoke = async (id: string) => {
     setError('')
@@ -614,6 +625,57 @@ function IssuedPanel({
       return
     }
     onChanged()
+  }
+
+  /**
+   * The org signs and pays; the recipient owns the asset. The transaction
+   * module is imported on the click, exactly like the profile mint dialog, so
+   * an org console visit that never mints never downloads Umi.
+   */
+  const mint = async (badge: IssuedBadge) => {
+    setError('')
+    if (!badge.recipientWallet) {
+      setError('That badge has no recipient wallet to own the asset.')
+      return
+    }
+    if (!signer) {
+      setError('Connect a wallet to sign the mint.')
+      return
+    }
+
+    setMinting(badge.id)
+    try {
+      const target = await api.get<BadgeMintTarget>(
+        `/api/org/${handle}/badges/${badge.id}/mint`,
+      )
+      if (!target.ok) {
+        setError(target.error.message)
+        return
+      }
+
+      const { mintBadgeAsset } = await import('../../lib/mint/badgeTransaction')
+      const outcome = await mintBadgeAsset({
+        config: target.value.config,
+        signer,
+        name: target.value.assetName,
+        uri: `${window.location.origin}${target.value.metadataPath}`,
+        owner: target.value.recipientWallet,
+      })
+
+      const recorded = await api.post<Badge>(
+        `/api/org/${handle}/badges/${badge.id}/mint`,
+        outcome,
+      )
+      if (!recorded.ok) {
+        setError(recorded.error.message)
+        return
+      }
+      onChanged()
+    } catch (error) {
+      setError(badgeMintErrorMessage(error))
+    } finally {
+      setMinting(null)
+    }
   }
 
   return (
@@ -651,7 +713,32 @@ function IssuedPanel({
                 </div>
               </div>
               <Chip accent={STATUS_ACCENT[badge.status]}>{badge.status}</Chip>
+              {badge.disputeStatus === 'OPEN' && <Chip accent="pink">DISPUTED</Chip>}
+              {badge.mintAddress && (
+                <span title={`On-chain: ${badge.mintAddress}`}>
+                  <Chip accent="lavender">ON-CHAIN</Chip>
+                </span>
+              )}
               {badge.claimCode && <CopyButton value={badge.claimCode} />}
+              {canIssue && !badge.mintAddress && badge.status !== 'REVOKED' && (
+                <button
+                  type="button"
+                  onClick={() => void mint(badge)}
+                  disabled={minting !== null || !badge.recipientWallet}
+                  title={
+                    badge.recipientWallet
+                      ? 'Mint this badge on-chain (the org wallet pays)'
+                      : 'No recipient wallet to own the asset'
+                  }
+                  className="cut-sm slab p-1.5 text-white/45 transition enabled:hover:text-aqua-500 disabled:opacity-35"
+                >
+                  {minting === badge.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
               {canIssue && badge.status !== 'REVOKED' && (
                 <button
                   type="button"

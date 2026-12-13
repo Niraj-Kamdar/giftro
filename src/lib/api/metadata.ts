@@ -15,8 +15,10 @@
  */
 
 import { findProfileById, type Profile } from '../db/profile'
+import { findPublicBadgeById, type PublicBadge } from '../db/badge'
 import { listQuestsByProfileId } from '../db/quest'
 import { deriveProgression, profileUrl } from '../sheet/view'
+import { badgeAura } from '../validation/badge'
 import { json, notFound } from './http'
 
 /**
@@ -67,6 +69,57 @@ export async function handleGetMintMetadata(db: D1Database, id: string): Promise
     // that changes what renders — including the quests counted above.
     etag: `"giftro-meta-${profile.id}-${profile.rev}"`,
   })
+}
+
+/**
+ * The JSON a minted badge's `uri` points at.
+ *
+ * Keyed by badge id for the same reason the profile document is: the URI is
+ * permanent while a template can be renamed and a recipient can change their
+ * handle, so neither may appear in the path.
+ *
+ * A disputed badge is still served -- the asset exists and its metadata must
+ * resolve -- but the flag is stated in the attributes and the description,
+ * because a marketplace will not ask our UI what we think of the claim.
+ */
+export async function handleGetBadgeMintMetadata(
+  db: D1Database,
+  id: string,
+): Promise<Response> {
+  const badge = await findPublicBadgeById(db, id)
+  if (!badge) return notFound('badge')
+
+  const body: Record<string, unknown> = {
+    name: badge.name,
+    symbol: 'GIFTRO',
+    description: describeBadge(badge),
+    external_url: `https://giftro.fun/badge/${badge.id}`,
+    attributes: [
+      { trait_type: 'Kind', value: badge.kind },
+      { trait_type: 'Issuer', value: badge.issuerHandle },
+      { trait_type: 'Issuer Verified', value: badge.issuerVerified ? 'Yes' : 'No' },
+      { trait_type: 'Recipient', value: badge.recipientHandle ?? badge.recipientWallet ?? 'Unknown' },
+      { trait_type: 'Issued', value: badge.issuedAt.slice(0, 10) },
+      { trait_type: 'Aura', value: badgeAura(badge.kind) },
+      { trait_type: 'Disputed', value: badge.disputeStatus === 'OPEN' ? 'Yes' : 'No' },
+    ],
+  }
+
+  return json(body, 200, {
+    'cache-control': `public, max-age=${CACHE_SECONDS}`,
+    etag: `"giftro-badge-meta-${badge.id}-${badge.disputeStatus}-${badge.claimedAt ?? ''}"`,
+  })
+}
+
+function describeBadge(badge: PublicBadge): string {
+  const recipient = badge.recipientHandle
+    ? `@${badge.recipientHandle}`
+    : badge.recipientWallet
+      ? badge.recipientWallet
+      : 'an unnamed recipient'
+  const disputed =
+    badge.disputeStatus === 'OPEN' ? ' This claim is currently disputed.' : ''
+  return `${badge.kind} badge issued by @${badge.issuerHandle} to ${recipient} on Giftro.${disputed}`
 }
 
 function describe(profile: Profile, level: number): string {

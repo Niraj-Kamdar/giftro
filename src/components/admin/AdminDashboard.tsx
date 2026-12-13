@@ -15,6 +15,7 @@ import { StatsOverview } from './StatsOverview'
 import { ModerationQueue } from './ModerationQueue'
 import { AuditLog } from './AuditLog'
 import { VouchCycle } from './VouchCycle'
+import { BadgeDisputes } from './BadgeDisputes'
 import { OrgVerification } from '../org/OrgVerification'
 import type { OrgRequest } from '../../lib/db/orgRequest'
 
@@ -23,7 +24,15 @@ const ProfileGrid = lazy(() =>
 )
 
 type Tab =
-  'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS' | 'ORGS' | 'MODERATION' | 'VOUCH' | 'AUDIT'
+  | 'ORG QUEUE'
+  | 'PROFILES'
+  | 'OVERVIEW'
+  | 'BLOGS'
+  | 'ORGS'
+  | 'MODERATION'
+  | 'DISPUTES'
+  | 'VOUCH'
+  | 'AUDIT'
 
 const TABS: readonly Tab[] = [
   'ORG QUEUE',
@@ -32,6 +41,7 @@ const TABS: readonly Tab[] = [
   'BLOGS',
   'ORGS',
   'MODERATION',
+  'DISPUTES',
   'VOUCH',
   'AUDIT',
 ]
@@ -69,6 +79,7 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       {tab === 'BLOGS' && <BlogPosts />}
       {tab === 'ORGS' && <OrgVerification />}
       {tab === 'MODERATION' && <ModerationQueue />}
+      {tab === 'DISPUTES' && <BadgeDisputes />}
       {tab === 'VOUCH' && <VouchCycle />}
       {tab === 'AUDIT' && <AuditLog />}
     </div>

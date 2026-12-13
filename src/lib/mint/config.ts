@@ -108,6 +108,20 @@ export function metadataPath(profileId: string): string {
   return `/api/metadata/${profileId}.json`
 }
 
+/**
+ * The badge equivalent, and keyed the same way: by badge id, never by the
+ * template name or the recipient handle. The URI is baked into the asset at
+ * creation and Core cannot change it afterwards, so anything that can be
+ * renamed or reissued must not appear in it.
+ *
+ * One segment deeper than the profile path on purpose -- a profile id and a
+ * badge id are both opaque strings, and sharing `[id].json.ts` would make the
+ * handler guess which table to read.
+ */
+export function badgeMetadataPath(badgeId: string): string {
+  return `/api/metadata/badge/${badgeId}.json`
+}
+
 function toCluster(raw: string | undefined): Cluster | null {
   return raw === 'devnet' || raw === 'mainnet-beta' ? raw : null
 }

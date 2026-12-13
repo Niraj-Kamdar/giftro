@@ -36,6 +36,12 @@
     "F-073",
     "F-076",
     "F-078",
+    "F-079",
+    "F-080",
+    "F-083",
+    "F-085",
+    "F-086",
+    "F-087",
     "F-088",
     "F-089",
     "F-115",
@@ -131,6 +137,8 @@
     "X-064": "The sitemap now lists /blogs and published posts; /privacy, /terms and other static pages are still missing.",
     "F-074": "The org console shows template, claimed, pending and member counts; claims/views/attendance analytics are not built.",
     "F-146": "Preferences and a durable email outbox exist; nothing sends email because no provider is bound.",
-    "F-077": "X linking is an explicit UNSUPPORTED stub: there is no trustworthy data source yet."
+    "F-077": "X linking is an explicit UNSUPPORTED stub: there is no trustworthy data source yet.",
+    "F-081": "Vote purchases are recorded and quoted and applyPurchase is tested, but no payment route calls it yet.",
+    "F-082": "Vesting storage, provisional Aura and release are implemented; the purchase payment wiring is pending."
   }
 }

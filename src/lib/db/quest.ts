@@ -36,7 +36,7 @@ export type Quest = {
   updatedAt: string
 }
 
-type QuestRow = {
+export type QuestRow = {
   id: string
   profile_id: string
   type: QuestType
@@ -96,8 +96,7 @@ function parseList(raw: string): string[] {
   }
 }
 
-function toQuest(row: QuestRow): Quest {
-
+export function toQuest(row: QuestRow): Quest {
   return {
     id: row.id,
     profileId: row.profile_id,

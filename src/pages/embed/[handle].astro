@@ -12,8 +12,7 @@ export const prerender = false
 import { env } from 'cloudflare:workers'
 import Base from '../../layouts/Base.astro'
 import { EmbedSheet } from '../../components/embed/EmbedSheet'
-import { findProfileByHandle } from '../../lib/db/profile'
-import { listPublicQuestsByProfileId } from '../../lib/db/quest'
+import { findProfileWithQuestsByHandle } from '../../lib/db/profile'
 import { normalizeHandle, validateHandle } from '../../lib/validation/handle'
 
 const requested = Astro.params.handle ?? ''
@@ -24,8 +23,10 @@ if (requested !== handle && validateHandle(handle).ok) {
   return Astro.redirect(`/embed/${handle}`, 301)
 }
 
-const profile = await findProfileByHandle(env.DB, handle)
-const quests = profile ? await listPublicQuestsByProfileId(env.DB, profile.id) : []
+// Profile and public quests in one D1 round trip, same as the full sheet.
+const sheet = await findProfileWithQuestsByHandle(env.DB, handle, { publicOnly: true })
+const profile = sheet?.profile ?? null
+const quests = sheet?.quests ?? []
 
 Astro.response.headers.set('x-robots-tag', 'noindex')
 if (!profile) Astro.response.status = 404

@@ -7,6 +7,7 @@ import type {
   ProfileSection,
 } from '../validation/profile'
 import { escapeLike } from './search'
+import { toQuest, type Quest, type QuestRow } from './quest'
 
 /**
  * The on-chain half of a profile, present only once it has been minted.
@@ -219,6 +220,59 @@ export async function findProfileByHandle(
 export async function findProfileById(db: D1Database, id: string): Promise<Profile | null> {
   const row = await db.prepare('SELECT * FROM profile WHERE id = ?').bind(id).first<ProfileRow>()
   return row ? toProfile(row) : null
+}
+
+export type ProfileWithQuests = { profile: Profile; quests: Quest[] }
+
+/**
+ * The sheet read: a profile and its quests in **one** D1 round trip.
+ *
+ * Awaiting `findProfileByHandle` and then `listQuestsByProfileId` is two
+ * sequential round trips, and the second cannot start until the first answers
+ * because it needs the profile id. The quest statement below looks the profile
+ * up by handle itself, so the two are independent and can go out together in a
+ * single `batch()`: D1 sends one request and returns both result sets in order.
+ *
+ * `publicOnly` is the embed/OG variant -- the same filter
+ * `listPublicQuestsByProfileId` applies, kept as SQL for the same reason. The
+ * sheet itself wants every quest, because it also needs to know whether one is
+ * scheduled (the ETag) and only filters for display afterwards.
+ *
+ * A missing profile is `null`, never a profile with no quests.
+ */
+export async function findProfileWithQuestsByHandle(
+  db: D1Database,
+  handle: string,
+  { publicOnly = false, now = new Date().toISOString() }: { publicOnly?: boolean; now?: string } = {},
+): Promise<ProfileWithQuests | null> {
+  const questSql = publicOnly
+    ? `SELECT * FROM quest
+        WHERE profile_id = (SELECT id FROM profile WHERE handle = ?)
+          AND draft = 0
+          AND visibility = 'PUBLIC'
+          AND (publish_at IS NULL OR publish_at <= ?)
+        ORDER BY pinned DESC, sort, created_at`
+    : `SELECT * FROM quest
+        WHERE profile_id = (SELECT id FROM profile WHERE handle = ?)
+        ORDER BY pinned DESC, sort, created_at`
+
+  const profileStatement = db.prepare('SELECT * FROM profile WHERE handle = ?').bind(handle)
+  const questStatement = publicOnly
+    ? db.prepare(questSql).bind(handle, now)
+    : db.prepare(questSql).bind(handle)
+
+  const [profileResult, questResult] = await db.batch<ProfileRow | QuestRow>([
+    profileStatement,
+    questStatement,
+  ])
+
+  const profileRow = (profileResult.results as ProfileRow[])[0]
+  if (!profileRow) return null
+
+  return {
+    profile: toProfile(profileRow),
+    quests: (questResult.results as QuestRow[]).map(toQuest),
+  }
 }
 
 /**

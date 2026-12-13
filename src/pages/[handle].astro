@@ -8,9 +8,8 @@ import { env } from 'cloudflare:workers'
 import Base from '../layouts/Base.astro'
 import { Sheet } from '../components/sheet/Sheet'
 import Unclaimed from '../components/Unclaimed.astro'
-import { findProfileByHandle } from '../lib/db/profile'
+import { findProfileWithQuestsByHandle } from '../lib/db/profile'
 import { findAliasTarget } from '../lib/db/account'
-import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
 import { ledgerAuraByProfile } from '../lib/db/auraLedger'
@@ -30,7 +29,10 @@ if (requested !== handle && validateHandle(handle).ok) {
   return Astro.redirect(`/${handle}`, 301)
 }
 
-const profile = await findProfileByHandle(env.DB, handle)
+// One D1 round trip for the profile and its quests: the quest statement
+// resolves the profile by handle itself, so the two go out as one batch.
+const sheet = await findProfileWithQuestsByHandle(env.DB, handle)
+const profile = sheet?.profile ?? null
 
 // F-032: a renamed profile's old URL keeps working. Checked only on a miss, so
 // a live profile always wins over an alias, and 301 because the move is
@@ -54,7 +56,7 @@ const CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=60, stale-wh
 // F-009, F-011: the sheet shows what is published. The full list is read once
 // here because the page also needs to know whether anything is scheduled --
 // the ETag cannot answer that, and a second query would.
-const allQuests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+const allQuests = sheet?.quests ?? []
 const quests = publicQuests(allQuests)
 // Folded into the ETag, not just the cache header: after a scheduled quest
 // fires the page changes with no write, so the tag has to stop matching.

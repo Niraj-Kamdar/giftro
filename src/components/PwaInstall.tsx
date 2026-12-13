@@ -8,7 +8,7 @@
 // there rather than showing an install that cannot happen.
 
 import { useEffect, useState } from 'react'
-import { Download } from '../icons'
+import { Download } from './icons'
 
 /** Not in the DOM lib: the event exists only in browsers that support it. */
 interface BeforeInstallPromptEvent extends Event {

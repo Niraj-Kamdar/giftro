@@ -7,7 +7,7 @@
 // the build to render.
 
 import { useMemo } from 'react'
-import { ArrowRight, ArrowUpRight, Search, User } from '../icons'
+import { ArrowRight, ArrowUpRight, Search, User } from './icons'
 import {
   shareDestinations,
   type SharedInput,

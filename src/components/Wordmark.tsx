@@ -24,7 +24,7 @@ export function Wordmark({
   return (
     <span className={`flex items-center gap-2.5 ${className}`}>
       <img
-        src="/vp.svg"
+        src="/giftro.svg"
         alt=""
         aria-hidden
         width={20}

@@ -65,7 +65,7 @@ const DISPLAY = 'Chakra Petch'
 const DATA = 'JetBrains Mono'
 
 /** The original Giftro mark, drawn from the same file the favicon uses. */
-const LOGO_SRC = '/vp.svg'
+const LOGO_SRC = '/giftro.svg'
 
 let logo: HTMLImageElement | null = null
 

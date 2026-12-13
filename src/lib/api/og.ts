@@ -16,14 +16,57 @@
  */
 
 import { ImageResponse } from 'workers-og'
-import { findProfileByHandle } from '../db/profile'
+import { findProfileByHandle, type Profile } from '../db/profile'
 import { listPublicQuestsByProfileId } from '../db/quest'
 import { ogCard, OG_HEIGHT, OG_WIDTH } from '../sheet/ogCard'
 import { notFound } from './http'
 
 export type FetchAsset = (url: string | URL) => Promise<Response>
 
-const CACHE_CONTROL = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+/**
+ * The browser may keep it five minutes, the edge an hour, and the edge may
+ * keep serving the old card for a day while it fetches a new one. A card is
+ * keyed by `rev`, so "old" means "one edit behind", never wrong forever.
+ */
+const CACHE_CONTROL = 'public, max-age=300'
+const CDN_CACHE_CONTROL = 'public, max-age=3600, stale-while-revalidate=86400'
+
+/**
+ * The version stamp, same convention as the sheet and metadata routes.
+ *
+ * Strong rather than weak: the bytes are a pure function of the profile and
+ * its quests, and a byte-range or a cache is allowed to rely on that.
+ */
+export function ogEtag(profile: Pick<Profile, 'handle' | 'rev'>): string {
+  return `"og-${profile.handle}-${profile.rev}"`
+}
+
+/**
+ * Headers the 200 and the 304 both carry.
+ *
+ * `Cache-Control` is spelled with that exact casing because `workers-og` merges
+ * its own default header object with a plain spread: a differently-cased key
+ * appends a second `Cache-Control` instead of replacing the default
+ * (`public, immutable, max-age=31536000`), and the CDN would then pin the first
+ * card it ever saw for a year. The CDN-specific header makes the edge policy
+ * independent of that generic one.
+ */
+export function ogCacheHeaders(etag: string): Record<string, string> {
+  return {
+    ETag: etag,
+    'Cache-Control': CACHE_CONTROL,
+    'Cloudflare-CDN-Cache-Control': CDN_CACHE_CONTROL,
+  }
+}
+
+/**
+ * The conditional-request half, pure so it is testable without rendering a
+ * PNG. Returns null when the tag does not match and the caller should render.
+ */
+export function ogNotModified(request: Request, etag: string): Response | null {
+  if (request.headers.get('if-none-match') !== etag) return null
+  return new Response(null, { status: 304, headers: ogCacheHeaders(etag) })
+}
 
 const FONT_FILES = [
   { name: 'Chakra Petch', weight: 400 as const, path: '/fonts/ChakraPetch-Regular.ttf' },
@@ -64,10 +107,9 @@ export async function handleGetOgImage(
   // Same `rev`-keyed convention `[handle].astro` and `metadata.ts` use — this
   // stays consistent with the codebase's cache-invalidation approach rather
   // than inventing a new one.
-  const etag = `"og-${profile.handle}-${profile.rev}"`
-  if (request.headers.get('if-none-match') === etag) {
-    return new Response(null, { status: 304, headers: { ETag: etag, 'Cache-Control': CACHE_CONTROL } })
-  }
+  const etag = ogEtag(profile)
+  const notModified = ogNotModified(request, etag)
+  if (notModified) return notModified
 
   const quests = await listPublicQuestsByProfileId(db, profile.id)
   const origin = new URL(request.url).origin
@@ -77,10 +119,7 @@ export async function handleGetOgImage(
     width: OG_WIDTH,
     height: OG_HEIGHT,
     fonts,
-    // `workers-og` sets its own default `Cache-Control` internally and merges
-    // this object in with a plain spread rather than `Headers`, so the key has
-    // to match that exact casing — a differently-cased key doesn't override it,
-    // it appends a second `Cache-Control` header instead.
-    headers: { ETag: etag, 'Cache-Control': CACHE_CONTROL },
+    // See `ogCacheHeaders` for why the casing of `Cache-Control` matters here.
+    headers: ogCacheHeaders(etag),
   })
 }

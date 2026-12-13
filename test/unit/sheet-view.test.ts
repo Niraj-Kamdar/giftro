@@ -14,6 +14,7 @@ import {
   questDateLabel,
   questHref,
   questXp,
+  questAuraTotal,
   statusLabel,
   XP_PER_LEVEL,
 } from '../../src/lib/sheet/view'
@@ -59,6 +60,32 @@ describe('deriveProgression', () => {
     expect(withQuest.level).toBe(1)
     expect(withBadge.totalXp).toBe(withQuest.totalXp + 500)
     expect(withBadge.level).toBe(2)
+  })
+
+  it('counts linked-account Aura toward the level too', () => {
+    const withBase = deriveProgression([], 0, 500)
+
+    expect(withBase.totalXp).toBe(500)
+    expect(withBase.level).toBe(1)
+
+    const withEverything = deriveProgression([], 300, 700)
+    expect(withEverything.totalXp).toBe(1000)
+    expect(withEverything.level).toBe(2)
+  })
+
+  it('keeps callers that know nothing about Aura unchanged', () => {
+    const quests = [quest({ type: 'PROJECT' }), quest({ type: 'CONTENT' })]
+
+    expect(deriveProgression(quests)).toEqual(deriveProgression(quests, 0, 0))
+  })
+
+  it('sums quest Aura independently of pinning', () => {
+    expect(
+      questAuraTotal([
+        quest({ type: 'PROJECT', pinned: true }),
+        quest({ type: 'CONTENT', pinned: false }),
+      ]),
+    ).toBe(800)
   })
 
   it('levels up once total XP crosses the threshold', () => {

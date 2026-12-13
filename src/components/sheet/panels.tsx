@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Plus,
   ScrollText,
+  Sparkles,
   TrendingUp,
   Zap,
   Icon,
@@ -14,6 +15,7 @@ import {
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import type { QuestStatus, QuestType } from '../../lib/validation/quest'
+import { auraBreakdown } from '../../lib/aura/score'
 import { MintButton } from '../mint/MintLauncher'
 import {
   avatarSeed,
@@ -184,6 +186,69 @@ export function ProgressionStrip({
           Aura comes from what you post and what an org issues you. Pinning is
           curation — hiding a quest doesn't deflate your level.
         </p>
+      </div>
+    </Panel>
+  )
+}
+
+/* ── 02b · AURA BREAKDOWN — every source, including the one not live ────── */
+
+/**
+ * The sum the level meter uses, itemised. Vouches are listed and marked NOT
+ * LIVE rather than hidden: the vouch cycle is a later phase, and a row that
+ * says so is more honest than a panel that pretends Aura has three sources.
+ */
+export function AuraPanel({
+  baseAura = 0,
+  questAura = 0,
+  badgeAura = 0,
+}: {
+  baseAura?: number
+  questAura?: number
+  badgeAura?: number
+}) {
+  const breakdown = auraBreakdown({ baseAura, questAura, badgeAura })
+
+  return (
+    <Panel className="lg:col-span-8" accent="lavender" delay={230} bodyClass="flex h-full flex-col">
+      <PanelHead
+        icon={<Sparkles className="h-3.5 w-3.5" />}
+        title="AURA BREAKDOWN"
+        meta={`${breakdown.total.toLocaleString()} TOTAL`}
+        accent="lavender"
+      />
+
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        {breakdown.sources.map((source) => (
+          <div
+            key={source.key}
+            className="flex items-center justify-between gap-3 border-b border-white/8 pb-2 last:border-0 last:pb-0"
+          >
+            <div className="min-w-0">
+              <div className="font-display text-[10px] tracking-[0.2em] text-white/80">
+                {source.label}
+              </div>
+              <div className="font-data text-[10px] text-white/55">{source.note}</div>
+            </div>
+            {source.live ? (
+              <span className="shrink-0 font-data text-sm text-lavender-500">
+                +{(source.value ?? 0).toLocaleString()}
+              </span>
+            ) : (
+              <span className="cut-sm shrink-0 border border-white/12 bg-black/30 px-2 py-1 font-display text-[9px] tracking-[0.18em] text-white/55">
+                NOT LIVE
+              </span>
+            )}
+          </div>
+        ))}
+
+        <a
+          href="/methodology"
+          className="mt-auto flex items-center gap-1.5 pt-2 font-data text-[10px] text-white/55 transition hover:text-white/80"
+        >
+          HOW EVERY NUMBER IS COUNTED
+          <ArrowUpRight className="h-3 w-3" />
+        </a>
       </div>
     </Panel>
   )

@@ -8,7 +8,7 @@ import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { deriveProgression, pinnedQuests } from '../../lib/sheet/view'
 import { expectNoA11yViolations } from '../../../test/setup/axe'
-import { BadgeWall, IdentityBlock, ProgressionStrip, QuestCard, QuestLog } from './panels'
+import { BadgeWall, AuraPanel, IdentityBlock, ProgressionStrip, QuestCard, QuestLog } from './panels'
 
 const FIXED = '2026-08-01T00:00:00.000Z'
 
@@ -154,6 +154,21 @@ describe('IdentityBlock', () => {
     expect(screen.getByText('demo_dev')).toBeTruthy()
     expect(screen.getByText('demo-dev')).toBeTruthy()
     expect(screen.getByRole('button', { name: /copy link/i })).toBeTruthy()
+  })
+})
+
+describe('AuraPanel', () => {
+  it('itemises every source and marks vouches as not live', () => {
+    render(<AuraPanel baseAura={700} questAura={1000} badgeAura={250} />)
+
+    expect(screen.getByText('1,950 TOTAL')).toBeTruthy()
+    expect(screen.getByText('+700')).toBeTruthy()
+    expect(screen.getByText('+1,000')).toBeTruthy()
+    expect(screen.getByText('+250')).toBeTruthy()
+    expect(screen.getByText('NOT LIVE')).toBeTruthy()
+    expect(
+      screen.getByRole('link', { name: /how every number is counted/i }).getAttribute('href'),
+    ).toBe('/methodology')
   })
 })
 

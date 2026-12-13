@@ -11,6 +11,7 @@
 
 import { defineMiddleware } from 'astro:middleware'
 import { adminGate } from './lib/auth/adminGate'
+import { apiErrorResponse } from './lib/api/http'
 import { applySecurityHeaders } from './lib/security/headers'
 import { enforceRateLimit, rateLimitBucketFor } from './lib/security/rateLimit'
 
@@ -18,7 +19,18 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
   // Every response leaves through here, including the refusals below and the
   // redirects a page returns, so the security headers are applied once rather
   // than per route.
-  const response = await handleRequest(request, url, next)
+  let response: Response
+  try {
+    response = await handleRequest(request, url, next)
+  } catch (error) {
+    // An API caller gets the envelope with a generic message; the error
+    // itself (which may name SQL) goes to the platform log only. A page keeps
+    // Astro's own error handling.
+    const refusal = apiErrorResponse(url.pathname)
+    if (!refusal) throw error
+    console.error(`[api] unhandled error on ${url.pathname}`, error)
+    response = refusal
+  }
   return applySecurityHeaders(response, { dev: import.meta.env.DEV, prod: import.meta.env.PROD })
 })
 

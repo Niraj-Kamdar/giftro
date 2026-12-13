@@ -29,6 +29,8 @@ export type ApiErrorCode =
   | 'RATE_LIMITED'
   /** The request body itself is over the size an endpoint accepts. */
   | 'PAYLOAD_TOO_LARGE'
+  /** An uncaught failure. The detail is in the logs, never in this response. */
+  | 'INTERNAL'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 
@@ -49,13 +51,25 @@ export function apiError(
   return json({ error: { code, message, ...(fields ? { fields } : {}) } }, status, headers)
 }
 
-export const notFound = (what: string) =>
-  apiError(404, 'NOT_FOUND', `No such ${what}.`)
+export const notFound = (what: string) => apiError(404, 'NOT_FOUND', `No such ${what}.`)
 
 export const invalidBody = (fields: FieldError[]) =>
   apiError(422, 'VALIDATION_FAILED', 'One or more fields were rejected.', fields)
 
 export const noContent = () => new Response(null, { status: 204 })
+
+/**
+ * The last-resort answer for an uncaught failure in an API route.
+ *
+ * It takes only the path, deliberately: there is no parameter through which a
+ * D1 error (which names SQL), a stack trace or any other internal detail could
+ * reach the body. The caller logs the actual error. `null` means the path is a
+ * page, where Astro's own 500 page is the right answer.
+ */
+export function apiErrorResponse(pathname: string): Response | null {
+  if (pathname !== '/api' && !pathname.startsWith('/api/')) return null
+  return apiError(500, 'INTERNAL', 'Something went wrong on our end. Try again.')
+}
 
 /**
  * The largest request body any endpoint accepts. A profile create is the

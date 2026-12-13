@@ -25,13 +25,16 @@ import {
   LogOut,
   Mail,
   Pencil,
+  Plus,
   Save,
   Share2,
   Sparkles,
+  Terminal,
   Trash2,
   User,
   Wallet,
   X,
+  Zap,
 } from '../icons'
 import { Avatar } from '../sheet/avatar'
 import { Wordmark } from '../Wordmark'
@@ -491,6 +494,8 @@ export function Settings({
               </a>
             </Section>
 
+            <DeveloperSection />
+
             <Section
               title="DANGER ZONE"
               tone="danger"
@@ -604,6 +609,378 @@ export function Settings({
         </div>
       </main>
     </div>
+  )
+}
+
+/* ── Developer surface: API keys and webhooks (F-115 … F-118, F-122, F-125) ── */
+
+const WEBHOOK_EVENT_OPTIONS = ['badge.issued', 'profile.updated'] as const
+
+type ApiKeyRow = {
+  id: string
+  name: string
+  prefix: string
+  scopes: string[]
+  lastUsedAt: string | null
+  createdAt: string
+  revokedAt: string | null
+}
+
+type WebhookRow = {
+  id: string
+  url: string
+  events: string[]
+  active: boolean
+  createdAt: string
+}
+
+const shortDate = (iso: string | null): string =>
+  iso ? (formatMonth(iso.slice(0, 10)) ?? iso.slice(0, 10)) : 'never'
+
+/**
+ * Keys and webhooks, both managed by the session cookie (a key must never be
+ * able to mint another key). The one secret each create returns is held in
+ * component state only: never localStorage, never the URL.
+ */
+function DeveloperSection() {
+  const [keys, setKeys] = useState<ApiKeyRow[] | null>(null)
+  const [keyName, setKeyName] = useState('')
+  const [createdKey, setCreatedKey] = useState<string | null>(null)
+
+  const [webhooks, setWebhooks] = useState<WebhookRow[] | null>(null)
+  const [webhookUrl, setWebhookUrl] = useState('')
+  const [webhookEvents, setWebhookEvents] = useState<string[]>([...WEBHOOK_EVENT_OPTIONS])
+  const [createdSecret, setCreatedSecret] = useState<string | null>(null)
+
+  const [busy, setBusy] = useState<string | null>('load')
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const [keyResult, webhookResult] = await Promise.all([
+        api.get<{ keys: ApiKeyRow[] }>('/api/v1/api-keys'),
+        api.get<{ webhooks: WebhookRow[] }>('/api/v1/webhooks'),
+      ])
+      if (cancelled) return
+      setBusy(null)
+      if (keyResult.ok) setKeys(keyResult.value.keys)
+      else setError(keyResult.error.message)
+      if (webhookResult.ok) setWebhooks(webhookResult.value.webhooks)
+      else setError(webhookResult.error.message)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const copy = (what: string, value: string) => {
+    void navigator.clipboard.writeText(value).then(
+      () => {
+        setCopied(what)
+        window.setTimeout(() => setCopied(null), 1600)
+      },
+      () => {},
+    )
+  }
+
+  const createKey = async () => {
+    setBusy('key')
+    setError('')
+    const result = await api.post<{ key: string; apiKey: ApiKeyRow }>('/api/v1/api-keys', {
+      name: keyName.trim(),
+    })
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setCreatedKey(result.value.key)
+    setKeys((current) => [result.value.apiKey, ...(current ?? [])])
+    setKeyName('')
+  }
+
+  const revokeKey = async (id: string) => {
+    setBusy(id)
+    setError('')
+    const result = await api.delete(`/api/v1/api-keys/${encodeURIComponent(id)}`)
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setKeys(
+      (current) =>
+        current?.map((key) =>
+          key.id === id ? { ...key, revokedAt: new Date().toISOString() } : key,
+        ) ?? null,
+    )
+  }
+
+  const createWebhook = async () => {
+    setBusy('webhook')
+    setError('')
+    const result = await api.post<{ webhook: WebhookRow; secret: string }>('/api/v1/webhooks', {
+      url: webhookUrl.trim(),
+      events: webhookEvents,
+    })
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setCreatedSecret(result.value.secret)
+    setWebhooks((current) => [result.value.webhook, ...(current ?? [])])
+    setWebhookUrl('')
+  }
+
+  const removeWebhook = async (id: string) => {
+    setBusy(id)
+    setError('')
+    const result = await api.delete(`/api/v1/webhooks/${encodeURIComponent(id)}`)
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setWebhooks((current) => current?.filter((webhook) => webhook.id !== id) ?? null)
+  }
+
+  const toggleEvent = (event: string) => {
+    setWebhookEvents((current) =>
+      current.includes(event) ? current.filter((entry) => entry !== event) : [...current, event],
+    )
+  }
+
+  return (
+    <Section
+      title="DEVELOPER"
+      icon={<Terminal className="h-3 w-3" />}
+      blurb="API keys read the public directory at /api/v1. Webhooks push this profile's events to your own endpoint. Both belong to this wallet; a key can never create another key."
+    >
+      {error && (
+        <div className="mb-4">
+          <FormError message={error} />
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="font-display text-[10px] tracking-[0.18em] text-white/80">API KEYS</span>
+          <span className="flex-1" />
+          {busy === 'load' && <Loader2 className="h-3.5 w-3.5 animate-spin text-white/55" />}
+        </div>
+
+        {keys === null ? (
+          <p className="font-data text-[10px] text-white/55">loading keys</p>
+        ) : keys.length === 0 ? (
+          <p className="font-data text-[10px] leading-relaxed text-white/55">
+            No keys yet. A key reads profiles, badges, orgs and search.
+          </p>
+        ) : (
+          keys.map((key) => (
+            <div key={key.id} className="cut-sm border border-white/10 bg-black/30 p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-[10px] tracking-[0.16em] text-white/80">
+                  {key.name}
+                </span>
+                <span className="font-data text-[10px] text-white/55">
+                  gft_{key.prefix}…
+                </span>
+                <span className="flex-1" />
+                {key.revokedAt ? (
+                  <span className="font-display text-[9px] tracking-[0.18em] text-pink-500">
+                    REVOKED
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void revokeKey(key.id)}
+                    disabled={busy !== null}
+                    className="cut-sm flex items-center gap-1 border border-pink-500/30 px-2 py-1 font-display text-[9px] tracking-[0.14em] text-pink-500 transition enabled:hover:bg-pink-500/10 disabled:opacity-40"
+                  >
+                    {busy === key.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3 w-3" />
+                    )}
+                    REVOKE
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 font-data text-[10px] text-white/55">
+                {key.scopes.join(' · ')} · created {shortDate(key.createdAt)} · last used{' '}
+                {shortDate(key.lastUsedAt)}
+              </p>
+            </div>
+          ))
+        )}
+
+        {createdKey && (
+          <div className="cut-sm border border-banana-500/30 bg-banana-500/[0.04] p-2.5">
+            <p className="font-data text-[10px] leading-relaxed text-banana-500">
+              Copy this key now. It is shown once; only a hash is stored.
+            </p>
+            <button
+              type="button"
+              onClick={() => copy('key', createdKey)}
+              className="cut-sm mt-1.5 flex w-full items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-2 text-left transition hover:border-white/25"
+            >
+              <span className="min-w-0 flex-1 break-all font-data text-[11px] text-white/70">
+                {createdKey}
+              </span>
+              {copied === 'key' ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0 text-white/55" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatedKey(null)}
+              className="mt-2 font-display text-[9px] tracking-[0.18em] text-white/55 transition hover:text-white"
+            >
+              DISMISS
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Field label="NEW KEY NAME" hint="e.g. ci or partner-dashboard">
+              <TextInput
+                value={keyName}
+                onChange={setKeyName}
+                placeholder="my integration"
+                maxLength={60}
+              />
+            </Field>
+          </div>
+          <PrimaryButton
+            onClick={() => void createKey()}
+            disabled={busy !== null || !keyName.trim()}
+          >
+            {busy === 'key' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            CREATE KEY
+          </PrimaryButton>
+        </div>
+      </div>
+
+      <div className="mt-5 space-y-2 border-t border-white/8 pt-4">
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5 font-display text-[10px] tracking-[0.18em] text-white/80">
+            <Zap className="h-3 w-3" /> WEBHOOKS
+          </span>
+          <span className="flex-1" />
+        </div>
+
+        {webhooks === null ? (
+          <p className="font-data text-[10px] text-white/55">loading webhooks</p>
+        ) : webhooks.length === 0 ? (
+          <p className="font-data text-[10px] leading-relaxed text-white/55">
+            No webhooks yet. Deliveries are signed with HMAC-SHA256 over the
+            timestamp and the raw body.
+          </p>
+        ) : (
+          webhooks.map((webhook) => (
+            <div key={webhook.id} className="cut-sm border border-white/10 bg-black/30 p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 truncate font-data text-[10px] text-white/70">
+                  {webhook.url}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void removeWebhook(webhook.id)}
+                  disabled={busy !== null}
+                  className="cut-sm flex items-center gap-1 border border-white/10 px-2 py-1 font-display text-[9px] tracking-[0.14em] text-white/60 transition enabled:hover:text-pink-500 disabled:opacity-40"
+                >
+                  {busy === webhook.id ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3 w-3" />
+                  )}
+                  REMOVE
+                </button>
+              </div>
+              <p className="mt-1 font-data text-[10px] text-white/55">
+                {webhook.events.join(' · ')} · added {shortDate(webhook.createdAt)}
+              </p>
+            </div>
+          ))
+        )}
+
+        {createdSecret && (
+          <div className="cut-sm border border-banana-500/30 bg-banana-500/[0.04] p-2.5">
+            <p className="font-data text-[10px] leading-relaxed text-banana-500">
+              Signing secret. Copy it now; it is shown once and never listed again.
+            </p>
+            <button
+              type="button"
+              onClick={() => copy('secret', createdSecret)}
+              className="cut-sm mt-1.5 flex w-full items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-2 text-left transition hover:border-white/25"
+            >
+              <span className="min-w-0 flex-1 break-all font-data text-[11px] text-white/70">
+                {createdSecret}
+              </span>
+              {copied === 'secret' ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0 text-white/55" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatedSecret(null)}
+              className="mt-2 font-display text-[9px] tracking-[0.18em] text-white/55 transition hover:text-white"
+            >
+              DISMISS
+            </button>
+          </div>
+        )}
+
+        <Field label="ENDPOINT URL" hint="https, no loopback">
+          <TextInput
+            value={webhookUrl}
+            onChange={setWebhookUrl}
+            placeholder="https://example.com/giftro/webhook"
+            maxLength={2048}
+          />
+        </Field>
+        <div className="flex flex-wrap items-center gap-2">
+          {WEBHOOK_EVENT_OPTIONS.map((event) => (
+            <button
+              key={event}
+              type="button"
+              onClick={() => toggleEvent(event)}
+              className={`cut-sm border px-2 py-1 font-data text-[10px] transition ${
+                webhookEvents.includes(event)
+                  ? 'border-aqua-500/40 bg-aqua-500/10 text-aqua-500'
+                  : 'border-white/10 bg-black/30 text-white/55 hover:text-white/80'
+              }`}
+            >
+              {event}
+            </button>
+          ))}
+          <span className="flex-1" />
+          <SecondaryButton
+            onClick={() => void createWebhook()}
+            disabled={busy !== null || !webhookUrl.trim() || webhookEvents.length === 0}
+          >
+            {busy === 'webhook' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            ADD WEBHOOK
+          </SecondaryButton>
+        </div>
+      </div>
+    </Section>
   )
 }
 

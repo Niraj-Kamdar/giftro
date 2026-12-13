@@ -24,6 +24,7 @@ const status = JSON.parse(readFileSync(STATUS, 'utf8'))
 const done = new Set(status.done ?? [])
 const inProgress = new Set(status.in_progress ?? [])
 const blocked = status.blocked ?? {}
+const partial = status.partial ?? {}
 
 const plannedSet = new Set(planned)
 if (plannedSet.size !== planned.length) {
@@ -32,13 +33,15 @@ if (plannedSet.size !== planned.length) {
   process.exit(1)
 }
 
-const unknown = [...done, ...inProgress, ...Object.keys(blocked)].filter((id) => !plannedSet.has(id))
+const unknown = [...done, ...inProgress, ...Object.keys(blocked), ...Object.keys(partial)].filter(
+  (id) => !plannedSet.has(id),
+)
 if (unknown.length > 0) {
   console.error(`status references IDs that are not in roadmap.md: ${unknown.join(', ')}`)
   process.exit(1)
 }
 
-const overlap = [...done].filter((id) => inProgress.has(id))
+const overlap = [...done].filter((id) => inProgress.has(id) || id in partial)
 if (overlap.length > 0) {
   console.error(`IDs marked both done and in progress: ${overlap.join(', ')}`)
   process.exit(1)
@@ -52,6 +55,7 @@ const summary = {
   done: done.size,
   in_progress: inProgress.size,
   blocked: Object.keys(blocked).length,
+  partial: Object.keys(partial).length,
   remaining: remaining.length,
   by_kind: {
     features: { planned: count((id) => id.startsWith('F-')), done: [...done].filter((id) => id.startsWith('F-')).length },
@@ -73,5 +77,6 @@ if (process.argv.includes('--list')) {
 console.log(`Roadmap ${summary.percent}% done (${summary.done}/${summary.planned})`)
 console.log(`  features ${summary.by_kind.features.done}/${summary.by_kind.features.planned}`)
 console.log(`  fixes    ${summary.by_kind.fixes.done}/${summary.by_kind.fixes.planned}`)
-console.log(`  in progress ${summary.in_progress}, blocked ${summary.blocked}, remaining ${summary.remaining}`)
+console.log(`  in progress ${summary.in_progress}, blocked ${summary.blocked}, partial ${summary.partial}, remaining ${summary.remaining}`)
 for (const [id, reason] of Object.entries(blocked)) console.log(`  blocked ${id}: ${reason}`)
+for (const [id, reason] of Object.entries(partial)) console.log(`  partial ${id}: ${reason}`)

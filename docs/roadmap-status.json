@@ -86,5 +86,9 @@
   "in_progress": [],
   "blocked": {
     "X-016": "License choice is the owner's decision (MIT vs Apache-2.0 vs none)."
+  },
+  "partial": {
+    "F-099": "OpenAPI spec and the API/data-model reference are written, but the docs are hand-maintained, not generated from the spec.",
+    "X-108": "Component tests exist for controls, sheet panels, BlogPosts and OrgQueue; Editor, Onboarding, Sheet and AdminDashboard are not covered yet."
   }
 }

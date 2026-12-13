@@ -8,6 +8,7 @@
 
 import { ContrastToggle } from './ContrastToggle'
 import { PwaInstall } from './PwaInstall'
+import { ShortcutsHelp } from './ShortcutsHelp'
 
 export function UtilityDock() {
   return (
@@ -16,6 +17,7 @@ export function UtilityDock() {
         <PwaInstall />
         <div className="flex items-center gap-2">
           <ContrastToggle />
+          <ShortcutsHelp />
         </div>
       </div>
     </div>

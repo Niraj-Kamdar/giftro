@@ -6,7 +6,7 @@
 // cannot save is told so up front instead of filling out a form that fails
 // at the last step.
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AccountControl } from '../account/AccountControl'
 import {
   WalletGateConnect,
@@ -23,6 +23,7 @@ import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
+import { isEditableTarget } from '../../lib/shortcuts'
 import { avatarSeed } from '../../lib/sheet/view'
 import {
   appearanceForSave,
@@ -138,12 +139,29 @@ function EditorForm({
     [profile, identity],
   )
 
-  const openTab = (next: Tab) => {
+  const openTab = useCallback((next: Tab) => {
     setTab(next)
     // replaceState rather than assigning location.hash: the same link should
     // reopen the same tab, without pushing a history entry per click.
     window.history.replaceState(null, '', `#${next}`)
-  }
+  }, [])
+
+  // F-147: 1-5 switch tabs, matching the order of TABS and the shortcut help.
+  // Ignored while typing, and with a modifier held so ⌘1 stays the browser's.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (isEditableTarget(event.target as HTMLElement | null)) return
+
+      const next = TABS[Number(event.key) - 1]
+      if (!next) return
+      event.preventDefault()
+      openTab(next.id)
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [openTab])
 
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)

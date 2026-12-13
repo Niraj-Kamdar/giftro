@@ -22,6 +22,7 @@ import {
 } from '../validation/profile'
 import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
 import { enqueueProfileUpdated } from '../webhook/store'
+import { attributeReferral, readReferralCode } from '../growth/referral'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
@@ -100,6 +101,20 @@ export async function handleCreateProfile(
   const skills = parsed.value.skills
   if (skills && skills.length > 0) {
     await replaceProfileSkills(db, result.profile.id, skills)
+  }
+
+  // F-103: the referral cookie is read once, after the row exists (the edge
+  // points at a profile). A bad, expired or self-referring code is silently
+  // ignored: claiming a handle must never fail because of an attribution
+  // cookie, and the answer must not reveal which codes exist.
+  try {
+    await attributeReferral(db, {
+      profileId: result.profile.id,
+      wallet: auth.wallet.walletAddress,
+      rawCode: readReferralCode(request),
+    })
+  } catch (error) {
+    console.warn('[referral] could not attribute profile', result.profile.id, error)
   }
 
   return json({ ...result.profile, ...(skills ? { skills } : {}) }, 201, {

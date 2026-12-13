@@ -350,11 +350,39 @@ written into `.env` before `bun run build`.
 
 ### 3.4 Bindings — no configuration needed
 
-`DB` (D1), `SESSION` (KV), `ASSETS` and `IMAGES` are wired in
+`DB` (D1), `SESSION` (KV), `MEDIA` (R2), `ASSETS` and `IMAGES` are wired in
 `wrangler.jsonc` or injected by the adapter. `ASSETS` never appears in
 `wrangler.jsonc`, so its type is declared by hand in `src/env.d.ts` — as are
 `SESSION_SECRET` and `SOLANA_RPC_URL`, since `wrangler types` only sees what is
 in `wrangler.jsonc`.
+
+### 3.5 R2 uploads (`MEDIA`)
+
+`wrangler.jsonc` binds the `giftro-assets` R2 bucket as `MEDIA`. Local dev and
+the test suite need no account or setup: miniflare emulates R2 on disk under
+`.wrangler/state`, exactly as it does D1. Before the first deploy, create the
+bucket once:
+
+```bash
+bunx wrangler r2 bucket create giftro-assets
+```
+
+Then rebuild before deploying, per §1.3 — `wrangler.jsonc` is compiled into
+`dist/server/wrangler.json` at build time.
+
+Objects are served publicly by the Worker itself at `GET /media/<key>` rather
+than through an R2 custom domain, so the app keeps one hostname
+(`giftro.fun`), the same route works locally, and no dashboard setup is
+required. Keys are content-addressed
+(`profiles/<handle>/banner-<sha256>.<ext>`), which is what makes
+`Cache-Control: public, max-age=31536000, immutable` honest: the bytes behind a
+key can never change. A custom domain remains an option if media traffic ever
+outgrows the Worker, but it would add a second hostname for no benefit today.
+
+The binding is named `MEDIA`, not `ASSETS`, because `ASSETS` is already the
+Workers Static Assets binding the adapter injects and its entrypoint fetches.
+There are no R2 credentials in the repo: the binding is the credential, and
+wrangler supplies it at deploy time.
 
 ---
 

@@ -16,7 +16,7 @@ export const HANDLE_MAX_LENGTH = 32
  */
 export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   // Routes that exist, or that the roadmap already claims.
-  'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet',
+  'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet', 'media',
   'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
   'app', 'random', 'search', 'blog', 'blogs', 'orgs',
   // The error pages are real routes too: /404 and /500 are served by

@@ -105,5 +105,29 @@
     }
   ],
 
+  // Uploaded media: banner GIFs today, avatars and pre-rendered OG cards later.
+  //
+  // Local dev needs no Cloudflare account and no setup: miniflare emulates R2
+  // on disk under .wrangler/state, exactly as it does D1, so `bun run dev` and
+  // `bun run test` work out of the box. The bucket only has to exist for real
+  // before the first deploy, once:
+  //
+  //     bunx wrangler r2 bucket create giftro-assets
+  //
+  // Then remember the rule from docs/deployment.md §1.3: wrangler.jsonc is a
+  // BUILD input, so a change here needs `bun run build` before `wrangler
+  // deploy` even though `wrangler deploy --dry-run` will happily accept it.
+  //
+  // The binding is named MEDIA, not ASSETS, because ASSETS is already taken:
+  // @astrojs/cloudflare injects the Workers Static Assets binding under that
+  // name and its server entrypoint calls env.ASSETS.fetch(). A second binding
+  // called ASSETS would shadow static asset serving, not sit beside it.
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "giftro-assets"
+    }
+  ],
+
   "observability": { "enabled": true }
 }

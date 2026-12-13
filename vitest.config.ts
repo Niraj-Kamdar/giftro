@@ -29,6 +29,9 @@ export default defineConfig({
               compatibilityDate: '2026-08-01',
               compatibilityFlags: ['nodejs_compat'],
               d1Databases: ['DB'],
+              // The upload tests put real bytes into R2 through the same
+              // binding the Worker uses; miniflare emulates the bucket.
+              r2Buckets: ['MEDIA'],
               bindings: { TEST_MIGRATIONS: migrations },
             },
           }),

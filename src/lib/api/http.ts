@@ -31,7 +31,8 @@ export type ApiErrorCode =
   | 'RATE_LIMITED'
   /** The request body itself is over the size an endpoint accepts. */
   | 'PAYLOAD_TOO_LARGE'
-  /** An uncaught failure. The detail is in the logs, never in this response. */
+  /** An unexpected server-side failure, e.g. a database write that D1 refused.
+   *  The detail is in the logs, never in this response. */
   | 'INTERNAL'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
@@ -57,6 +58,32 @@ export const notFound = (what: string) => apiError(404, 'NOT_FOUND', `No such ${
 
 export const invalidBody = (fields: FieldError[]) =>
   apiError(422, 'VALIDATION_FAILED', 'One or more fields were rejected.', fields)
+
+/**
+ * The 500 envelope. The message is fixed on purpose: a D1 error carries SQL
+ * text, binding values and the driver's message, and none of that may reach a
+ * client (X-081). Whoever needs the detail reads the Worker log.
+ */
+export const serverError = () =>
+  apiError(500, 'INTERNAL', 'Something went wrong on our end. Try again.')
+
+/**
+ * Runs a database write, turning an unexpected failure into the 500 envelope
+ * rather than an uncaught rejection. A batch that fails is a transaction that
+ * rolled back, so the caller only has to decide what to answer.
+ */
+export async function runWrite<T>(
+  work: () => Promise<T>,
+): Promise<{ ok: true; value: T } | { ok: false; response: Response }> {
+  try {
+    return { ok: true, value: await work() }
+  } catch (error) {
+    // The platform log, not the response: this is where the SQL and the
+    // driver message survive.
+    console.error(error)
+    return { ok: false, response: serverError() }
+  }
+}
 
 export const noContent = () => new Response(null, { status: 204 })
 

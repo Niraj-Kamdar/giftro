@@ -1,13 +1,22 @@
 // The /admin shell — three sections behind tabs, mounted once as the page's
 // sole client:only island. OrgQueue keeps its SSR-fetched rows as a prop; the
 // other two tabs fetch their own data once selected.
+//
+// ProfileGrid is the one tab that pulls in AG Grid (~200 kB gzipped on its
+// own), and the first tab is the org queue, so a static import would make
+// every admin visit pay for a table most never open. React.lazy keeps the
+// import in a chunk of its own: it is only requested when the PROFILES tab
+// first renders, and Suspense covers the moment the chunk is in flight.
 
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { BlogPosts } from './BlogPosts'
 import { OrgQueue } from './OrgQueue'
-import { ProfileGrid } from './ProfileGrid'
 import { StatsOverview } from './StatsOverview'
 import type { OrgRequest } from '../../lib/db/orgRequest'
+
+const ProfileGrid = lazy(() =>
+  import('./ProfileGrid').then((module) => ({ default: module.ProfileGrid })),
+)
 
 type Tab = 'ORG QUEUE' | 'PROFILES' | 'OVERVIEW' | 'BLOGS'
 
@@ -37,9 +46,22 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       </div>
 
       {tab === 'ORG QUEUE' && <OrgQueue requests={requests} />}
-      {tab === 'PROFILES' && <ProfileGrid />}
+      {tab === 'PROFILES' && (
+        <Suspense fallback={<TabLoading label="PROFILES" />}>
+          <ProfileGrid />
+        </Suspense>
+      )}
       {tab === 'OVERVIEW' && <StatsOverview />}
       {tab === 'BLOGS' && <BlogPosts />}
+    </div>
+  )
+}
+
+/** Matches the grid's own height so opening the tab does not jump the page. */
+function TabLoading({ label }: { label: string }) {
+  return (
+    <div className="cut-sm slab flex h-[560px] items-center justify-center font-data text-[11px] tracking-[0.2em] text-white/35">
+      LOADING {label}…
     </div>
   )
 }

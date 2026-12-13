@@ -20,14 +20,27 @@ export type SessionConfig = {
    * which case revocation is simply not enforced.
    */
   revocations?: KvLike
+  /**
+   * Where the list of live sessions is kept (F-023), so a person can see where
+   * they are signed in and revoke the rest. Same KV namespace as `revocations`
+   * in production; separate here because a test may want one without the other.
+   */
+  sessions?: KvLike
 }
 
 const SESSION_COOKIE = 'giftro-session'
 /** A profile-editing site is low-risk enough that a month of "stay signed in" is a reasonable default. */
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
 
 const REVOKED_TOKEN_PREFIX = 'auth-session-revoked:'
 const REVOKED_BEFORE_PREFIX = 'auth-session-revoked-before:'
+
+/** One JSON array per address; see `recordSession` for why it is not KV list(). */
+const SESSION_INDEX_PREFIX = 'auth-sessions:'
+/** Enough to recognise your devices, few enough to read in one KV value. */
+const MAX_RECORDED_SESSIONS = 10
+/** `lastSeenAt` is written at most this often, so a browse does not write per request. */
+const LAST_SEEN_THROTTLE_SECONDS = 5 * 60
 
 function encodeBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -226,6 +239,289 @@ export async function verifyRequestSession(
   return (await isRevoked(config, token)) ? null : session
 }
 
+/* ── F-023: the list of live sessions ─────────────────────────────────── */
+
+/**
+ * One signed-in device. `fp` is a fingerprint of the bearer token and is
+ * deliberately never returned to a client: a namespace read must not hand
+ * somebody a working session (same rule as revocation keys).
+ */
+type SessionEntry = {
+  id: string
+  fp: string
+  /** Unix seconds the token was issued, used for the wallet-wide cutoff. */
+  issuedAt: number
+  createdAt: string
+  lastSeenAt: string
+  userAgent: string | null
+}
+
+export type SessionSummary = {
+  id: string
+  createdAt: string
+  lastSeenAt: string
+  userAgent: string | null
+  /** The browser asking. The one REVOKE OTHERS keeps. */
+  current: boolean
+}
+
+function indexKey(address: string): string {
+  return `${SESSION_INDEX_PREFIX}${address}`
+}
+
+function isEntry(value: unknown): value is SessionEntry {
+  if (typeof value !== 'object' || value === null) return false
+  const entry = value as Record<string, unknown>
+  return (
+    typeof entry.id === 'string' &&
+    typeof entry.fp === 'string' &&
+    typeof entry.issuedAt === 'number' &&
+    typeof entry.createdAt === 'string' &&
+    typeof entry.lastSeenAt === 'string' &&
+    (entry.userAgent === null || typeof entry.userAgent === 'string')
+  )
+}
+
+async function readSessionEntries(
+  config: SessionConfig,
+  address: string,
+  now: number,
+): Promise<SessionEntry[]> {
+  if (!config.sessions) return []
+
+  try {
+    const raw = await config.sessions.get(indexKey(address))
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+
+    const expiry = Math.floor(now / 1000) - SESSION_TTL_SECONDS
+    return parsed.filter(isEntry).filter((entry) => entry.issuedAt > expiry)
+  } catch {
+    // A corrupt value is treated as an empty list: losing the display of a
+    // session must never make the session itself fail to verify.
+    return []
+  }
+}
+
+async function writeSessionEntries(
+  config: SessionConfig,
+  address: string,
+  entries: SessionEntry[],
+): Promise<void> {
+  if (!config.sessions) return
+
+  try {
+    await config.sessions.put(indexKey(address), JSON.stringify(entries), {
+      expirationTtl: SESSION_TTL_SECONDS,
+    })
+  } catch {
+    console.warn('[auth] session list unavailable; the session itself is unaffected')
+  }
+}
+
+/**
+ * A short human label for the device. Pure, so it is tested without a browser
+ * and never has to store the raw user agent, which is a fingerprint.
+ */
+export function summarizeUserAgent(raw: string | null | undefined): string | null {
+  if (!raw) return null
+
+  // Order matters: Edge and Chrome both say Safari, Chrome says Safari too.
+  const browser = /Edg\//.test(raw)
+    ? 'Edge'
+    : /OPR\//.test(raw)
+      ? 'Opera'
+      : /Firefox\//.test(raw)
+        ? 'Firefox'
+        : /Chrome\//.test(raw)
+          ? 'Chrome'
+          : /Safari\//.test(raw)
+            ? 'Safari'
+            : 'Browser'
+
+  const os = /iPhone|iPad|iPod/.test(raw)
+    ? 'iOS'
+    : /Android/.test(raw)
+      ? 'Android'
+      : /Windows/.test(raw)
+        ? 'Windows'
+        : /Mac OS X|Macintosh/.test(raw)
+          ? 'macOS'
+          : /Linux/.test(raw)
+            ? 'Linux'
+            : null
+
+  return os ? `${browser} on ${os}` : browser
+}
+
+/**
+ * Records a newly issued token so it can be listed later. Best effort: the
+ * session is the signed cookie, and a KV outage must not stop sign-in.
+ *
+ * One JSON array per address rather than `KV.list()`: `KvLike` is deliberately
+ * two methods, and listing a namespace on every sign-in would read every key
+ * in it to find one address's.
+ */
+export async function recordSession(
+  config: SessionConfig,
+  token: string,
+  userAgent: string | null = null,
+  now = Date.now(),
+): Promise<void> {
+  if (!config.sessions) return
+
+  const address = token.split('.')[0]
+  const issuedAt = issuedAtSeconds(token)
+  if (!address || issuedAt === null) return
+
+  const fp = await tokenFingerprint(token)
+  const stamp = new Date(now).toISOString()
+  const entries = await readSessionEntries(config, address, now)
+
+  await writeSessionEntries(config, address, [
+    {
+      id: crypto.randomUUID(),
+      fp,
+      issuedAt,
+      createdAt: new Date(issuedAt * 1000).toISOString(),
+      lastSeenAt: stamp,
+      userAgent: summarizeUserAgent(userAgent),
+    },
+    ...entries.filter((entry) => entry.fp !== fp),
+  ].slice(0, MAX_RECORDED_SESSIONS))
+}
+
+/**
+ * Moves `lastSeenAt` for this token, at most once per throttle window. Also
+ * adds the entry when it is missing, which is how a session issued before the
+ * registry existed becomes visible on its next page load.
+ */
+export async function touchSession(
+  config: SessionConfig,
+  token: string,
+  now = Date.now(),
+): Promise<void> {
+  if (!config.sessions) return
+
+  const address = token.split('.')[0]
+  if (!address) return
+
+  const fp = await tokenFingerprint(token)
+  const entries = await readSessionEntries(config, address, now)
+  const entry = entries.find((candidate) => candidate.fp === fp)
+
+  if (!entry) {
+    await recordSession(config, token, null, now)
+    return
+  }
+
+  const lastSeen = Date.parse(entry.lastSeenAt)
+  if (Number.isFinite(lastSeen) && now - lastSeen < LAST_SEEN_THROTTLE_SECONDS * 1000) return
+
+  await writeSessionEntries(
+    config,
+    address,
+    entries.map((candidate) =>
+      candidate.fp === fp ? { ...candidate, lastSeenAt: new Date(now).toISOString() } : candidate,
+    ),
+  )
+}
+
+/** Revoked by token or by wallet-wide cutoff, checked per listed entry. */
+async function entryRevoked(
+  config: SessionConfig,
+  address: string,
+  entry: SessionEntry,
+): Promise<boolean> {
+  if (!config.revocations) return false
+
+  try {
+    if (await config.revocations.get(`${REVOKED_TOKEN_PREFIX}${entry.fp}`)) return true
+
+    const raw = await config.revocations.get(`${REVOKED_BEFORE_PREFIX}${address}`)
+    if (raw === null) return false
+
+    const cutoff = Number(raw)
+    return Number.isFinite(cutoff) && entry.issuedAt <= cutoff
+  } catch {
+    return false
+  }
+}
+
+/** Every live device for this token's wallet, newest first, current marked. */
+export async function listSessions(
+  config: SessionConfig,
+  token: string,
+  now = Date.now(),
+): Promise<SessionSummary[]> {
+  const address = token.split('.')[0]
+  if (!address) return []
+
+  const fp = await tokenFingerprint(token)
+  const entries = await readSessionEntries(config, address, now)
+  const live: SessionSummary[] = []
+
+  for (const entry of entries) {
+    if (await entryRevoked(config, address, entry)) continue
+    live.push({
+      id: entry.id,
+      createdAt: entry.createdAt,
+      lastSeenAt: entry.lastSeenAt,
+      userAgent: entry.userAgent,
+      current: entry.fp === fp,
+    })
+  }
+
+  return live.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+/**
+ * Revokes every other session for this wallet and returns a replacement token
+ * for the current browser.
+ *
+ * The replacement is issued one second in the future on purpose: the cutoff is
+ * a whole second and "issued at or before" revokes, so a token minted in the
+ * same second as the cutoff would revoke itself. The response re-sets the
+ * cookie, so the current device never notices.
+ */
+export async function revokeOtherSessions(
+  config: SessionConfig,
+  token: string,
+  userAgent: string | null = null,
+  now = Date.now(),
+): Promise<string | null> {
+  const address = token.split('.')[0]
+  if (!address) return null
+
+  await revokeSessionsFor(config, address, now)
+  await writeSessionEntries(config, address, [])
+
+  const fresh = await issueSession(address, config.secret, now + 1000)
+  await recordSession(config, fresh, userAgent, now + 1000)
+  return fresh
+}
+
+/** Drops this token from the list (logout). The revocation entry is separate. */
+export async function forgetSession(
+  config: SessionConfig,
+  token: string,
+  now = Date.now(),
+): Promise<void> {
+  if (!config.sessions) return
+
+  const address = token.split('.')[0]
+  if (!address) return
+
+  const fp = await tokenFingerprint(token)
+  const entries = await readSessionEntries(config, address, now)
+  await writeSessionEntries(
+    config,
+    address,
+    entries.filter((entry) => entry.fp !== fp),
+  )
+}
+
 export type CookieOptions = { secure: boolean }
 
 /**
@@ -297,5 +593,6 @@ export function sessionConfigFromEnv(env: {
   return {
     secret: env.SESSION_SECRET || (import.meta.env.DEV ? DEV_SECRET : ''),
     revocations: env.SESSION,
+    sessions: env.SESSION,
   }
 }

@@ -11,7 +11,17 @@ import { api } from '../../lib/api/client'
 
 type Preference = { inApp: boolean; email: boolean }
 
-export function NotificationPreferences() {
+export function NotificationPreferences({
+  emailAddressSet,
+}: {
+  /**
+   * `false` when the caller knows there is no contact address yet. Omitted
+   * means "unknown" (the account menu does not fetch it), and the switch stays
+   * clickable -- the API is what decides, and a queued email with no address
+   * is simply never written.
+   */
+  emailAddressSet?: boolean
+}) {
   const [preference, setPreference] = useState<Preference | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -54,9 +64,16 @@ export function NotificationPreferences() {
           <Toggle
             label="EMAIL"
             active={preference.email}
+            disabled={emailAddressSet === false}
             onClick={() => void update({ email: !preference.email })}
           />
         </div>
+      )}
+
+      {emailAddressSet === false && (
+        <p className="mt-2 font-data text-[10px] leading-relaxed text-banana-500">
+          Add a contact email above before turning email notifications on.
+        </p>
       )}
 
       <p className="mt-2 font-data text-[10px] leading-relaxed text-white/55">

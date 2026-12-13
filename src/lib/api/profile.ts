@@ -10,6 +10,10 @@ import {
 } from '../db/profile'
 import { replaceProfileSkills } from '../db/skills'
 import { normalizeHandle } from '../validation/handle'
+import { isRecord } from '../validation/field'
+import { listControllingWallets } from '../db/wallet'
+import { findUsableInviteByHash, insertProfileWithInvite, inviteRequired } from '../db/invite'
+import { hashInviteCode, normalizeInviteCode } from '../invite/code'
 import {
   parseProfileCreate,
   parseProfilePatch,
@@ -50,9 +54,45 @@ export async function handleCreateProfile(
   const parsed = parseProfileCreate(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const result = await insertProfile(db, parsed.value, auth.wallet.walletAddress)
+  // F-034: the invite code rides in the same body but is not a profile field --
+  // `parseProfileCreate` ignores it, and it is read here so a code is never
+  // stored on the profile itself.
+  const rawInvite = isRecord(body.body) ? body.body.inviteCode : undefined
+  if (rawInvite !== undefined && rawInvite !== null && typeof rawInvite !== 'string') {
+    return invalidBody([{ field: 'inviteCode', reason: 'EXPECTED_STRING' }])
+  }
+  const inviteCode =
+    typeof rawInvite === 'string' && rawInvite.trim() ? normalizeInviteCode(rawInvite) : null
+
+  // Gating is a database fact (a live gated wave exists), so turning a beta on
+  // or off is an admin write rather than a deploy.
+  if ((await inviteRequired(db)) && !inviteCode) {
+    return invalidBody([{ field: 'inviteCode', reason: 'REQUIRED' }])
+  }
+
+  let codeId: string | null = null
+  if (inviteCode) {
+    const usable = await findUsableInviteByHash(db, await hashInviteCode(inviteCode))
+    if (!usable) return invalidBody([{ field: 'inviteCode', reason: 'INVALID' }])
+    codeId = usable.id
+  }
+
+  const result = codeId
+    ? await insertProfileWithInvite(db, parsed.value, auth.wallet.walletAddress, codeId)
+    : await insertProfile(db, parsed.value, auth.wallet.walletAddress)
+
   if (!result.ok) {
-    return apiError(409, 'HANDLE_TAKEN', `The handle "${parsed.value.handle}" is already taken.`)
+    switch (result.reason) {
+      case 'HANDLE_TAKEN':
+        return apiError(409, 'HANDLE_TAKEN', `The handle "${parsed.value.handle}" is already taken.`)
+      case 'WALLET_TAKEN':
+        return apiError(409, 'ALREADY_HAS_PROFILE', 'This wallet already controls a profile.')
+      case 'INVITE_INVALID':
+      case 'INVITE_EXHAUSTED':
+        // The pre-check passed and the trigger refused: somebody took the last
+        // seat in between. Same answer as an unusable code.
+        return invalidBody([{ field: 'inviteCode', reason: 'INVALID' }])
+    }
   }
 
   // Skills are rows, not a column, so they are written after the profile they
@@ -155,14 +195,29 @@ export async function handleDeleteProfile(
   const owned = await requireProfileOwner(db, existing, request, config)
   if (!owned.ok) return owned.response
 
+  // Typing the handle is the last confirmation before something irreversible.
+  // Enforced here, not only in the form: a stray DELETE with a valid cookie
+  // should still have to say what it is deleting.
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+  const confirm = isRecord(body.body) ? body.body.confirmHandle : undefined
+  if (typeof confirm !== 'string' || confirm.trim().toLowerCase() !== owned.profile.handle) {
+    return invalidBody([{ field: 'confirmHandle', reason: 'INVALID' }])
+  }
+
+  // Read before the delete: the rows cascade, and a revoked session list is
+  // the one thing that has to outlive them.
+  const wallets = await listControllingWallets(db, owned.profile)
+
   const deleted = await deleteProfileByHandle(db, owned.profile.handle)
   if (!deleted) return notFound('profile')
 
   // The thing those cookies proved ownership of is gone. Revoke every session
-  // for the wallet, not just this request's token: a second browser holding
-  // one would otherwise keep a valid identity for a profile that no longer
-  // exists. Best effort by design (see `revokeSessionsFor`).
-  await revokeSessionsFor(config, owned.wallet.walletAddress)
+  // for every wallet that controlled it, not just this request's token: a
+  // second browser -- or a second linked wallet -- would otherwise keep a
+  // valid identity for a profile that no longer exists. Best effort by design
+  // (see `revokeSessionsFor`).
+  for (const address of wallets) await revokeSessionsFor(config, address)
 
   return noContent()
 }

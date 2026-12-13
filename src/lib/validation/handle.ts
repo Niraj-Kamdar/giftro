@@ -21,6 +21,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'app', 'random', 'search', 'blog', 'blogs', 'orgs', 'events', 'badge', 'claim', 'report',
   // Discovery surfaces (F-043, F-046, F-049, F-050).
   'discover', 'digest', 'skills',
+  // /recover is the email magic-link landing (F-035).
+  'recover',
   // /vouch is the VOTE and contest console (F-079 … F-087).
   'vouch',
   // /embed/<handle> is the iframe widget (F-017), a real top-level route.

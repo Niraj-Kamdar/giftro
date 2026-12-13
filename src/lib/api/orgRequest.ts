@@ -95,5 +95,11 @@ export async function handleDecideOrgRequest(
       )
     case 'RELEASE_TAKEN':
       return apiError(409, 'RELEASE_TAKEN', `giftro.fun/${releaseTo} is taken too. Pick another.`)
+    case 'OWNER_LINKED':
+      return apiError(
+        409,
+        'FORBIDDEN',
+        'The requesting wallet is linked to another profile. Unlink it before approving.',
+      )
   }
 }

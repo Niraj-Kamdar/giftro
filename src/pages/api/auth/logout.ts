@@ -1,6 +1,9 @@
 import type { APIRoute } from 'astro'
+import { env } from 'cloudflare:workers'
+import { sessionConfigFromEnv } from '../../../lib/auth/session'
 import { handleLogout } from '../../../lib/api/session'
 
 export const prerender = false
 
-export const POST: APIRoute = ({ request }) => handleLogout(request)
+export const POST: APIRoute = ({ request }) =>
+  handleLogout(request, sessionConfigFromEnv(env))

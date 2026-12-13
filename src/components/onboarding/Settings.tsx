@@ -18,9 +18,12 @@ import { AccountControl } from '../account/AccountControl'
 import {
   ArrowLeft,
   ArrowUpRight,
+  Bell,
   Check,
   Copy,
+  Download,
   Github,
+  IdCard,
   Loader2,
   LogOut,
   Mail,
@@ -39,6 +42,7 @@ import {
 import { Avatar } from '../sheet/avatar'
 import { Wordmark } from '../Wordmark'
 import { Field, FormError, PrimaryButton, SecondaryButton, TextInput } from '../forms/controls'
+import { NotificationPreferences } from '../notifications/NotificationPreferences'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import { clearSession } from '../../hooks/useSession'
@@ -103,6 +107,9 @@ export function Settings({
   const [confirm, setConfirm] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
 
   const [copied, setCopied] = useState<string | null>(null)
   const [stored, setStored] = useState<ChecklistStored>(() => readChecklist(storage))
@@ -223,7 +230,9 @@ export function Settings({
     setDeleting(true)
     setDeleteError('')
 
-    const result = await api.delete(`/api/profile/${encodeURIComponent(profile.handle)}`)
+    const result = await api.delete(`/api/profile/${encodeURIComponent(profile.handle)}`, {
+      confirmHandle: profile.handle,
+    })
     if (!result.ok) {
       setDeleting(false)
       setDeleteError(result.error.message)
@@ -235,6 +244,31 @@ export function Settings({
     await api.post('/api/auth/logout', undefined)
     clearSession()
     window.location.href = '/'
+  }
+
+  // Fetched, not linked: the export is owner-only and carries an email, so it
+  // must go through the session cookie rather than a public URL a browser
+  // could open on its own.
+  const exportAccount = async () => {
+    setExporting(true)
+    setExportError('')
+
+    const result = await api.get<Record<string, unknown>>('/api/account/export')
+    setExporting(false)
+    if (!result.ok) {
+      setExportError(result.error.message)
+      return
+    }
+
+    const blob = new Blob([JSON.stringify(result.value, null, 2)], {
+      type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `giftro-${profile.handle}.json`
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   const items = deriveChecklist(
@@ -326,7 +360,7 @@ export function Settings({
             <Section
               title="WALLET"
               icon={<Wallet className="h-3 w-3" />}
-              blurb="This wallet is your sign-in and the only thing that can edit or delete your giftro."
+              blurb="Your primary wallet is your sign-in. Linked wallets can edit and delete your giftro too, and any of them can become primary."
             >
               <button
                 type="button"
@@ -355,6 +389,23 @@ export function Settings({
                   One session per browser; it expires after 30 days.
                 </span>
               </div>
+              <LinkedWallets address={address} />
+            </Section>
+
+            <Section
+              title="HANDLE"
+              icon={<IdCard className="h-3 w-3" />}
+              blurb="Your address is giftro.fun/<handle>. Renaming keeps the old one redirecting here, and it stays unclaimable by anybody else. Two renames a month."
+            >
+              <HandleRename current={profile.handle} />
+            </Section>
+
+            <Section
+              title="SESSIONS"
+              icon={<Bell className="h-3 w-3" />}
+              blurb="Every browser signed in to this wallet. Revoking the others re-issues this one, so you stay here."
+            >
+              <Sessions />
             </Section>
 
             <Section
@@ -404,6 +455,8 @@ export function Settings({
                   </span>
                 )}
               </div>
+              <NotificationPreferences emailAddressSet={Boolean(savedEmail)} />
+              {savedEmail && <RecoveryRequest email={savedEmail} />}
             </Section>
 
             <Section
@@ -502,6 +555,28 @@ export function Settings({
               icon={<Trash2 className="h-3 w-3" />}
               blurb="Deleting your giftro removes the profile, its quests and the saved email, and releases the handle. The wallet stays yours; you can claim another handle later."
             >
+              <div className="mb-5 border-b border-white/8 pb-5">
+                <p className="font-data text-[10px] leading-relaxed text-white/55">
+                  Take a copy first: profile, quests, badges, linked accounts and your
+                  email as one JSON file.
+                </p>
+                <div className="mt-2">
+                  <SecondaryButton onClick={() => void exportAccount()} disabled={exporting}>
+                    {exporting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {exporting ? 'EXPORTING' : 'EXPORT MY DATA'}
+                  </SecondaryButton>
+                </div>
+                {exportError && (
+                  <div className="mt-3">
+                    <FormError message={exportError} />
+                  </div>
+                )}
+              </div>
+
               <Field label={`TYPE ${profile.handle.toUpperCase()} TO CONFIRM`}>
                 <TextInput value={confirm} onChange={setConfirm} placeholder={profile.handle} />
               </Field>
@@ -1062,6 +1137,327 @@ function AuraAccountRow({
           <Trash2 className="h-3.5 w-3.5" /> UNLINK
         </SecondaryButton>
       </div>
+    </div>
+  )
+}
+
+/* ── F-022: linked wallets ─────────────────────────────────────────────── */
+
+type WalletList = {
+  primary: string | null
+  linked: { address: string; label: string | null; createdAt: string }[]
+}
+
+function shortWallet(address: string): string {
+  return address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address
+}
+
+function LinkedWallets({ address }: { address: string }) {
+  const [wallets, setWallets] = useState<WalletList | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    void api.get<WalletList>('/api/account/wallets').then((result) => {
+      if (cancelled) return
+      if (result.ok) setWallets(result.value)
+      else setError(result.error.message)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const makePrimary = async (wallet: string) => {
+    setBusy(wallet)
+    setError('')
+    const result = await api.post<WalletList>(
+      `/api/account/wallets/${encodeURIComponent(wallet)}/primary`,
+      undefined,
+    )
+    setBusy(null)
+    if (result.ok) setWallets(result.value)
+    else setError(result.error.message)
+  }
+
+  const unlink = async (wallet: string) => {
+    setBusy(wallet)
+    setError('')
+    const result = await api.delete(`/api/account/wallets/${encodeURIComponent(wallet)}`)
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    // Unlinking the wallet this browser is signed in as ends the session.
+    if (wallet === address) {
+      window.location.href = '/'
+      return
+    }
+    setWallets(
+      (current) =>
+        current && { ...current, linked: current.linked.filter((row) => row.address !== wallet) },
+    )
+  }
+
+  const row = (
+    wallet: string,
+    primary: boolean,
+  ) => (
+    <div
+      key={wallet}
+      className="cut-sm flex flex-wrap items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-2"
+    >
+      <Wallet className="h-3.5 w-3.5 shrink-0 text-white/55" />
+      <span className="min-w-0 flex-1 break-all font-data text-[11px] text-white/70">
+        {shortWallet(wallet)}
+        {wallet === address ? ' · this browser' : ''}
+      </span>
+      {primary ? (
+        <span className="font-display text-[9px] tracking-[0.18em] text-aqua-500">PRIMARY</span>
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void makePrimary(wallet)}
+            className="font-display text-[9px] tracking-[0.14em] text-white/55 transition enabled:hover:text-white disabled:opacity-40"
+          >
+            {busy === wallet ? <Loader2 className="h-3 w-3 animate-spin" /> : 'MAKE PRIMARY'}
+          </button>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void unlink(wallet)}
+            className="font-display text-[9px] tracking-[0.14em] text-pink-500/80 transition enabled:hover:text-pink-500 disabled:opacity-40"
+          >
+            UNLINK
+          </button>
+        </>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="mt-4 border-t border-white/8 pt-3">
+      <div className="mb-2 flex items-center gap-2">
+        <span className="font-display text-[10px] tracking-[0.18em] text-white/80">
+          LINKED WALLETS
+        </span>
+        <span className="flex-1" />
+        <a
+          href="/settings/link-wallet"
+          className="font-display text-[9px] tracking-[0.14em] text-white/55 transition hover:text-white"
+        >
+          + LINK ANOTHER
+        </a>
+      </div>
+
+      {wallets === null ? (
+        <p className="font-data text-[10px] text-white/55">loading wallets</p>
+      ) : (
+        <div className="space-y-1.5">
+          {wallets.primary && row(wallets.primary, true)}
+          {wallets.linked.map((wallet) => row(wallet.address, false))}
+          {wallets.linked.length === 0 && (
+            <p className="font-data text-[10px] leading-relaxed text-white/55">
+              No extra wallets. A linked wallet can sign in and edit exactly like the primary
+              one.
+            </p>
+          )}
+        </div>
+      )}
+
+      {error && <p className="mt-2 font-data text-[10px] text-pink-500">{error}</p>}
+    </div>
+  )
+}
+
+/* ── F-032: handle rename ──────────────────────────────────────────────── */
+
+function HandleRename({ current }: { current: string }) {
+  const [handle, setHandle] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const rename = async () => {
+    setBusy(true)
+    setError('')
+    const result = await api.post<Profile>('/api/account/handle', { handle: handle.trim() })
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    // The page was rendered for the old handle; a reload is the honest refresh.
+    window.location.href = '/settings'
+  }
+
+  return (
+    <div>
+      <Field label="NEW HANDLE" hint={`currently ${current}`} error={error}>
+        <div className="flex items-center gap-0">
+          <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/25 px-3 py-2 font-data text-[13px] text-white/55">
+            giftro.fun/
+          </span>
+          <TextInput
+            value={handle}
+            onChange={(value) => setHandle(value.toLowerCase())}
+            placeholder={current}
+            maxLength={32}
+          />
+        </div>
+      </Field>
+      <div className="mt-3">
+        <PrimaryButton
+          onClick={() => void rename()}
+          disabled={busy || !handle.trim() || handle.trim() === current}
+        >
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+          {busy ? 'RENAMING' : 'RENAME'}
+        </PrimaryButton>
+      </div>
+    </div>
+  )
+}
+
+/* ── F-023: sessions ───────────────────────────────────────────────────── */
+
+type SessionSummary = {
+  id: string
+  createdAt: string
+  lastSeenAt: string
+  userAgent: string | null
+  current: boolean
+}
+
+function when(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function Sessions() {
+  const [sessions, setSessions] = useState<SessionSummary[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const load = async () => {
+    const result = await api.get<{ sessions: SessionSummary[] }>('/api/account/sessions')
+    if (result.ok) setSessions(result.value.sessions)
+    else setError(result.error.message)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    void api.get<{ sessions: SessionSummary[] }>('/api/account/sessions').then((result) => {
+      if (cancelled) return
+      if (result.ok) setSessions(result.value.sessions)
+      else setError(result.error.message)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const revokeOthers = async () => {
+    setBusy(true)
+    setError('')
+    const result = await api.post('/api/account/sessions/revoke-others', undefined)
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    await load()
+  }
+
+  const others = sessions?.filter((session) => !session.current).length ?? 0
+
+  return (
+    <div>
+      {sessions === null ? (
+        <p className="font-data text-[10px] text-white/55">loading sessions</p>
+      ) : (
+        <div className="space-y-1.5">
+          {sessions.map((session) => (
+            <div
+              key={session.id}
+              className="cut-sm flex flex-wrap items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-2"
+            >
+              <span className="min-w-0 flex-1 font-data text-[11px] text-white/70">
+                {session.userAgent ?? 'Unknown device'}
+                {session.current && (
+                  <span className="ml-1.5 font-display text-[9px] tracking-[0.14em] text-aqua-500">
+                    THIS BROWSER
+                  </span>
+                )}
+              </span>
+              <span className="font-data text-[10px] text-white/55">
+                seen {when(session.lastSeenAt)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <SecondaryButton onClick={() => void revokeOthers()} disabled={busy || others === 0}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogOut className="h-3.5 w-3.5" />}
+          REVOKE OTHER DEVICES
+        </SecondaryButton>
+        <span className="font-data text-[10px] text-white/55">
+          {others === 0 ? 'No other devices.' : `${others} other device${others === 1 ? '' : 's'}.`}
+        </span>
+      </div>
+
+      {error && <p className="mt-2 font-data text-[10px] text-pink-500">{error}</p>}
+    </div>
+  )
+}
+
+/* ── F-035: email a recovery link ──────────────────────────────────────── */
+
+function RecoveryRequest({ email }: { email: string }) {
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+
+  const request = async () => {
+    setBusy(true)
+    setError('')
+    const result = await api.post('/api/recovery/request', { email })
+    setBusy(false)
+    if (result.ok) setSent(true)
+    else setError(result.error.message)
+  }
+
+  return (
+    <div className="mt-4 border-t border-white/8 pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-display text-[10px] tracking-[0.18em] text-white/80">RECOVERY</span>
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={() => void request()}
+          disabled={busy || sent}
+          className="font-display text-[9px] tracking-[0.14em] text-white/55 transition enabled:hover:text-white disabled:opacity-40"
+        >
+          {busy ? 'QUEUEING…' : sent ? 'QUEUED' : 'EMAIL A RECOVERY LINK'}
+        </button>
+      </div>
+      <p className="mt-1.5 font-data text-[10px] leading-relaxed text-white/55">
+        {sent
+          ? 'Queued to the outbox. Nothing sends until this deployment binds an email provider.'
+          : `Sends a one-time link to ${email}. It is the alternate way in if you lose the wallet.`}
+      </p>
+      {error && <p className="mt-1.5 font-data text-[10px] text-pink-500">{error}</p>}
     </div>
   )
 }

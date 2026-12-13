@@ -64,6 +64,10 @@ export const RATE_LIMIT_POLICIES = {
   'event:checkin': { limit: 10, windowSeconds: 60 },
   /** OG cards are the most expensive render and are fetched by unfurlers. */
   og: { limit: 120, windowSeconds: 60 },
+  /** Recovery mails on behalf of any address; a script must not flood the outbox. */
+  'recovery:request': { limit: 5, windowSeconds: 60 },
+  /** One token guess per second is already generous for a 256-bit link. */
+  'recovery:verify': { limit: 10, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>
 
 export type RateLimitBucket = keyof typeof RATE_LIMIT_POLICIES
@@ -113,6 +117,8 @@ export function rateLimitBucketFor(request: Request): RateLimitBucket | null {
   if (path === '/api/report' && method === 'POST') return 'report'
   if (path === '/api/aura/refresh' && method === 'POST') return 'aura:refresh'
   if (/^\/api\/event\/[^/]+\/checkin$/.test(path) && method === 'POST') return 'event:checkin'
+  if (path === '/api/recovery/request' && method === 'POST') return 'recovery:request'
+  if (path === '/api/recovery/verify' && method === 'POST') return 'recovery:verify'
   if (path.startsWith('/api/og/') && method === 'GET') return 'og'
 
   return null

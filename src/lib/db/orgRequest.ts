@@ -1,8 +1,8 @@
 import type { OrgRequestCreate } from '../validation/orgRequest'
 import type { ProfileCreate, ProfileKind } from '../validation/profile'
 import {
-  findProfileByHandle,
   insertProfileStatement,
+  isHandleTaken,
   isUniqueViolation,
   toProfile,
   type Profile,
@@ -174,7 +174,7 @@ function decide(
 
 export type DecideResult =
   | { ok: true; request: OrgRequest; profile: Profile | null }
-  | { ok: false; reason: 'NOT_PENDING' | 'HANDLE_TAKEN' | 'RELEASE_TAKEN' }
+  | { ok: false; reason: 'NOT_PENDING' | 'HANDLE_TAKEN' | 'RELEASE_TAKEN' | 'OWNER_LINKED' }
 
 export async function rejectOrgRequest(
   db: D1Database,
@@ -217,8 +217,10 @@ export async function approveOrgRequest(
   const statements: D1PreparedStatement[] = []
   if (releaseTo !== null) {
     // Checked before the batch only so the admin gets told *which* handle was
-    // the problem. The transaction is still what guarantees it.
-    if (await findProfileByHandle(db, releaseTo)) return { ok: false, reason: 'RELEASE_TAKEN' }
+    // the problem. The transaction is still what guarantees it. `isHandleTaken`
+    // covers aliases too: a renamed profile's old URL must not be handed to
+    // somebody else, even by moderation.
+    if (await isHandleTaken(db, releaseTo)) return { ok: false, reason: 'RELEASE_TAKEN' }
 
     statements.push(
       db
@@ -248,9 +250,19 @@ export async function approveOrgRequest(
     const results = await db.batch<ProfileRow>(statements)
     inserted = results[statements.length - 2].results[0]
   } catch (error) {
-    if (!isUniqueViolation(error)) throw error
+    const message = String((error as Error)?.message ?? '')
+    if (!isUniqueViolation(error) && !/handle is an alias/i.test(message)) {
+      // The requester's wallet is already linked to another profile (F-022),
+      // and one wallet may not control two. Reported rather than thrown so the
+      // admin can act on it.
+      if (/wallet is linked to another profile/i.test(message)) {
+        return { ok: false, reason: 'OWNER_LINKED' }
+      }
+      throw error
+    }
     // One transaction, so nothing was written. Both handles were free a moment
-    // ago, which leaves a claim that landed in between.
+    // ago, which leaves a claim that landed in between -- or an alias that the
+    // pre-checks above cannot see in `claimedBy`.
     return { ok: false, reason: 'HANDLE_TAKEN' }
   }
 

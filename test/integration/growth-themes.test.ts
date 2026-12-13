@@ -7,10 +7,11 @@
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { insertProfile, type Profile } from '../../src/lib/db/profile'
+import { handlePatchProfile } from '../../src/lib/api/profile'
 import { handleListThemes, handlePurchaseTheme } from '../../src/lib/growth/handlers'
 import { listThemeOwnership } from '../../src/lib/growth/themes'
 import { authHeaders, createSessionFixture } from '../helpers/session'
-import { expectStatus, truncate, type ApiErrorBody } from '../helpers/api'
+import { expectStatus, patch, truncate, type ApiErrorBody } from '../helpers/api'
 
 const db = () => env.DB
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
@@ -130,6 +131,27 @@ describe('F-107 premium themes', () => {
       .bind(profile.id)
       .first<{ appearance: string }>()
     expect(JSON.parse(stored!.appearance).theme).toBe('solar')
+  })
+
+  it('answers a crafted premium-theme PATCH with 422, not a 500', async () => {
+    const profile = await seed()
+
+    const body = await expectStatus<ApiErrorBody>(
+      await handlePatchProfile(
+        db(),
+        profile.handle,
+        patch({ appearance: { theme: 'solar' } }, await headers()),
+        session.config,
+      ),
+      422,
+    )
+    expect(body.error.fields).toEqual([{ field: 'appearance.theme', reason: 'THEME_NOT_OWNED' }])
+
+    const stored = await db()
+      .prepare('SELECT appearance FROM profile WHERE id = ?')
+      .bind(profile.id)
+      .first<{ appearance: string | null }>()
+    expect(stored?.appearance).toBeNull()
   })
 
   it('cascades the ownership record with the profile', async () => {

@@ -23,6 +23,8 @@ import {
 import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
 import { enqueueProfileUpdated } from '../webhook/store'
 import { attributeReferral, readReferralCode } from '../growth/referral'
+import { canUseTheme, listThemeOwnership } from '../growth/themes'
+import { isPremiumTheme, resolveAppearance } from '../sheet/appearance'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
@@ -54,6 +56,13 @@ export async function handleCreateProfile(
 
   const parsed = parseProfileCreate(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
+
+  // A premium theme needs an OWNED record, and a profile that does not exist
+  // yet cannot own one. The schema trigger is the last word; this turns its
+  // refusal into a field error instead of a 500.
+  if (parsed.value.appearance && isPremiumTheme(resolveAppearance(parsed.value.appearance).theme)) {
+    return invalidBody([{ field: 'appearance.theme', reason: 'THEME_NOT_OWNED' }])
+  }
 
   // F-034: the invite code rides in the same body but is not a profile field --
   // `parseProfileCreate` ignores it, and it is read here so a code is never
@@ -170,6 +179,16 @@ export async function handlePatchProfile(
 
   const parsed = parseProfilePatch(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
+
+  // The 0026 trigger refuses a premium theme without an OWNED row. Checking
+  // first keeps that refusal a 422 field error instead of a 500 from the
+  // generic D1 write envelope; the trigger stays as the real gate.
+  if (parsed.value.appearance) {
+    const theme = resolveAppearance(parsed.value.appearance).theme
+    if (!canUseTheme(theme, await listThemeOwnership(db, owned.profile.id))) {
+      return invalidBody([{ field: 'appearance.theme', reason: 'THEME_NOT_OWNED' }])
+    }
+  }
 
   // `skills` is not a column: it is split off here and written to its own
   // table, while the rest goes through the ordinary profile UPDATE.

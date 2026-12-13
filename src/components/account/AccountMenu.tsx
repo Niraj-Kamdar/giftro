@@ -21,7 +21,7 @@ import {
 import { Avatar } from '../sheet/avatar'
 import { Portal } from '../Portal'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
-import { avatarSeed } from '../../lib/sheet/view'
+import { avatarSeed, profileUrl } from '../../lib/sheet/view'
 import type { Profile } from '../../lib/db/profile'
 
 function CopyableAddress({ address }: { address: string }) {
@@ -127,7 +127,7 @@ export function AccountMenu({
                   {profile.displayName}
                 </div>
                 <div className="truncate font-data text-[10px] text-white/55">
-                  giftro.fun/{profile.handle}
+                  {profileUrl(profile.handle)}
                 </div>
               </div>
             </div>

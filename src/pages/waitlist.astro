@@ -1,0 +1,82 @@
+---
+// F-114: the launch waitlist.
+//
+// Static page, one island. The explanation is on the page rather than only in
+// the form because "what are you storing" is the whole question a waitlist has
+// to answer: an email or a wallet, nothing else, and no email is sent.
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { WaitlistForm } from '../components/growth/WaitlistForm'
+---
+
+<Base
+  title="Waitlist — Giftro"
+  description="Get told when Giftro launches. Leave an email or a Solana wallet; nothing else is stored."
+  canonical="/waitlist"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(155,93,229,0.12),transparent_60%)]"
+      >
+      </div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <span
+        class="cut-sm inline-flex items-center gap-1.5 border border-lavender-500/35 bg-lavender-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-lavender-500"
+      >
+        LAUNCH LIST
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-5xl">
+        BE THERE WHEN IT OPENS
+      </h1>
+      <p class="mt-3 max-w-xl text-[15px] leading-relaxed text-white/60">
+        One contact, kept for launch. An email or a Solana wallet — whichever you would
+        rather hand over. Nothing else about you is stored, and there is no marketing
+        email to unsubscribe from because none is sent.
+      </p>
+
+      <div class="mt-8">
+        <WaitlistForm client:visible />
+      </div>
+
+      <div class="mt-10 grid gap-2 sm:grid-cols-3">
+        <div class="slab cut-sm p-4">
+          <p class="font-display text-[10px] tracking-[0.18em] text-aqua-500">WHAT IS STORED</p>
+          <p class="mt-2 text-[13px] leading-relaxed text-white/60">
+            The email or wallet you type, an optional note, and the time. No IP, no
+            browser, no session.
+          </p>
+        </div>
+        <div class="slab cut-sm p-4">
+          <p class="font-display text-[10px] tracking-[0.18em] text-sky-500">WHAT SENDS IT</p>
+          <p class="mt-2 text-[13px] leading-relaxed text-white/60">
+            Nothing yet. The row is the whole feature until a sender exists; the page
+            will not pretend an email went out.
+          </p>
+        </div>
+        <div class="slab cut-sm p-4">
+          <p class="font-display text-[10px] tracking-[0.18em] text-lavender-500">ALREADY HERE?</p>
+          <p class="mt-2 text-[13px] leading-relaxed text-white/60">
+            Claiming a handle is free and still the fastest way in. The waitlist is for
+            launch news, not access.
+          </p>
+        </div>
+      </div>
+
+      <p class="mt-8 font-data text-[11px] leading-relaxed text-white/55">
+        Rate-limited per client, validated on the server, and de-duplicated: submitting
+        the same contact twice keeps one row. There is no confirmation email by design.
+      </p>
+    </main>
+  </div>
+</Base>

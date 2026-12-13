@@ -181,16 +181,22 @@ const OUT_OF_SCOPE: { prefix: string; reason: string }[] = [
   { prefix: '/api/block', reason: 'block list write' },
   { prefix: '/api/event/', reason: 'event RSVP and check-in' },
   { prefix: '/api/feedback', reason: 'feedback widget beacon' },
+  { prefix: '/api/featured', reason: 'public featured-placement strip (F-106)' },
   { prefix: '/api/invites/', reason: 'invite-code status' },
+  { prefix: '/api/links', reason: 'short-link management, authenticated (F-105)' },
   { prefix: '/api/metadata/badge/', reason: 'badge metadata artifact' },
   { prefix: '/api/notifications', reason: 'notification inbox and preferences' },
   { prefix: '/api/og/', reason: 'binary Open Graph image, documented in docs/api.md' },
   { prefix: '/api/org/', reason: 'org console, authenticated' },
   { prefix: '/api/recovery/', reason: 'email magic-link recovery' },
+  { prefix: '/api/referrals', reason: 'referral attribution summary, authenticated (F-103)' },
   { prefix: '/api/report', reason: 'trust-and-safety report' },
   { prefix: '/api/saved-searches', reason: 'saved searches, authenticated' },
+  { prefix: '/api/themes', reason: 'theme ownership and pending purchases, authenticated (F-107)' },
   { prefix: '/api/upload', reason: 'multipart upload, documented in docs/api.md' },
   { prefix: '/api/vouch', reason: 'VOTE budget, contests and purchases' },
+  { prefix: '/api/waitlist', reason: 'launch waitlist capture (F-114)' },
+  { prefix: '/api/widget/', reason: 'binary SVG badge widget (F-111)' },
 ]
 
 function outOfScopeReason(path: string): string | undefined {

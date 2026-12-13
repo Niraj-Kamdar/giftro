@@ -7,6 +7,7 @@ import { ClaimBar } from '../components/landing/ClaimBar'
 import { Dices } from '../components/icons'
 import { SearchBox } from '../components/search/SearchBox'
 import { SheetPeek } from '../components/landing/SheetPeek'
+import { FeaturedStrip } from '../components/growth/FeaturedStrip'
 import SiteHeader from '../components/SiteHeader.astro'
 
 const GIFTRO_PARTS = [
@@ -111,6 +112,11 @@ const ISSUED_XP = [
           <SheetPeek client:visible />
         </div>
       </section>
+
+      {/* F-106: admin-curated placement, fetched after it is visible. Renders
+          nothing when there is none, and labels every card SPONSORED or
+          FEATURED -- placement is reach, never a trust score. */}
+      <FeaturedStrip client:visible />
 
       <!-- what's on a giftro -->
       <section class="border-t border-white/8 py-14 md:py-20">
@@ -340,6 +346,10 @@ const ISSUED_XP = [
         >
         <a href="/terms" class="transition hover:text-white/50">TERMS</a>
         <a href="/privacy" class="transition hover:text-white/50">PRIVACY</a>
+        <a href="/supporters" class="transition hover:text-white/50">SUPPORTERS</a>
+        <a href="/changelog" class="transition hover:text-white/50">CHANGELOG</a>
+        <a href="/status" class="transition hover:text-white/50">STATUS</a>
+        <a href="/waitlist" class="transition hover:text-white/50">WAITLIST</a>
         <a
           href="/random"
           title="A random giftro"

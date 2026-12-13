@@ -1,7 +1,12 @@
 User-agent: *
+Allow: /
+
+# Private surfaces. /settings and /*/edit are per-wallet; /api is machine-only.
 Disallow: /new
 Disallow: /app
 Disallow: /admin
+Disallow: /settings
 Disallow: /*/edit
+Disallow: /api
 
 Sitemap: https://giftro.fun/sitemap.xml

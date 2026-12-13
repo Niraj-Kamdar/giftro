@@ -19,6 +19,7 @@ export function buildSitemapUrls(
   return [
     `  <url><loc>${base}/</loc></url>`,
     `  <url><loc>${base}/orgs</loc></url>`,
+    `  <url><loc>${base}/leaderboard</loc></url>`,
     `  <url><loc>${base}/blogs</loc></url>`,
     // The static half of the public site. Kept here rather than in the route so
     // `test/unit/sitemap-coverage.test.ts` can hold it to the route list.

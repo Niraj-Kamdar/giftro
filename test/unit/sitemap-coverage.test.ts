@@ -21,6 +21,7 @@ const PUBLIC_ROUTES = [
   '/',
   '/blogs',
   '/orgs',
+  '/leaderboard',
   '/events',
   '/help',
   '/discover',

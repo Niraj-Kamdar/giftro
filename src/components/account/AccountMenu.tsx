@@ -210,6 +210,15 @@ export function AccountMenu({
             )}
           </div>
 
+          {profile && (
+            <a
+              href="/settings"
+              className="mt-3 inline-flex items-center font-data text-[10px] tracking-[0.14em] text-white/55 transition hover:text-white"
+            >
+              SETTINGS
+            </a>
+          )}
+
           <button
             type="button"
             disabled={signingOut || switching}

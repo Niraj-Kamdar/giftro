@@ -15,6 +15,7 @@
     "F-039",
     "F-040",
     "F-051",
+    "F-120",
     "X-001",
     "X-002",
     "X-003",
@@ -41,6 +42,9 @@
     "X-028",
     "X-029",
     "X-030",
+    "X-031",
+    "X-032",
+    "X-063",
     "X-067",
     "X-068",
     "X-069",
@@ -89,6 +93,7 @@
   },
   "partial": {
     "F-099": "OpenAPI spec and the API/data-model reference are written, but the docs are hand-maintained, not generated from the spec.",
-    "X-108": "Component tests exist for controls, sheet panels, BlogPosts and OrgQueue; Editor, Onboarding, Sheet and AdminDashboard are not covered yet."
+    "X-108": "Component tests exist for controls, sheet panels, BlogPosts and OrgQueue; Editor, Onboarding, Sheet and AdminDashboard are not covered yet.",
+    "X-064": "The sitemap now lists /blogs and published posts; /privacy, /terms and other static pages are still missing."
   }
 }

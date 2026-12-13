@@ -18,6 +18,7 @@ import {
   type OrgRequestStatus,
 } from '../db/orgRequest'
 import { parseOrgRequestCreate, parseOrgRequestDecision } from '../validation/orgRequest'
+import { notifyOrgRequestDecision } from '../notification/notify'
 import { apiError, invalidBody, json, notFound, readJsonBody } from './http'
 
 const STATUSES: readonly OrgRequestStatus[] = ['PENDING', 'APPROVED', 'REJECTED']
@@ -74,7 +75,10 @@ export async function handleDecideOrgRequest(
       ? await approveOrgRequest(db, id, releaseTo, note)
       : await rejectOrgRequest(db, id, note)
 
-  if (result.ok) return json(result)
+  if (result.ok) {
+    await notifyOrgRequestDecision(db, { request: result.request, createdProfile: result.profile })
+    return json(result)
+  }
 
   switch (result.reason) {
     case 'NOT_PENDING':

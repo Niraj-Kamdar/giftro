@@ -16,6 +16,7 @@ export {
   ArrowUpRight,
   Award,
   BadgeCheck,
+  Bell,
   Boxes,
   Building2,
   CalendarDays,

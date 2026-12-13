@@ -18,6 +18,7 @@ import type { QuestStatus, QuestType } from '../../lib/validation/quest'
 import { auraBreakdown } from '../../lib/aura/score'
 import { MintButton } from '../mint/MintLauncher'
 import {
+  auraHistory,
   avatarSeed,
   formatMonth,
   linkLabel,
@@ -25,6 +26,7 @@ import {
   questHref,
   questXp,
   statusLabel,
+  type AuraLedgerMovement,
   type Progression,
 } from '../../lib/sheet/view'
 import { resolveAppearance } from '../../lib/sheet/appearance'
@@ -40,6 +42,7 @@ import {
   type AccentName,
 } from './ui'
 import { Avatar } from './avatar'
+import { AuraHistoryChart } from './auraHistory'
 import { CommsRail, QrPlate } from './shared'
 import { CardDownloadButton } from './CardExport'
 import { ShareMenu } from '../share/ShareMenu'
@@ -200,35 +203,65 @@ export function ProgressionStrip({
   )
 }
 
-/* ── 02b · AURA BREAKDOWN — every source, including the one not live ────── */
+/* ── 02b · AURA BREAKDOWN — every source, plus the history that moved it ─── */
+
+/** `+500`, `-120`, `0` — a source can be negative once vouching moves it. */
+const signedAura = (value: number): string =>
+  `${value > 0 ? '+' : ''}${value.toLocaleString()}`
 
 /**
- * The sum the level meter uses, itemised. Vouches are listed and marked NOT
- * LIVE rather than hidden: the vouch cycle is a later phase, and a row that
- * says so is more honest than a panel that pretends Aura has three sources.
+ * The sum the level meter uses, itemised.
+ *
+ * `vouchAura` is optional on purpose: the OG card, the embed and the mint
+ * metadata render the quest-only sheet and know nothing about the ledger, so
+ * omitting it keeps the VOUCHES row marked NOT LIVE exactly as before. The
+ * full sheet always passes it (a number, zero included), which turns the row
+ * live and adds the ledger's movements to the total.
+ *
+ * `history` is the profile's `aura_ledger` rows, newest first as the database
+ * returns them; `auraHistory` puts them in order and the chart renders nothing
+ * when there are none, leaving the breakdown as the empty state.
  */
 export function AuraPanel({
   baseAura = 0,
   questAura = 0,
   badgeAura = 0,
+  vouchAura,
+  history = [],
 }: {
   baseAura?: number
   questAura?: number
   badgeAura?: number
+  /** The vouch ledger's sum. Omitted by callers that do not load the ledger. */
+  vouchAura?: number
+  history?: readonly AuraLedgerMovement[]
 }) {
   const breakdown = auraBreakdown({ baseAura, questAura, badgeAura })
+  const vouches = vouchAura === undefined ? null : vouchAura
+  // Same zero wall as deriveProgression: a downvote deficit cannot produce a
+  // negative total on the sheet.
+  const total = Math.max(0, breakdown.total + (vouches ?? 0))
+  const series = auraHistory(history)
+
+  const sources = breakdown.sources.map((source) =>
+    source.key === 'VOUCHES' && vouches !== null
+      ? { ...source, value: vouches, live: true, note: 'vouch cycles · vesting' }
+      : source,
+  )
 
   return (
     <Panel className="lg:col-span-8" accent="lavender" delay={230} bodyClass="flex h-full flex-col">
       <PanelHead
         icon={<Sparkles className="h-3.5 w-3.5" />}
         title="AURA BREAKDOWN"
-        meta={`${breakdown.total.toLocaleString()} TOTAL`}
+        meta={`${total.toLocaleString()} TOTAL`}
         accent="lavender"
       />
 
       <div className="flex flex-1 flex-col gap-2 p-4">
-        {breakdown.sources.map((source) => (
+        <AuraHistoryChart points={series.points} total={total} />
+
+        {sources.map((source) => (
           <div
             key={source.key}
             className="flex items-center justify-between gap-3 border-b border-white/8 pb-2 last:border-0 last:pb-0"
@@ -241,7 +274,7 @@ export function AuraPanel({
             </div>
             {source.live ? (
               <span className="shrink-0 font-data text-sm text-lavender-500">
-                +{(source.value ?? 0).toLocaleString()}
+                {signedAura(source.value ?? 0)}
               </span>
             ) : (
               <span className="cut-sm shrink-0 border border-white/12 bg-black/30 px-2 py-1 font-display text-[9px] tracking-[0.18em] text-white/55">

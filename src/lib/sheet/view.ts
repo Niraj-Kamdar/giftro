@@ -46,22 +46,38 @@ export type Progression = {
 }
 
 /**
+ * One level per `XP_PER_LEVEL`, starting at level 1. Shared with the
+ * leaderboard, which ranks a stored Aura total without building a whole
+ * `Progression` for it.
+ */
+export function levelForAura(totalXp: number): number {
+  return Math.floor(Math.max(0, totalXp) / XP_PER_LEVEL) + 1
+}
+
+/**
  * Every quest counts, pinned or not — pinning is curation, not scoring, so an
  * org cannot inflate anyone's level and neither can hiding a quest deflate it.
  *
- * `badgeAura` and `baseAura` are passed in rather than stored for the same
- * reason quest XP is derived: a badge is a third-party claim and a GitHub
- * signal is raw data, and both are worth what the pure functions say, not what
- * a column somebody could edit says. The defaults keep every caller that has
- * no badges or no linked accounts (the OG card, the embed, tests) unchanged.
+ * `badgeAura`, `baseAura` and `vouchAura` are passed in rather than stored for
+ * the same reason quest XP is derived: a badge is a third-party claim, a GitHub
+ * signal is raw data, and a vouch movement is a ledger row, and all three are
+ * worth what the pure functions say, not what a column somebody could edit
+ * says. The defaults keep every caller that has none of them (the OG card, the
+ * embed, mint metadata, tests) unchanged.
+ *
+ * The total is clamped at zero because the vouch component can be negative:
+ * downvotes may outweigh earlier vouches while base Aura covers the
+ * difference. That is the same wall the vouch engine itself resolves against,
+ * so a sheet can never show a level for a negative score.
  */
 export function deriveProgression(
   quests: readonly Quest[],
   badgeAura = 0,
   baseAura = 0,
+  vouchAura = 0,
 ): Progression {
-  const totalXp = questAuraTotal(quests) + badgeAura + baseAura
-  const level = Math.floor(totalXp / XP_PER_LEVEL) + 1
+  const totalXp = Math.max(0, questAuraTotal(quests) + badgeAura + baseAura + vouchAura)
+  const level = levelForAura(totalXp)
   const xpFloor = (level - 1) * XP_PER_LEVEL
   const earned = totalXp - xpFloor
 
@@ -75,6 +91,79 @@ export function deriveProgression(
     toNext: level * XP_PER_LEVEL - totalXp,
     projects: quests.filter((quest) => quest.type === 'PROJECT').length,
     content: quests.filter((quest) => quest.type === 'CONTENT').length,
+  }
+}
+
+/* ── Aura history (F-084) ────────────────────────────────────────────────── */
+
+/**
+ * The ledger fields the chart needs, structurally. `aura_ledger` is the only
+ * writer of these and it is append-only, so a movement never changes after it
+ * lands.
+ */
+export type AuraLedgerMovement = {
+  id: number
+  kind: string
+  delta: number
+  /** The ledger's running balance after this movement, not the sheet total. */
+  auraAfter: number
+  createdAt: string
+}
+
+export type AuraHistoryPoint = {
+  id: number
+  kind: string
+  /** Short display label for the kind. */
+  label: string
+  delta: number
+  aura: number
+  createdAt: string
+}
+
+export type AuraHistory = {
+  /** Oldest first, so the chart reads left to right like a timeline. */
+  points: AuraHistoryPoint[]
+  /** Sum of the visible movements. */
+  net: number
+  /** The ledger's running balance after the newest visible movement. */
+  ledgerTotal: number
+}
+
+const AURA_KIND_LABEL: Record<string, string> = {
+  VOUCH_TARGET: 'VOUCH',
+  VOUCH_VOTER: 'VOTER',
+  CONTEST: 'CONTEST',
+  VESTING: 'VESTING',
+}
+
+/**
+ * Turns ledger rows into a chart series.
+ *
+ * Sorted by `id` rather than trusting the caller's order: the ledger read is
+ * newest-first, and a chart drawn right-to-left is worse than useless. Entries
+ * that share a timestamp (one resolution writes a whole batch at once) still
+ * order deterministically because the id is monotonic.
+ *
+ * No aggregation by cycle on purpose: one bar per movement is what makes a
+ * purchase's vesting entry visibly distinct from a vouch, and the ledger is
+ * already the summary.
+ */
+export function auraHistory(entries: readonly AuraLedgerMovement[]): AuraHistory {
+  const points = [...entries]
+    .sort((a, b) => a.id - b.id)
+    .map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      label: AURA_KIND_LABEL[entry.kind] ?? entry.kind,
+      delta: entry.delta,
+      aura: entry.auraAfter,
+      createdAt: entry.createdAt,
+    }))
+
+  return {
+    points,
+    net: points.reduce((sum, point) => sum + point.delta, 0),
+    ledgerTotal: points.length > 0 ? points[points.length - 1].aura : 0,
   }
 }
 

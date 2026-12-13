@@ -14,7 +14,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, Copy, MarkIcon, Share2 } from '../icons'
 import { MARKS } from '../../lib/comms'
 import { absoluteUrl, discordSnippet, embedSnippet, xIntentUrl } from '../../lib/share'
-import { isEditableTarget } from '../../lib/shortcuts'
+import { isEditableTarget, hasOpenModal } from '../../lib/shortcuts'
 
 type CopyKind = 'link' | 'discord' | 'embed'
 
@@ -116,6 +116,7 @@ export function ShareMenu({
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key.toLowerCase() !== 's') return
       if (isEditableTarget(event.target as HTMLElement | null)) return
+      if (hasOpenModal()) return
       setOpen(true)
     }
 

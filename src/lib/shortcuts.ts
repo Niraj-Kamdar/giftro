@@ -99,3 +99,13 @@ export function isEditableTarget(target: EditableLike): boolean {
   const tag = target.tagName?.toUpperCase()
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
 }
+
+/**
+ * True while a modal dialog is open. Global shortcuts check this so a key
+ * pressed while reading the palette or the shortcut list does not also act on
+ * the page behind it. Guarded for the server, where there is no document.
+ */
+export function hasOpenModal(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.querySelector('[role="dialog"][aria-modal="true"]') !== null
+}

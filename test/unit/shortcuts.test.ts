@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   SHORTCUT_GROUPS,
+  hasOpenModal,
   isEditableTarget,
   shortcutById,
 } from '../../src/lib/shortcuts'
@@ -57,5 +58,11 @@ describe('isEditableTarget', () => {
     expect(isEditableTarget({ tagName: 'A' })).toBe(false)
     expect(isEditableTarget(null)).toBe(false)
     expect(isEditableTarget(undefined)).toBe(false)
+  })
+})
+
+describe('hasOpenModal', () => {
+  it('is false on the server, where there is no document', () => {
+    expect(hasOpenModal()).toBe(false)
   })
 })

@@ -23,7 +23,7 @@ import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
-import { isEditableTarget } from '../../lib/shortcuts'
+import { isEditableTarget, hasOpenModal } from '../../lib/shortcuts'
 import { avatarSeed } from '../../lib/sheet/view'
 import {
   appearanceForSave,
@@ -154,6 +154,7 @@ function EditorForm({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (isEditableTarget(event.target as HTMLElement | null)) return
+      if (hasOpenModal()) return
 
       const next = TABS[Number(event.key) - 1]
       if (!next) return

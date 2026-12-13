@@ -20,6 +20,15 @@ export type SheetTheme = {
   label: string
   /** One line for the editor's picker. */
   blurb: string
+  /**
+   * F-107: a paid skin. Owning it is a `theme_ownership` row, never a trust or
+   * Aura signal; a premium theme without an OWNED row is refused by the schema
+   * trigger as well as hidden by the picker. Present on every entry (false
+   * included) so a reader never has to tell "absent" from "not premium".
+   */
+  premium: boolean
+  /** Integer cents, present exactly on the premium entries. */
+  priceCents?: number
   /** The page behind the panels. */
   backdrop: string
   /** Ambient radial at the top of the page. */
@@ -55,6 +64,7 @@ export const SHEET_THEMES = [
     id: 'terminal',
     label: 'TERMINAL',
     blurb: 'the default console',
+    premium: false,
     backdrop: '#04040a',
     glow: 'rgba(255,255,255,0.055)',
     grid: 'rgba(255,255,255,0.032)',
@@ -64,6 +74,7 @@ export const SHEET_THEMES = [
     id: 'violet',
     label: 'VIOLET',
     blurb: 'lavender-led',
+    premium: false,
     backdrop: '#07030d',
     glow: 'rgba(155,93,229,0.16)',
     grid: 'rgba(190,160,255,0.05)',
@@ -80,6 +91,7 @@ export const SHEET_THEMES = [
     id: 'ember',
     label: 'EMBER',
     blurb: 'warm signal',
+    premium: false,
     backdrop: '#0b0403',
     glow: 'rgba(255,122,69,0.14)',
     grid: 'rgba(255,170,140,0.045)',
@@ -96,6 +108,8 @@ export const SHEET_THEMES = [
     id: 'solar',
     label: 'SOLAR',
     blurb: 'high-visibility amber',
+    premium: true,
+    priceCents: 300,
     backdrop: '#080601',
     glow: 'rgba(254,228,64,0.12)',
     grid: 'rgba(255,235,150,0.04)',
@@ -112,6 +126,8 @@ export const SHEET_THEMES = [
     id: 'mono',
     label: 'MONO',
     blurb: 'no hue at all',
+    premium: true,
+    priceCents: 300,
     backdrop: '#050506',
     glow: 'rgba(255,255,255,0.07)',
     grid: 'rgba(255,255,255,0.04)',
@@ -130,9 +146,28 @@ export type ThemeId = (typeof SHEET_THEMES)[number]['id']
 
 export const THEME_IDS: readonly ThemeId[] = SHEET_THEMES.map((theme) => theme.id)
 
+/**
+ * F-107: the paid subset. The ids are also spelled out in the 0026 trigger
+ * because SQL cannot import this file; a test asserts the two agree.
+ */
+export const PREMIUM_THEME_IDS: readonly ThemeId[] = SHEET_THEMES.filter(
+  (theme) => theme.premium,
+).map((theme) => theme.id)
+
 /** A stored theme that no longer exists reads as the default, not as a crash. */
 export function sheetTheme(id: ThemeId): SheetTheme {
   return SHEET_THEMES.find((theme) => theme.id === id) ?? SHEET_THEMES[0]
+}
+
+export function isPremiumTheme(id: string): boolean {
+  return SHEET_THEMES.some((theme) => theme.id === id && theme.premium)
+}
+
+/** Integer cents for a premium theme, null for a free or unknown one. */
+export function themePriceCents(id: string): number | null {
+  const theme = SHEET_THEMES.find((entry) => entry.id === id)
+  if (!theme || !theme.premium) return null
+  return 'priceCents' in theme ? theme.priceCents : null
 }
 
 /* ── Layout and type ────────────────────────────────────────────────────── */

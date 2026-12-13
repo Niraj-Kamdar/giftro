@@ -4,14 +4,23 @@ import { qrLayout, QR_EYE } from '../../lib/sheet/qr'
 
 /* ── Accents ────────────────────────────────────────────────────────────── */
 
-/** Panels, cards and meters all key off one of these. */
+/**
+ * Panels, cards and meters all key off one of these.
+ *
+ * Each value is a CSS variable with the brand colour as its fallback. The
+ * names deliberately match Tailwind's own theme tokens (`--color-aqua-500`
+ * …), because the Shell wrapper for a sheet overrides those too: a theme then
+ * repaints both the inline styles here and every `text-aqua-500`-style utility
+ * inside the sheet, while everything outside it resolves to the brand colour
+ * it always was.
+ */
 export const ACCENT = {
-  aqua: '#00f5d4',
-  sky: '#00bbf9',
-  lavender: '#9b5de5',
-  pink: '#f15bb5',
-  banana: '#fee440',
-  steel: '#8ea0c0',
+  aqua: 'var(--color-aqua-500, #00f5d4)',
+  sky: 'var(--color-sky-500, #00bbf9)',
+  lavender: 'var(--color-lavender-500, #9b5de5)',
+  pink: 'var(--color-pink-500, #f15bb5)',
+  banana: 'var(--color-banana-500, #fee440)',
+  steel: 'var(--accent-steel, #8ea0c0)',
 } as const
 
 export type AccentName = keyof typeof ACCENT
@@ -120,10 +129,11 @@ export function Chip({
     )
   }
   const c = ACCENT[accent]
-  // The accent as text on its own 12% tint: every one clears AA except
-  // lavender, which lands at 4.47:1. Lifting just that one keeps the chip
-  // colour-coded without changing what the hue means.
-  const text = accent === 'lavender' ? '#ae7dea' : c
+  // The accent as text on its own 12% tint: every one clears AA except the
+  // base lavender, which lands at 4.47:1. Lifting it toward white keeps the
+  // hue recognisable without changing what the colour means, and follows a
+  // theme that remaps lavender rather than pinning one hex.
+  const text = accent === 'lavender' ? `color-mix(in srgb, ${c} 80%, white)` : c
   return (
     <span
       className={`cut-sm border px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] ${className}`}
@@ -180,9 +190,12 @@ export function Meter({ pct, segments = 40 }: { pct: number; segments?: number }
           style={{
             background:
               i < lit
-                ? `linear-gradient(180deg, #00f5d4, #00bbf9 ${(i / segments) * 140}%, #9b5de5)`
+                ? `linear-gradient(180deg, var(--color-aqua-500, #00f5d4), var(--color-sky-500, #00bbf9) ${(i / segments) * 140}%, var(--color-lavender-500, #9b5de5))`
                 : 'rgba(255,255,255,0.07)',
-            boxShadow: i < lit && i > lit - 4 ? '0 0 8px rgba(0,245,212,0.8)' : 'none',
+            boxShadow:
+              i < lit && i > lit - 4
+                ? '0 0 8px color-mix(in srgb, var(--color-aqua-500, #00f5d4) 80%, transparent)'
+                : 'none',
           }}
         />
       ))}
@@ -292,10 +305,10 @@ export function FancyQR({ text, className = '' }: { text: string; className?: st
     <svg viewBox={`-1 -1 ${count + 2} ${count + 2}`} className={className} shapeRendering="geometricPrecision">
       <defs>
         <linearGradient id="qrGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#00f5d4" />
-          <stop offset="38%" stopColor="#00bbf9" />
-          <stop offset="72%" stopColor="#9b5de5" />
-          <stop offset="100%" stopColor="#f15bb5" />
+          <stop offset="0%" stopColor="var(--color-aqua-500, #00f5d4)" />
+          <stop offset="38%" stopColor="var(--color-sky-500, #00bbf9)" />
+          <stop offset="72%" stopColor="var(--color-lavender-500, #9b5de5)" />
+          <stop offset="100%" stopColor="var(--color-pink-500, #f15bb5)" />
         </linearGradient>
       </defs>
       {dots.map(([r, c]) => (
@@ -308,7 +321,7 @@ export function FancyQR({ text, className = '' }: { text: string; className?: st
       <g transform={`translate(${count / 2}, ${count / 2})`}>
         <path
           d="M0,-3.4 L2.95,-1.7 L2.95,1.7 L0,3.4 L-2.95,1.7 L-2.95,-1.7 Z"
-          fill="#05050b"
+          fill="var(--sheet-backdrop, #05050b)"
           stroke="url(#qrGrad)"
           strokeWidth={0.55}
         />

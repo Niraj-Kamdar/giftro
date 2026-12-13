@@ -59,10 +59,14 @@ describe('isMediaKey', () => {
   it('rejects paths that are not an upload key', () => {
     expect(isMediaKey('')).toBe(false)
     expect(isMediaKey('profiles/niraj/banner-../../secret.gif')).toBe(false)
-    expect(isMediaKey('profiles/niraj/avatar-0123456789abcdef0123456789abcdef.gif')).toBe(false)
+    expect(isMediaKey('profiles/niraj/secret-0123456789abcdef0123456789abcdef.gif')).toBe(false)
     expect(isMediaKey('profiles/niraj/banner-0123456789abcdef0123456789abcdef.svg')).toBe(false)
     expect(isMediaKey('profiles/NIRAJ/banner-0123456789abcdef0123456789abcdef.gif')).toBe(false)
     expect(isMediaKey('other/niraj/banner-0123456789abcdef0123456789abcdef.gif')).toBe(false)
+  })
+
+  it('accepts the avatar kind the identity form uploads', () => {
+    expect(isMediaKey('profiles/niraj/avatar-0123456789abcdef0123456789abcdef.png')).toBe(true)
   })
 })
 

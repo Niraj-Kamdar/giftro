@@ -188,10 +188,24 @@ describe('POST /api/upload', () => {
     const response = await handleUpload(
       env.DB,
       env.MEDIA,
-      uploadRequest(GIF, { kind: 'avatar', token: await session.walletToken(WALLET) }),
+      uploadRequest(GIF, { kind: 'wallpaper', token: await session.walletToken(WALLET) }),
       session.config,
     )
     await expectStatus<ApiErrorBody>(response, 422)
+  })
+
+  it('stores an avatar under the avatar key the identity form uses', async () => {
+    await seedProfile()
+    const response = await handleUpload(
+      env.DB,
+      env.MEDIA,
+      uploadRequest(PNG, { kind: 'avatar', type: 'image/png', token: await session.walletToken(WALLET) }),
+      session.config,
+    )
+    const body = await expectStatus<UploadBody>(response, 201)
+
+    expect(body.key).toMatch(/^profiles\/niraj\/avatar-[0-9a-f]{32}\.png$/)
+    expect((await env.MEDIA.get(body.key))?.httpMetadata?.contentType).toBe('image/png')
   })
 })
 

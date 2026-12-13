@@ -9,12 +9,13 @@
 // a sheet that had already arrived. Worst exactly where the product lives — a
 // link pasted into Discord is opened by first-time visitors. Removed.
 
-import { useRef, type ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { Pencil, Terminal } from '../icons'
 import { Wordmark } from '../Wordmark'
 import { SupportLinks } from '../SupportLinks'
 import { AccountControl } from '../account/AccountControl'
 import { SearchBox } from '../search/SearchBox'
+import { appearanceVars, DEFAULT_APPEARANCE, type Appearance } from '../../lib/sheet/appearance'
 
 export function Shell({
   url,
@@ -22,6 +23,8 @@ export function Shell({
   railText,
   editHref,
   nav,
+  appearance = DEFAULT_APPEARANCE,
+  chrome = true,
   children,
 }: {
   url: string
@@ -31,6 +34,10 @@ export function Shell({
   editHref?: string
   /** Extra controls for the top bar. The mockup uses this for its sheet switcher. */
   nav?: ReactNode
+  /** Theme, accent, layout and type scale. Defaults to the stock sheet. */
+  appearance?: Appearance
+  /** `false` drops the header and footer, for a preview inside another page. */
+  chrome?: boolean
   children: ReactNode
 }) {
   const surface = useRef<HTMLDivElement>(null)
@@ -44,55 +51,75 @@ export function Shell({
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div
+      className="sheet-surface relative min-h-screen overflow-x-hidden text-white"
+      data-sheet-theme={appearance.theme}
+      data-layout={appearance.layout}
+      data-type={appearance.typography}
+      style={appearanceVars(appearance) as CSSProperties}
+    >
       {/* ambient — neutral. Colour is carried by the panels, not the page. */}
       <div className="pointer-events-none fixed inset-0 z-0">
         <div className="deco-grid absolute inset-0" />
         <div className="deco-scan absolute inset-0 opacity-50" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,255,255,0.055),transparent_55%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,#04040a_92%)]" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 0%, var(--sheet-glow, rgba(255,255,255,0.055)), transparent 55%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, transparent 20%, var(--sheet-backdrop, #04040a) 92%)',
+          }}
+        />
       </div>
 
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
-          <a href="/" className="flex min-h-11 shrink-0 items-center">
-            <Wordmark />
-          </a>
-          <span className="hidden h-4 w-px shrink-0 bg-white/15 md:block" />
+      {chrome && (
+        <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md">
+          <div className="mx-auto flex max-w-[1400px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
+            <a href="/" className="flex min-h-11 shrink-0 items-center">
+              <Wordmark />
+            </a>
+            <span className="hidden h-4 w-px shrink-0 bg-white/15 md:block" />
 
-          {/* A sheet is somewhere people arrive from a pasted link, so it is
-              also where they are most likely to want somebody else's — the
-              search box belongs here, not only on /app. It takes the whole
-              middle of the bar; hidden on phones, where there is no room. */}
-          <div className="hidden min-w-0 flex-1 md:block">
-            <SearchBox halo={false} placeholder="find another giftro" />
-          </div>
-          <span className="flex-1 md:hidden" />
-
-          {/* Everything actionable sits together on the right. */}
-          <div className="flex shrink-0 items-center gap-2">
-            {nav}
-
-            <div className="hidden items-center gap-2 font-data text-[10px] text-white/55 2xl:flex">
-              {url}
+            {/* A sheet is somewhere people arrive from a pasted link, so it is
+                also where they are most likely to want somebody else's — the
+                search box belongs here, not only on /app. It takes the whole
+                middle of the bar; hidden on phones, where there is no room. */}
+            <div className="hidden min-w-0 flex-1 md:block">
+              <SearchBox halo={false} placeholder="find another giftro" />
             </div>
-            <div className="hidden items-center gap-1.5 font-data text-[10px] text-aqua-500 sm:flex">
-              <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
-              LVL {level}
+            <span className="flex-1 md:hidden" />
+
+            {/* Everything actionable sits together on the right. */}
+            <div className="flex shrink-0 items-center gap-2">
+              {nav}
+
+              <div className="hidden items-center gap-2 font-data text-[10px] text-white/55 2xl:flex">
+                {url}
+              </div>
+              <div className="hidden items-center gap-1.5 font-data text-[10px] text-aqua-500 sm:flex">
+                <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
+                LVL {level}
+              </div>
+              {editHref && (
+                <a
+                  href={editHref}
+                  className="cut-sm slab flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 hover:text-white"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span className="hidden lg:inline">EDIT GIFTRO</span>
+                </a>
+              )}
+              <AccountControl />
             </div>
-            {editHref && (
-              <a
-                href={editHref}
-                className="cut-sm slab flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 hover:text-white"
-              >
-                <Pencil className="h-3 w-3" />
-                <span className="hidden lg:inline">EDIT GIFTRO</span>
-              </a>
-            )}
-            <AccountControl />
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <div
         ref={surface}
@@ -129,17 +156,19 @@ export function Shell({
           </div>
         </div>
 
-        <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-12">{children}</div>
+        <div className="sheet-grid relative grid grid-cols-1 lg:grid-cols-12">{children}</div>
 
-        <footer className="mt-6 flex flex-col items-center gap-3 pb-10">
-          <div className="flex items-center gap-2 font-data text-[10px] tracking-[0.24em] text-white/55">
-            <Terminal className="h-3 w-3" />
-            <a href="/" className="inline-flex min-h-11 items-center transition hover:text-white/50">
-              FORGED WITH GIFTRO
-            </a>
-          </div>
-          <SupportLinks />
-        </footer>
+        {chrome && (
+          <footer className="mt-6 flex flex-col items-center gap-3 pb-10">
+            <div className="flex items-center gap-2 font-data text-[10px] tracking-[0.24em] text-white/55">
+              <Terminal className="h-3 w-3" />
+              <a href="/" className="inline-flex min-h-11 items-center transition hover:text-white/50">
+                FORGED WITH GIFTRO
+              </a>
+            </div>
+            <SupportLinks />
+          </footer>
+        )}
       </div>
     </div>
   )

@@ -3,7 +3,7 @@
  *
  * Multipart rather than JSON because the client has a `Blob` from the GIF
  * encoder and a browser's `FormData` is how a Blob becomes a request. The
- * fields are `handle`, `kind` (`banner` | `og`) and `file`.
+ * fields are `handle`, `kind` (`banner` | `og` | `avatar`) and `file`.
  *
  * The ownership gate is the same one every other profile write goes through:
  * this endpoint stores bytes under a profile's key, so "only the owner" is

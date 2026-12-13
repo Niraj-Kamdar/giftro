@@ -138,8 +138,12 @@
 /* Ambient page layers — neutral and faint. No colour washes. */
 .deco-grid {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+    linear-gradient(var(--sheet-grid, rgba(255, 255, 255, 0.032)) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      var(--sheet-grid, rgba(255, 255, 255, 0.032)) 1px,
+      transparent 1px
+    );
   background-size: 64px 64px;
   animation: grid-drift 30s linear infinite;
 }
@@ -228,7 +232,7 @@
 }
 
 ::selection {
-  background: rgba(0, 245, 212, 0.3);
+  background: color-mix(in srgb, var(--sheet-accent, #00f5d4) 30%, transparent);
   color: #fff;
 }
 
@@ -237,5 +241,34 @@
   height: 4px;
 }
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: rgba(0, 245, 212, 0.35);
+  background: color-mix(in srgb, var(--sheet-accent, #00f5d4) 35%, transparent);
+}
+
+/* ── Appearance ───────────────────────────────────────────────────────────
+   The Shell wrapper sets --sheet-backdrop, --sheet-grid, --sheet-glow,
+   --sheet-accent and --sheet-zoom from the profile's appearance blob, plus
+   the Tailwind colour tokens ACCENT reads (--color-aqua-500 …). So a theme is
+   data, and these rules are only the places that consume it.                 */
+
+.sheet-surface {
+  background: var(--sheet-backdrop, #04040a);
+}
+
+/* The type scale is one zoom on the grid rather than a font-size on every
+   Tailwind text-[Npx] utility: every size on the sheet is a fixed px, so a
+   root font size would move nothing. Zoom scales the whole composition,
+   which is what "a bit larger" actually means here. */
+.sheet-grid {
+  gap: 12px;
+  zoom: var(--sheet-zoom, 1);
+}
+
+/* Layout variants are density as well as order (the order lives in
+   lib/sheet/appearance.ts): a compact sheet tightens the gutters, a showcase
+   gives each panel a little more air. */
+[data-layout='compact'] .sheet-grid {
+  gap: 8px;
+}
+[data-layout='showcase'] .sheet-grid {
+  gap: 16px;
 }

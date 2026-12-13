@@ -162,16 +162,19 @@ export function Toggle({
   active,
   onClick,
   accent = 'aqua',
+  disabled = false,
 }: {
   label: string
   active: boolean
   onClick: () => void
   accent?: AccentName
+  disabled?: boolean
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       style={
         active
           ? ({
@@ -181,7 +184,7 @@ export function Toggle({
             } as React.CSSProperties)
           : undefined
       }
-      className={`cut-sm border px-3 py-1.5 font-display text-[10px] tracking-[0.16em] transition ${
+      className={`cut-sm border px-3 py-1.5 font-display text-[10px] tracking-[0.16em] transition disabled:cursor-not-allowed disabled:opacity-40 ${
         active ? '' : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
       }`}
     >

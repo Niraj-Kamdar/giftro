@@ -1,0 +1,41 @@
+---
+// Link a second wallet to the signed-in profile (F-022). Same outer gate as
+// /settings: a session that owns a profile, or somewhere more useful to be.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import { LinkWallet } from '../../components/account/LinkWallet'
+import { readSession, sessionConfigFromEnv, verifySession } from '../../lib/auth/session'
+import { findProfileByOwnerId } from '../../lib/db/profile'
+
+const config = sessionConfigFromEnv(env)
+const token = readSession(Astro.request)
+const session = token ? await verifySession(token, config.secret) : null
+
+if (!session) return Astro.redirect('/app', 302)
+const profile = await findProfileByOwnerId(env.DB, session.address)
+if (!profile) return Astro.redirect('/new', 302)
+
+Astro.response.headers.set('cache-control', 'no-store')
+---
+
+<Base title="Link a wallet — Giftro" description="Add another wallet to your Giftro account." noindex>
+  <div class="relative min-h-screen bg-[#04040a] text-white">
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-10 md:px-6">
+      <h1 class="font-display text-2xl font-bold tracking-tight">LINK A WALLET</h1>
+      <p class="mt-2 mb-7 max-w-md text-[14px] leading-relaxed text-white/55">
+        A linked wallet signs in and edits giftro.fun/{profile.handle} exactly like your
+        primary one. You prove it is yours by signing with it; the profile is proved by the
+        session you are already in.
+      </p>
+      <LinkWallet client:only="react" />
+      <a
+        href="/settings"
+        class="mt-8 inline-flex items-center font-data text-[10px] text-white/55 transition hover:text-white/75"
+      >
+        back to settings
+      </a>
+    </main>
+  </div>
+</Base>

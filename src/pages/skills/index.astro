@@ -1,0 +1,69 @@
+---
+// F-050: the skill index. Every entry is a landing page; the counts are what
+// make it a directory rather than a list of words.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import { listSkillCounts } from '../../lib/db/skills'
+import { SKILL_TAXONOMY, skillSlug } from '../../lib/validation/profile'
+
+const counts = await listSkillCounts(env.DB)
+const bySkill = new Map(counts.map((entry) => [entry.skill.toLowerCase(), entry.count]))
+const known = new Set(SKILL_TAXONOMY.map((skill) => skill.toLowerCase()))
+
+const skills = [
+  ...SKILL_TAXONOMY.map((skill) => ({ skill, count: bySkill.get(skill.toLowerCase()) ?? 0 })),
+  ...counts
+    .filter((entry) => !known.has(entry.skill.toLowerCase()))
+    .map((entry) => ({ skill: entry.skill, count: entry.count })),
+]
+---
+
+<Base
+  title="Skills on Giftro"
+  description="Find Solana builders by what they know: every skill on Giftro has a page of people."
+  canonical="/skills"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,245,212,0.12),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <span class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500">
+        THE TAXONOMY
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-4xl">Skills</h1>
+      <p class="mt-2 max-w-xl text-[14px] leading-relaxed text-white/55">
+        Every skill people put on their sheet, curated and free-form alike. Open one to
+        see who lists it.
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-1.5">
+        {
+          skills.map(({ skill, count }) => (
+            <a
+              href={`/skills/${skillSlug(skill)}`}
+              class="cut-sm inline-flex min-h-11 items-center gap-2 border border-white/10 bg-black/25 px-3 font-data text-[11px] text-white/65 transition hover:border-aqua-500/40 hover:text-aqua-500"
+            >
+              {skill}
+              <span class="text-white/35">{count}</span>
+            </a>
+          ))
+        }
+      </div>
+
+      <p class="mt-10 font-data text-[10px] text-white/35">
+        Missing one? Add it on your sheet from the identity tab; free-form entries are
+        indexed exactly like curated ones.
+      </p>
+    </main>
+  </div>
+</Base>

@@ -1,0 +1,178 @@
+---
+// F-050: an org landing page. The sheet at /<handle> is the person-facing page;
+// this is the directory one, with what the org has issued and shipped laid out
+// for somebody deciding whether to work with it.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import { Avatar } from '../../components/sheet/avatar'
+import { findProfileByHandle } from '../../lib/db/profile'
+import { listQuestsByProfileId } from '../../lib/db/quest'
+import { listBadgeTemplates } from '../../lib/db/badge'
+import { normalizeHandle } from '../../lib/validation/handle'
+import { skillSlug } from '../../lib/validation/profile'
+import { orgLandingPath } from '../../lib/discovery/urls'
+import { statusLabel } from '../../lib/sheet/view'
+
+const requested = Astro.params.handle ?? ''
+const handle = normalizeHandle(requested)
+const profile = await findProfileByHandle(env.DB, handle)
+
+if (!profile) Astro.response.status = 404
+if (profile && profile.kind !== 'ORG') return Astro.redirect(`/${profile.handle}`, 302)
+
+const quests = profile ? await listQuestsByProfileId(env.DB, profile.id) : []
+const templates = profile ? await listBadgeTemplates(env.DB, profile.id) : []
+const issued = templates.reduce((sum, template) => sum + template.issuedCount, 0)
+---
+
+<Base
+  title={profile ? `${profile.displayName} — org on Giftro` : `${handle} is not an org`}
+  description={profile?.bio ?? (profile ? `${profile.displayName} on Giftro.` : undefined)}
+  canonical={profile ? orgLandingPath(profile.handle) : undefined}
+  noindex={!profile}
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(155,93,229,0.12),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <a
+        href="/orgs"
+        class="inline-flex min-h-11 items-center font-display text-[9px] tracking-[0.18em] text-white/45 transition hover:text-white"
+      >
+        ← ALL ORGS
+      </a>
+
+      {
+        !profile ? (
+          <div class="cut-sm mt-8 border border-white/10 bg-black/25 px-4 py-10 text-center">
+            <p class="font-display text-sm tracking-[0.16em] text-white/55">NO SUCH ORG</p>
+            <p class="mt-2 font-data text-[11px] text-white/40">
+              <a href="/orgs" class="text-lavender-500 hover:text-white">Browse the directory</a>.
+            </p>
+          </div>
+        ) : (
+          <>
+            <header class="mt-4 flex items-center gap-4">
+              <Avatar seed={profile.seed ?? 0} level={1} pct={0} size="h-16 w-16" label={null} />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h1 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
+                    {profile.displayName}
+                  </h1>
+                  <span class="inline-flex items-center border border-lavender-500/40 px-1.5 py-0.5 font-display text-[8px] tracking-[0.18em] text-lavender-500">
+                    ORG
+                  </span>
+                </div>
+                <p class="mt-0.5 font-data text-[11px] text-white/45">
+                  giftro.fun/{profile.handle}
+                  {profile.title && <span> · {profile.title}</span>}
+                </p>
+              </div>
+              <a
+                href={`/${profile.handle}`}
+                class="cut-sm inline-flex min-h-11 shrink-0 items-center border border-lavender-500/35 bg-lavender-500/8 px-3 font-display text-[9px] tracking-[0.18em] text-lavender-500 transition hover:bg-lavender-500/15"
+              >
+                OPEN SHEET
+              </a>
+            </header>
+
+            {profile.bio && (
+              <p class="mt-5 max-w-2xl text-[14px] leading-relaxed text-white/60">{profile.bio}</p>
+            )}
+
+            <div class="mt-6 grid grid-cols-3 gap-2">
+              {[
+                { label: 'QUESTS', value: quests.length },
+                { label: 'BADGE TYPES', value: templates.length },
+                { label: 'BADGES ISSUED', value: issued },
+              ].map((stat) => (
+                <div class="cut-sm border border-white/10 bg-black/25 px-3 py-3">
+                  <div class="font-display text-2xl font-bold text-white">{stat.value}</div>
+                  <div class="font-data text-[9px] tracking-[0.16em] text-white/45">{stat.label}</div>
+                </div>
+              ))}
+            </div>
+
+            <section class="mt-10" aria-labelledby="org-badges">
+              <h2 id="org-badges" class="font-display text-sm font-semibold tracking-[0.18em]">
+                BADGES IT ISSUES
+              </h2>
+              {templates.length === 0 ? (
+                <p class="cut-sm mt-3 border border-white/10 bg-black/25 px-3 py-4 font-data text-[10px] text-white/45">
+                  No badge templates yet.
+                </p>
+              ) : (
+                <ul class="mt-3 grid gap-1.5 sm:grid-cols-2">
+                  {templates.map((template) => (
+                    <li class="cut-sm border border-banana-500/25 bg-banana-500/5 px-2.5 py-2">
+                      <div class="flex items-baseline justify-between gap-2">
+                        <span class="truncate font-display text-[11px] text-banana-500">
+                          {template.name}
+                        </span>
+                        <span class="shrink-0 font-data text-[9px] text-white/45">
+                          {template.issuedCount} issued
+                        </span>
+                      </div>
+                      <span class="font-data text-[9px] text-white/35">{template.kind}</span>
+                      {template.description && (
+                        <p class="mt-0.5 line-clamp-2 font-data text-[9px] text-white/45">
+                          {template.description}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section class="mt-10" aria-labelledby="org-quests">
+              <h2 id="org-quests" class="font-display text-sm font-semibold tracking-[0.18em]">
+                RECENT QUESTS
+              </h2>
+              {quests.length === 0 ? (
+                <p class="cut-sm mt-3 border border-white/10 bg-black/25 px-3 py-4 font-data text-[10px] text-white/45">
+                  Nothing shipped yet.
+                </p>
+              ) : (
+                <ul class="mt-3 space-y-1.5">
+                  {quests.slice(0, 8).map((quest) => (
+                    <li class="cut-sm border border-white/10 bg-black/25 px-3 py-2">
+                      <div class="flex flex-wrap items-baseline gap-x-2">
+                        <span class="font-display text-[11px] text-white">{quest.title}</span>
+                        <span class="font-data text-[9px] text-white/35">
+                          {quest.type} · {statusLabel(quest.status)}
+                        </span>
+                      </div>
+                      {(quest.tags ?? []).length > 0 && (
+                        <div class="mt-1 flex flex-wrap gap-1">
+                          {(quest.tags ?? []).map((tag) => (
+                            <a
+                              href={`/skills/${skillSlug(tag)}`}
+                              class="font-data text-[9px] text-aqua-500/70 hover:text-aqua-500"
+                            >
+                              #{tag}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )
+      }
+    </main>
+  </div>
+</Base>

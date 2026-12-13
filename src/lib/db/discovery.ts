@@ -477,3 +477,13 @@ export async function deleteSavedSearch(
 
   return (result.meta.changes ?? 0) > 0
 }
+
+/** Every org handle, for the sitemap's org landing pages. */
+export async function listOrgHandles(db: D1Database, limit = 5000): Promise<string[]> {
+  const { results } = await db
+    .prepare("SELECT handle FROM profile WHERE kind = 'ORG' ORDER BY handle LIMIT ?")
+    .bind(limit)
+    .all<{ handle: string }>()
+
+  return results.map((row) => row.handle)
+}

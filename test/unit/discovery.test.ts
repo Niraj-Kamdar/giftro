@@ -8,6 +8,7 @@ import {
   type DiscoveryHit,
   type SimilarProfile,
 } from '../../src/lib/db/discovery'
+import { skillSlug } from '../../src/lib/validation/profile'
 
 const hit = (handle: string): DiscoveryHit => ({
   handle,
@@ -62,5 +63,42 @@ describe('fillWithRecent', () => {
   it('leaves a full list alone', () => {
     const full = [ranked('a', 'skills'), ranked('b', 'skills')]
     expect(fillWithRecent(full, [hit('c')], 2)).toEqual(full)
+  })
+})
+
+describe('buildDiscoverySitemapUrls', () => {
+  it('lists the hub, every skill once and every org once', async () => {
+    const { buildDiscoverySitemapUrls } = await import('../../src/lib/discovery/sitemap')
+    const urls = buildDiscoverySitemapUrls({
+      skills: ['rust', 'react', 'rust'],
+      orgs: ['superteam-th', 'Superteam-TH'],
+    })
+
+    expect(urls).toEqual([
+      '  <url><loc>https://giftro.fun/discover</loc></url>',
+      '  <url><loc>https://giftro.fun/digest</loc></url>',
+      '  <url><loc>https://giftro.fun/skills</loc></url>',
+      '  <url><loc>https://giftro.fun/skills/rust</loc></url>',
+      '  <url><loc>https://giftro.fun/skills/react</loc></url>',
+      '  <url><loc>https://giftro.fun/orgs/superteam-th</loc></url>',
+    ])
+  })
+
+  it('escapes XML and trims a trailing slash from the origin', async () => {
+    const { buildDiscoverySitemapUrls } = await import('../../src/lib/discovery/sitemap')
+    const urls = buildDiscoverySitemapUrls({ skills: ['a&b'], orgs: [] }, 'https://giftro.fun/')
+
+    expect(urls).toContain('  <url><loc>https://giftro.fun/skills/a&amp;b</loc></url>')
+    expect(urls.every((url) => !url.includes('fun//'))).toBe(true)
+  })
+})
+
+describe('landing-page paths', () => {
+  it('match the canonical the pages render, for both skills and orgs', async () => {
+    const { orgLandingPath, skillLandingPath } = await import('../../src/lib/discovery/urls')
+
+    expect(skillLandingPath('rust')).toBe('/skills/rust')
+    expect(skillLandingPath(skillSlug('Node.js'))).toBe('/skills/node-js')
+    expect(orgLandingPath('superteam-th')).toBe('/orgs/superteam-th')
   })
 })

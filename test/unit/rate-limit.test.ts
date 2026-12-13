@@ -17,22 +17,7 @@ import {
   enforceRateLimit,
   rateLimitBucketFor,
 } from '../../src/lib/security/rateLimit'
-
-type MemoryKv = KvLike & { data: Map<string, string>; puts: { key: string; ttl?: number }[] }
-
-function memoryKv(): MemoryKv {
-  const data = new Map<string, string>()
-  const puts: { key: string; ttl?: number }[] = []
-  return {
-    data,
-    puts,
-    get: async (key) => data.get(key) ?? null,
-    put: async (key, value, options) => {
-      data.set(key, value)
-      puts.push({ key, ttl: options?.expirationTtl })
-    },
-  }
-}
+import { memoryKv } from '../helpers/kv'
 
 const request = (headers: HeadersInit = {}, url = 'https://giftro.fun/api/auth/nonce') =>
   new Request(url, { method: 'POST', headers })

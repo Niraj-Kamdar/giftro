@@ -1,13 +1,16 @@
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { handleGetSession } from '../../src/lib/api/auth'
 import {
   handleCreateProfile,
   handleDeleteProfile,
   handleGetProfile,
   handlePatchProfile,
 } from '../../src/lib/api/profile'
+import { issueSession } from '../../src/lib/auth/session'
 import type { Profile } from '../../src/lib/db/profile'
 import { del, expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
+import { memoryKv } from '../helpers/kv'
 import { authHeaders, createSessionFixture } from '../helpers/session'
 
 const db = () => env.DB
@@ -80,10 +83,7 @@ describe('POST /api/profile', () => {
   it('shares one handle namespace with organisations', async () => {
     await expectStatus(await create(), 201)
 
-    const conflict = await create(
-      { ...NIRAJ, kind: 'ORG', displayName: 'IMPOSTOR' },
-      OTHER_WALLET,
-    )
+    const conflict = await create({ ...NIRAJ, kind: 'ORG', displayName: 'IMPOSTOR' }, OTHER_WALLET)
     expect(conflict.status).toBe(409)
   })
 
@@ -219,10 +219,12 @@ describe('DELETE /api/profile/:handle', () => {
     await create()
 
     expect(
-      (await handleDeleteProfile(db(), 'NIRAJ', del(await headersFor(WALLET)), session.config)).status,
+      (await handleDeleteProfile(db(), 'NIRAJ', del(await headersFor(WALLET)), session.config))
+        .status,
     ).toBe(204)
     expect(
-      (await handleDeleteProfile(db(), 'niraj', del(await headersFor(WALLET)), session.config)).status,
+      (await handleDeleteProfile(db(), 'niraj', del(await headersFor(WALLET)), session.config))
+        .status,
     ).toBe(404)
     expect((await handleGetProfile(db(), 'niraj')).status).toBe(404)
   })
@@ -238,5 +240,34 @@ describe('DELETE /api/profile/:handle', () => {
     )
     const body = await expectStatus<ApiErrorBody>(response, 403)
     expect(body.error.code).toBe('FORBIDDEN')
+  })
+
+  it('revokes every session for the wallet once the profile is gone', async () => {
+    const store = memoryKv()
+    const config = { ...session.config, revocations: store }
+    const token = await session.walletToken(WALLET)
+
+    await expectStatus(
+      await handleCreateProfile(db(), post(NIRAJ, authHeaders(token)), config),
+      201,
+    )
+    await expectStatus(
+      await handleDeleteProfile(db(), 'niraj', del(authHeaders(token)), config),
+      204,
+    )
+
+    const read = (sessionToken: string) =>
+      handleGetSession(
+        db(),
+        new Request('https://giftro.fun/api/auth/session', {
+          headers: authHeaders(sessionToken),
+        }),
+        config,
+      )
+
+    expect((await read(token)).status).toBe(401)
+    // A later sign-in still works: the revoke is a cutoff, not a ban.
+    const fresh = await issueSession(WALLET, config.secret, Date.now() + 1000)
+    expect((await read(fresh)).status).toBe(200)
   })
 })

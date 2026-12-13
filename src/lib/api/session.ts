@@ -10,8 +10,11 @@ import {
   clearSessionCookie,
   cookieOptionsFromRequest,
   issueSession,
+  readSession,
+  revokeSession,
   sessionCookie,
   serializeCookie,
+  verifySession,
   type SessionConfig,
 } from '../auth/session'
 import { findProfileByOwnerId } from '../db/profile'
@@ -139,7 +142,12 @@ export async function handleVerify(
   // the rest: a captured request sent again verbatim.
   if (nonceStore && !(await consumeNonce(nonceStore, fields.nonce))) {
     return jsonWithCookies(
-      { error: { code: 'UNAUTHORIZED', message: 'This sign-in request has already been used. Try again.' } },
+      {
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'This sign-in request has already been used. Try again.',
+        },
+      },
       401,
       [clearedNonce],
     )
@@ -148,7 +156,12 @@ export async function handleVerify(
   const host = new URL(request.url).host
   if (fields.domain !== host || !isFreshIssuedAt(fields.issuedAt)) {
     return jsonWithCookies(
-      { error: { code: 'UNAUTHORIZED', message: 'This sign-in message is stale or was not for this site.' } },
+      {
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'This sign-in message is stale or was not for this site.',
+        },
+      },
       401,
       [clearedNonce],
     )
@@ -161,6 +174,18 @@ export async function handleVerify(
       401,
       [clearedNonce],
     )
+  }
+
+  // A different wallet is a different session: the old cookie is replaced
+  // below, but replacing it only tells the browser. If the old token was
+  // captured, it would otherwise stay valid for its full 30 days, so it is
+  // revoked in KV too. Same wallet re-signing in is a refresh, not a switch.
+  const previousToken = readSession(request)
+  if (previousToken) {
+    const previous = await verifySession(previousToken, config.secret)
+    if (previous && previous.address !== fields.address) {
+      await revokeSession(config, previousToken)
+    }
   }
 
   const token = await issueSession(fields.address, config.secret)

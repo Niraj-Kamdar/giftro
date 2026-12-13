@@ -12,12 +12,7 @@
  * a presence check would be no gate at all. See `access.ts`.
  */
 
-import {
-  readAccessToken,
-  verifyAccessJwt,
-  type AccessConfig,
-  type AccessIdentity,
-} from './access'
+import { readAccessToken, verifyAccessJwt, type AccessConfig, type AccessIdentity } from './access'
 
 export type AdminGateOptions = {
   /** Astro dev has no Cloudflare account in front of it; the project runs without one. */
@@ -35,9 +30,28 @@ export type AdminGateOptions = {
 export const ADMIN_PREFIXES = ['/admin', '/api/admin']
 
 export function isAdminPath(pathname: string): boolean {
-  return ADMIN_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  )
+  return ADMIN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+}
+
+/** Methods a browser only sends after a deliberate, origin-bearing action. */
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/**
+ * A state-changing request is cross-origin unless it says where it came from
+ * and that is this site. A missing Origin counts as cross-origin: browsers
+ * always send one on these methods, so its absence means the request came from
+ * something that is not the admin page.
+ *
+ * This is deliberately independent of Cloudflare Access. Access authenticates
+ * the person, not the intent: a page on another site could still POST to the
+ * admin API with the admin's Access cookie attached, and only an Origin check
+ * refuses that. Astro's own `checkOrigin` does the same for form content
+ * types; this covers the admin surface explicitly, including the Access-cookie
+ * path, and is what `test/unit/admin-gate.test.ts` pins.
+ */
+export function isCrossOrigin(request: Request): boolean {
+  if (!STATE_CHANGING_METHODS.has(request.method.toUpperCase())) return false
+  return request.headers.get('origin') !== new URL(request.url).origin
 }
 
 /**
@@ -65,6 +79,14 @@ export async function adminGate(
   options: AdminGateOptions,
 ): Promise<Response | null> {
   if (!isAdminPath(pathname)) return null
+
+  // Before the token and before the dev bypass: this is a browser property,
+  // not an environment one, and a cross-site request must not get as far as
+  // being authenticated.
+  if (isCrossOrigin(request)) {
+    return forbidden(pathname, 'Cross-origin admin request refused.')
+  }
+
   if (options.dev) return null
 
   const config = await options.loadConfig()

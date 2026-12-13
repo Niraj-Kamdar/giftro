@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { readJsonBody } from '../../src/lib/api/http'
+import { apiErrorResponse, readJsonBody } from '../../src/lib/api/http'
 
 const post = (body: string) =>
   new Request('https://giftro.fun/api/profile', {
@@ -42,5 +42,32 @@ describe('readJsonBody', () => {
     expect(await result.response.json()).toEqual({
       error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large.' },
     })
+  })
+})
+
+// X-081: an uncaught failure must never reach the client. The helper takes
+// only a path, so there is no channel for SQL, a stack or a D1 message to
+// travel through even if the caller has one.
+describe('apiErrorResponse', () => {
+  it('answers a generic envelope for an API path', async () => {
+    const response = apiErrorResponse('/api/profile/niraj')!
+    expect(response.status).toBe(500)
+    expect(response.headers.get('content-type')).toContain('application/json')
+
+    const body = await response.text()
+    expect(body).not.toMatch(/SQLITE|D1_ERROR|Error:|at \w+\./)
+    expect(JSON.parse(body)).toEqual({
+      error: { code: 'INTERNAL', message: 'Something went wrong on our end. Try again.' },
+    })
+  })
+
+  it('steps aside for a page, so Astro renders its own 500', () => {
+    expect(apiErrorResponse('/niraj')).toBeNull()
+    expect(apiErrorResponse('/')).toBeNull()
+  })
+
+  it('treats the bare /api prefix as the API', () => {
+    expect(apiErrorResponse('/api')).not.toBeNull()
+    expect(apiErrorResponse('/apiary')).toBeNull()
   })
 })

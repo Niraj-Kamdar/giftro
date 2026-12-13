@@ -365,3 +365,30 @@ describe('logging out', () => {
     expect(requests).toContain('POST /api/auth/logout')
   })
 })
+
+// The session is an HttpOnly cookie. Nothing the client stores may duplicate
+// it: localStorage survives the cookie's expiry and is readable by any script
+// on the origin, and a token in the URL leaks through history, logs and
+// referrers. The mint flow's pending-confirmation entry is the one deliberate
+// localStorage use, and it is keyed to a mint, not an identity.
+describe('auth material persistence', () => {
+  it('leaves localStorage, sessionStorage and the URL untouched after sign-in', async () => {
+    localStorage.clear()
+    sessionStorage.clear()
+    window.history.replaceState(null, '', '/app?tab=quests#top')
+
+    privy.authenticated = true
+    privy.wallets = [{ address: EMBEDDED }]
+
+    await mount()
+    await signedInAs(EMBEDDED)
+
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+    expect(window.location.pathname).toBe('/app')
+    expect(window.location.search).toBe('?tab=quests')
+    expect(window.location.hash).toBe('#top')
+
+    window.history.replaceState(null, '', '/')
+  })
+})

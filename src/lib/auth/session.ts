@@ -9,13 +9,25 @@
  * HMAC-SHA256 over `address.exp`, compared in constant time.
  */
 
+import type { KvLike } from '../security/kv'
 import { decodeBase64Url } from './jwt'
 
-export type SessionConfig = { secret: string }
+export type SessionConfig = {
+  secret: string
+  /**
+   * Where revoked sessions are listed until they expire. Production passes the
+   * SESSION KV binding; tests that only care about the token itself omit it, in
+   * which case revocation is simply not enforced.
+   */
+  revocations?: KvLike
+}
 
 const SESSION_COOKIE = 'giftro-session'
 /** A profile-editing site is low-risk enough that a month of "stay signed in" is a reasonable default. */
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
+
+const REVOKED_TOKEN_PREFIX = 'auth-session-revoked:'
+const REVOKED_BEFORE_PREFIX = 'auth-session-revoked-before:'
 
 function encodeBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -93,6 +105,127 @@ export function readSession(request: Request): string | null {
   return match ? decodeURIComponent(match[1]) : null
 }
 
+/**
+ * The token is a bearer credential, so the KV key is a fingerprint of it
+ * rather than the token itself: a namespace listing must not hand somebody a
+ * working session.
+ */
+async function tokenFingerprint(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** Unix seconds a token was issued at, derived from `exp` and the TTL `issueSession` bakes in. */
+function issuedAtSeconds(token: string): number | null {
+  const exp = Number(token.split('.')[1])
+  return Number.isFinite(exp) ? exp - SESSION_TTL_SECONDS : null
+}
+
+function secondsUntilExpiry(token: string, now: number): number {
+  const exp = Number(token.split('.')[1])
+  return Number.isFinite(exp) ? Math.max(0, exp - Math.floor(now / 1000)) : 0
+}
+
+/**
+ * Revokes one token. Best effort: a KV outage must not block signing out or
+ * deleting a profile, and the token still expires on its own.
+ */
+export async function revokeSession(
+  config: SessionConfig,
+  token: string,
+  now = Date.now(),
+): Promise<void> {
+  if (!config.revocations) return
+
+  const ttl = secondsUntilExpiry(token, now)
+  if (ttl === 0) return
+
+  try {
+    await config.revocations.put(
+      `${REVOKED_TOKEN_PREFIX}${await tokenFingerprint(token)}`,
+      '1',
+      // KV's minimum TTL is 60s; a token closer than that to expiry is not
+      // worth the write, and waiting 60s for it to lapse is not worth a bug.
+      { expirationTtl: Math.max(60, ttl) },
+    )
+  } catch {
+    console.warn('[auth] revocation store unavailable; token expires on its own')
+  }
+}
+
+/**
+ * Revokes every session for an address issued at or before `now`. The cutoff
+ * is a timestamp, not a ban: signing in again after it issues a token with a
+ * later `issuedAt`, which verifies normally. This is what a deleted profile
+ * needs, since its outstanding tokens cannot be enumerated one by one.
+ *
+ * One-second granularity means a sign-in in the same second as the revoke is
+ * caught too; the next attempt a second later succeeds.
+ */
+export async function revokeSessionsFor(
+  config: SessionConfig,
+  address: string,
+  now = Date.now(),
+): Promise<void> {
+  if (!config.revocations) return
+
+  try {
+    await config.revocations.put(
+      `${REVOKED_BEFORE_PREFIX}${address}`,
+      String(Math.floor(now / 1000)),
+      {
+        expirationTtl: SESSION_TTL_SECONDS,
+      },
+    )
+  } catch {
+    console.warn('[auth] revocation store unavailable; sessions expire on their own')
+  }
+}
+
+/**
+ * Whether this token is on either revocation list. A KV failure fails open,
+ * matching the rate limiter and the nonce store: a store outage must not sign
+ * everybody out, and the MAC plus expiry still apply in full.
+ */
+async function isRevoked(config: SessionConfig, token: string): Promise<boolean> {
+  if (!config.revocations) return false
+
+  try {
+    if (await config.revocations.get(`${REVOKED_TOKEN_PREFIX}${await tokenFingerprint(token)}`)) {
+      return true
+    }
+
+    const address = token.split('.')[0]
+    const cutoff = Number(await config.revocations.get(`${REVOKED_BEFORE_PREFIX}${address}`))
+    if (!Number.isFinite(cutoff)) return false
+
+    const issuedAt = issuedAtSeconds(token)
+    return issuedAt !== null && issuedAt <= cutoff
+  } catch {
+    console.warn('[auth] revocation store unavailable; allowing the token on its own merits')
+    return false
+  }
+}
+
+/**
+ * Read, verify and check revocation in one call. This is what a request path
+ * should use instead of `readSession` + `verifySession`, so a revoked cookie
+ * cannot be honoured by forgetting one of the steps.
+ */
+export async function verifyRequestSession(
+  request: Request,
+  config: SessionConfig,
+  now = Date.now(),
+): Promise<{ address: string } | null> {
+  const token = readSession(request)
+  if (!token) return null
+
+  const session = await verifySession(token, config.secret, now)
+  if (!session) return null
+
+  return (await isRevoked(config, token)) ? null : session
+}
+
 export type CookieOptions = { secure: boolean }
 
 /**
@@ -120,7 +253,11 @@ export function serializeCookie(
     path?: string
   },
 ): string {
-  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${options.path ?? '/'}`, `Max-Age=${options.maxAge}`]
+  const parts = [
+    `${name}=${encodeURIComponent(value)}`,
+    `Path=${options.path ?? '/'}`,
+    `Max-Age=${options.maxAge}`,
+  ]
   if (options.httpOnly) parts.push('HttpOnly')
   if (options.sameSite) parts.push(`SameSite=${options.sameSite}`)
   if (options.secure) parts.push('Secure')
@@ -152,7 +289,13 @@ export function clearSessionCookie(options: CookieOptions): string {
  * an empty secret, which `verifySession` always rejects: fails toward
  * "nobody is signed in," never toward "anybody is."
  */
-export function sessionConfigFromEnv(env: { SESSION_SECRET: string }): SessionConfig {
+export function sessionConfigFromEnv(env: {
+  SESSION_SECRET: string
+  SESSION?: KvLike
+}): SessionConfig {
   const DEV_SECRET = 'dev-only-insecure-session-secret'
-  return { secret: env.SESSION_SECRET || (import.meta.env.DEV ? DEV_SECRET : '') }
+  return {
+    secret: env.SESSION_SECRET || (import.meta.env.DEV ? DEV_SECRET : ''),
+    revocations: env.SESSION,
+  }
 }

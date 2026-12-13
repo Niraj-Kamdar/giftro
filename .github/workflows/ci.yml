@@ -45,6 +45,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # High and critical advisories only. The baseline in scripts/ records the
+      # ones already in the lockfile so this fails on a *new* one instead of
+      # being red before the first pull request; see scripts/dependency-audit.mjs.
+      - name: Dependency audit
+        run: bun scripts/dependency-audit.mjs
+
       - name: Lint
         run: bun run lint
 
@@ -59,3 +65,26 @@ jobs:
 
       - name: Bundle budget
         run: bun run budget
+
+  # Nothing here needs Bun or the app: it is a scan of what the commits in this
+  # event actually contain. Kept separate so a leaked key fails on its own name
+  # rather than as a mystery red step inside the verify job.
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # gitleaks scans the commit range of the event, which needs history
+          # to compute. A shallow clone would silently scan almost nothing.
+          fetch-depth: 0
+
+      # Free for personal repositories; an organisation needs GITLEAKS_LICENSE
+      # in its secrets. It scans the commits in the push/PR, not the whole
+      # history, so an old, already-rotated key does not fail every run.
+      - name: Scan for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -20,6 +20,13 @@ import { isUniqueViolation } from './profile'
 
 export type BadgeStatus = 'PENDING' | 'CLAIMED' | 'REVOKED'
 
+/**
+ * F-132. The off-chain answer to a wrong on-chain claim, because the asset
+ * itself cannot be revoked: a permanent freeze with authority None means
+ * nobody can burn it, us included.
+ */
+export type BadgeDisputeStatus = 'NONE' | 'OPEN' | 'CLEARED'
+
 export type BadgeTemplate = {
   id: string
   issuerProfileId: string
@@ -40,8 +47,18 @@ export type Badge = {
   status: BadgeStatus
   claimCode: string | null
   note: string | null
-  /** F-059's slot. Always `null` until the soulbound mint lands. */
+  /** F-059's slot: the Core asset, or `null` for an off-chain badge. */
   mintAddress: string | null
+  /** The transaction that created it, for support questions. */
+  mintSignature: string | null
+  mintedAt: string | null
+  /** F-132: whether the claim is contested, and what was decided. */
+  disputeStatus: BadgeDisputeStatus
+  disputeReason: string | null
+  disputedAt: string | null
+  disputeResolvedAt: string | null
+  disputeResolvedBy: string | null
+  disputeResolution: string | null
   issuedAt: string
   claimedAt: string | null
   revokedAt: string | null
@@ -82,6 +99,12 @@ export type PublicBadge = {
   status: BadgeStatus
   note: string | null
   mintAddress: string | null
+  mintedAt: string | null
+  disputeStatus: BadgeDisputeStatus
+  disputeReason: string | null
+  disputedAt: string | null
+  disputeResolvedAt: string | null
+  disputeResolution: string | null
   issuedAt: string
   claimedAt: string | null
   revokedAt: string | null
@@ -128,6 +151,14 @@ type BadgeRow = {
   claim_code: string | null
   note: string | null
   mint_address: string | null
+  mint_signature: string | null
+  minted_at: string | null
+  dispute_status: BadgeDisputeStatus
+  dispute_reason: string | null
+  disputed_at: string | null
+  dispute_resolved_at: string | null
+  dispute_resolved_by: string | null
+  dispute_resolution: string | null
   issued_at: string
   claimed_at: string | null
   revoked_at: string | null
@@ -167,6 +198,14 @@ function toBadge(row: BadgeRow): Badge {
     claimCode: row.claim_code,
     note: row.note,
     mintAddress: row.mint_address,
+    mintSignature: row.mint_signature,
+    mintedAt: row.minted_at,
+    disputeStatus: row.dispute_status,
+    disputeReason: row.dispute_reason,
+    disputedAt: row.disputed_at,
+    disputeResolvedAt: row.dispute_resolved_at,
+    disputeResolvedBy: row.dispute_resolved_by,
+    disputeResolution: row.dispute_resolution,
     issuedAt: row.issued_at,
     claimedAt: row.claimed_at,
     revokedAt: row.revoked_at,
@@ -476,8 +515,10 @@ export async function findPublicBadgeById(
 ): Promise<PublicBadge | null> {
   const row = await db
     .prepare(
-      `SELECT b.id, b.status, b.note, b.mint_address, b.issued_at, b.claimed_at,
-              b.revoked_at, b.recipient_wallet,
+      `SELECT b.id, b.status, b.note, b.mint_address, b.minted_at, b.issued_at,
+              b.claimed_at, b.revoked_at, b.recipient_wallet,
+              b.dispute_status, b.dispute_reason, b.disputed_at,
+              b.dispute_resolved_at, b.dispute_resolution,
               t.kind, t.name, t.description,
               ip.handle AS issuer_handle, ip.display_name AS issuer_display_name,
               ip.verified AS issuer_verified,
@@ -494,6 +535,12 @@ export async function findPublicBadgeById(
       status: BadgeStatus
       note: string | null
       mint_address: string | null
+      minted_at: string | null
+      dispute_status: BadgeDisputeStatus
+      dispute_reason: string | null
+      disputed_at: string | null
+      dispute_resolved_at: string | null
+      dispute_resolution: string | null
       issued_at: string
       claimed_at: string | null
       revoked_at: string | null
@@ -524,6 +571,12 @@ export async function findPublicBadgeById(
     status: row.status,
     note: row.note,
     mintAddress: row.mint_address,
+    mintedAt: row.minted_at,
+    disputeStatus: row.dispute_status,
+    disputeReason: row.dispute_reason,
+    disputedAt: row.disputed_at,
+    disputeResolvedAt: row.dispute_resolved_at,
+    disputeResolution: row.dispute_resolution,
     issuedAt: row.issued_at,
     claimedAt: row.claimed_at,
     revokedAt: row.revoked_at,
@@ -623,6 +676,212 @@ export async function revokeBadge(
   if (!row) return false
   if (row.recipient_profile_id) await bumpProfileRev(db, row.recipient_profile_id, now).run()
   return true
+}
+
+/* ── On-chain mint (F-059) ─────────────────────────────────────────────── */
+
+export type RecordBadgeMintResult =
+  | { ok: true; badge: Badge }
+  /** This badge already has an asset -- a replay, or a second tab. */
+  | { ok: false; reason: 'ALREADY_MINTED' }
+  /** That asset is already recorded against a different badge. */
+  | { ok: false; reason: 'ASSET_TAKEN' }
+
+/**
+ * Writes a verified badge mint onto its row.
+ *
+ * `WHERE mint_address IS NULL` is the same race guard `recordProfileMint`
+ * uses: confirming a mint is a POST a client may well send twice (a retry
+ * after a timeout, a second tab), and only one of those should win. The loser
+ * gets `ALREADY_MINTED`, which the API turns into a success -- the mint did
+ * happen, this just was not the request that recorded it.
+ */
+export async function recordBadgeMint(
+  db: D1Database,
+  id: string,
+  mint: { asset: string; signature: string },
+  now = new Date().toISOString(),
+): Promise<RecordBadgeMintResult> {
+  let row: BadgeRow | null
+  try {
+    row = await db
+      .prepare(
+        `UPDATE badge
+            SET mint_address = ?, mint_signature = ?, minted_at = ?, updated_at = ?
+          WHERE id = ? AND mint_address IS NULL
+          RETURNING *`,
+      )
+      .bind(mint.asset, mint.signature, now, now, id)
+      .first<BadgeRow>()
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, reason: 'ASSET_TAKEN' }
+    throw error
+  }
+
+  return row ? { ok: true, badge: toBadge(row) } : { ok: false, reason: 'ALREADY_MINTED' }
+}
+
+/* ── Disputes (F-132) ──────────────────────────────────────────────────── */
+
+export type BadgeDisputeResult =
+  | { ok: true; badge: Badge }
+  | { ok: false; reason: 'NOT_FOUND' | 'ALREADY_OPEN' | 'NOT_OPEN' }
+
+/**
+ * Opens (or reopens) an appeal. `dispute_status != 'OPEN'` is the guard, not a
+ * handler check: two submissions from two tabs race otherwise. Reopening a
+ * CLEARED badge is allowed on purpose -- new evidence is exactly the reason an
+ * appeal exists -- and the previous resolution is replaced, since the admin
+ * audit trail keeps the durable copy.
+ */
+export async function openBadgeDispute(
+  db: D1Database,
+  id: string,
+  reason: string,
+  now = new Date().toISOString(),
+): Promise<BadgeDisputeResult> {
+  const row = await db
+    .prepare(
+      `UPDATE badge
+          SET dispute_status = 'OPEN', dispute_reason = ?, disputed_at = ?,
+              dispute_resolved_at = NULL, dispute_resolved_by = NULL,
+              dispute_resolution = NULL, updated_at = ?
+        WHERE id = ? AND dispute_status != 'OPEN' AND status != 'REVOKED'
+        RETURNING *`,
+    )
+    .bind(reason, now, now, id)
+    .first<BadgeRow>()
+
+  if (row) return { ok: true, badge: toBadge(row) }
+  const existing = await findBadgeById(db, id)
+  if (!existing) return { ok: false, reason: 'NOT_FOUND' }
+  return { ok: false, reason: 'ALREADY_OPEN' }
+}
+
+/**
+ * The admin decision. `MARK_DISPUTED` works even when nobody appealed -- an
+ * admin may spot a fake claim themselves -- and `CLEAR` is only meaningful on
+ * an open one, which the WHERE clause enforces.
+ */
+export async function decideBadgeDispute(
+  db: D1Database,
+  id: string,
+  input: {
+    status: 'OPEN' | 'CLEARED'
+    reason: string | null
+    resolution: string | null
+    actor: string | null
+  },
+  now = new Date().toISOString(),
+): Promise<BadgeDisputeResult> {
+  if (input.status === 'OPEN') {
+    const row = await db
+      .prepare(
+        `UPDATE badge
+            SET dispute_status = 'OPEN', dispute_reason = COALESCE(?, dispute_reason),
+                disputed_at = ?, dispute_resolved_at = NULL,
+                dispute_resolved_by = NULL, dispute_resolution = NULL, updated_at = ?
+          WHERE id = ? AND dispute_status != 'OPEN'
+          RETURNING *`,
+      )
+      .bind(input.reason, now, now, id)
+      .first<BadgeRow>()
+    if (row) return { ok: true, badge: toBadge(row) }
+    return (await findBadgeById(db, id))
+      ? { ok: false, reason: 'ALREADY_OPEN' }
+      : { ok: false, reason: 'NOT_FOUND' }
+  }
+
+  const row = await db
+    .prepare(
+      `UPDATE badge
+          SET dispute_status = 'CLEARED', dispute_resolved_at = ?,
+              dispute_resolved_by = ?, dispute_resolution = ?, updated_at = ?
+        WHERE id = ? AND dispute_status = 'OPEN'
+        RETURNING *`,
+    )
+    .bind(now, input.actor, input.resolution, now, id)
+    .first<BadgeRow>()
+  if (row) return { ok: true, badge: toBadge(row) }
+  return (await findBadgeById(db, id)) ? { ok: false, reason: 'NOT_OPEN' } : { ok: false, reason: 'NOT_FOUND' }
+}
+
+/** One row in the admin dispute queue: the badge, its ends, and the appeal. */
+export type BadgeDisputeRow = {
+  id: string
+  templateName: string
+  kind: BadgeKind
+  issuerHandle: string
+  recipientHandle: string | null
+  recipientWallet: string | null
+  mintAddress: string | null
+  status: BadgeStatus
+  disputeStatus: BadgeDisputeStatus
+  disputeReason: string | null
+  disputedAt: string | null
+  disputeResolvedAt: string | null
+  disputeResolvedBy: string | null
+  disputeResolution: string | null
+  issuedAt: string
+}
+
+export async function listBadgeDisputes(
+  db: D1Database,
+  status?: BadgeDisputeStatus,
+): Promise<BadgeDisputeRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT b.id, b.mint_address, b.recipient_wallet, b.status,
+              b.dispute_status, b.dispute_reason,
+              b.disputed_at, b.dispute_resolved_at, b.dispute_resolved_by,
+              b.dispute_resolution, b.issued_at,
+              t.kind, t.name AS template_name,
+              ip.handle AS issuer_handle,
+              rp.handle AS recipient_handle
+         FROM badge b
+         JOIN badge_template t ON t.id = b.template_id
+         JOIN profile ip ON ip.id = b.issuer_profile_id
+    LEFT JOIN profile rp ON rp.id = b.recipient_profile_id
+        WHERE (? IS NULL OR b.dispute_status = ?)
+        ORDER BY CASE b.dispute_status WHEN 'OPEN' THEN 0 ELSE 1 END,
+                 b.disputed_at DESC, b.issued_at DESC`,
+    )
+    .bind(status ?? null, status ?? null)
+    .all<{
+      id: string
+      mint_address: string | null
+      recipient_wallet: string | null
+      status: BadgeStatus
+      dispute_status: BadgeDisputeStatus
+      dispute_reason: string | null
+      disputed_at: string | null
+      dispute_resolved_at: string | null
+      dispute_resolved_by: string | null
+      dispute_resolution: string | null
+      issued_at: string
+      kind: BadgeKind
+      template_name: string
+      issuer_handle: string
+      recipient_handle: string | null
+    }>()
+
+  return results.map((row) => ({
+    id: row.id,
+    templateName: row.template_name,
+    kind: row.kind,
+    issuerHandle: row.issuer_handle,
+    recipientHandle: row.recipient_handle,
+    recipientWallet: row.recipient_wallet,
+    mintAddress: row.mint_address,
+    status: row.status,
+    disputeStatus: row.dispute_status,
+    disputeReason: row.dispute_reason,
+    disputedAt: row.disputed_at,
+    disputeResolvedAt: row.dispute_resolved_at,
+    disputeResolvedBy: row.dispute_resolved_by,
+    disputeResolution: row.dispute_resolution,
+    issuedAt: row.issued_at,
+  }))
 }
 
 /* ── Audit ─────────────────────────────────────────────────────────────── */

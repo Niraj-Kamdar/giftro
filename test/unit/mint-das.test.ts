@@ -84,6 +84,22 @@ describe('verifyMintedAsset', () => {
     })
   })
 
+  it('rejects a frozen asset whose freeze authority can still thaw it', async () => {
+    // Frozen with a live authority is a loan, not a soulbound token.
+    const payload = dasAsset({
+      plugins: {
+        permanent_freeze_delegate: {
+          data: { frozen: true },
+          authority: { type: 'UpdateAuthority' },
+        },
+      },
+    })
+    expect(await verifyMintedAsset(INPUT, stubRpc(payload))).toEqual({
+      ok: false,
+      reason: 'NOT_SOULBOUND',
+    })
+  })
+
   it('rejects an asset minted outside our collection', async () => {
     const payload = dasAsset({
       grouping: [{ group_key: 'collection', group_value: 'OtherColl11111111111111111111111111111111' }],
@@ -101,6 +117,38 @@ describe('verifyMintedAsset', () => {
       stubRpc(payload),
     )
     expect(result).toEqual({ ok: true })
+  })
+
+  it('accepts an asset whose permanent metadata path names the record', async () => {
+    const path = '/api/metadata/badge/03711dc6-8eeb-466c-8f3f-6a298d9f6358.json'
+    const payload = dasAsset({ content: { json_uri: `https://giftro.fun${path}` } })
+    const result = await verifyMintedAsset(
+      { ...INPUT, expectedMetadataPath: path },
+      stubRpc(payload),
+    )
+    expect(result).toEqual({ ok: true })
+  })
+
+  it('rejects an asset minted for a different record', async () => {
+    // The org controls the badge row and the transaction, so ownership alone
+    // would let badge A point at badge B's asset. The URI is the link that
+    // cannot be rewritten after creation.
+    const payload = dasAsset({
+      content: { json_uri: 'https://giftro.fun/api/metadata/badge/another-badge.json' },
+    })
+    const result = await verifyMintedAsset(
+      { ...INPUT, expectedMetadataPath: '/api/metadata/badge/this-badge.json' },
+      stubRpc(payload),
+    )
+    expect(result).toEqual({ ok: false, reason: 'WRONG_METADATA' })
+  })
+
+  it('rejects an asset with no metadata URI when one is expected', async () => {
+    const result = await verifyMintedAsset(
+      { ...INPUT, expectedMetadataPath: '/api/metadata/badge/this-badge.json' },
+      stubRpc(dasAsset({ content: {} })),
+    )
+    expect(result).toEqual({ ok: false, reason: 'WRONG_METADATA' })
   })
 
   it('rejects a burned asset', async () => {

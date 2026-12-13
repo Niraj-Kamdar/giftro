@@ -1,11 +1,12 @@
 ---
-// A public badge, addressed by its id. F-062 grows an on-chain verification
-// step here later; today it is the off-chain record plus who issued it.
+// A public badge, addressed by its id: the off-chain record, who issued it,
+// and the on-chain asset once F-059's mint has run.
 export const prerender = false
 
 import { env } from 'cloudflare:workers'
 import Base from '../../layouts/Base.astro'
 import SiteHeader from '../../components/SiteHeader.astro'
+import { BadgeAppeal } from '../../components/badge/BadgeAppeal'
 import { findPublicBadgeById } from '../../lib/db/badge'
 import { badgeAura } from '../../lib/validation/badge'
 
@@ -17,6 +18,10 @@ if (!badge) {
 
 const shortWallet = (wallet: string) => `${wallet.slice(0, 4)}…${wallet.slice(-4)}`
 const claimed = badge?.status === 'CLAIMED'
+// The cluster's own explorer page is different from the default one, and a
+// devnet asset linked without the suffix looks like a mainnet address that
+// does not exist.
+const explorerSuffix = env.SOLANA_CLUSTER === 'mainnet-beta' ? '' : '?cluster=devnet'
 ---
 
 {
@@ -59,6 +64,16 @@ const claimed = badge?.status === 'CLAIMED'
                 >
                   {badge.status}
                 </span>
+                {badge.disputeStatus === 'OPEN' && (
+                  <span class="cut-sm border border-pink-500/45 bg-pink-500/12 px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] text-pink-500">
+                    DISPUTED
+                  </span>
+                )}
+                {badge.mintAddress && (
+                  <span class="cut-sm border border-lavender-500/45 bg-lavender-500/12 px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] text-lavender-500">
+                    ON-CHAIN
+                  </span>
+                )}
                 <span class="font-data text-[10px] text-white/55">
                   +{badgeAura(badge.kind)} AURA
                 </span>
@@ -112,12 +127,36 @@ const claimed = badge?.status === 'CLAIMED'
               )}
 
               {badge.mintAddress && (
-                <p class="mt-5 font-data text-[10px] text-white/40">
-                  ON-CHAIN · {badge.mintAddress}
-                </p>
+                <div class="mt-5 border-t border-white/8 pt-4">
+                  <p class="font-data text-[9px] tracking-[0.2em] text-white/40">
+                    SOULBOUND ASSET
+                  </p>
+                  <a
+                    href={`https://explorer.solana.com/address/${badge.mintAddress}${explorerSuffix}`}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    class="mt-1 block break-all font-data text-[10px] text-aqua-500 hover:text-white"
+                  >
+                    {badge.mintAddress}
+                  </a>
+                  <p class="mt-1 font-data text-[9px] text-white/35">
+                    Permanently frozen with no authority: it cannot be transferred,
+                    thawed or burned.
+                    {badge.mintedAt ? ` Minted ${badge.mintedAt.slice(0, 10)}.` : ''}
+                  </p>
+                </div>
               )}
             </div>
           </div>
+
+          {claimed && (
+            <BadgeAppeal
+              client:visible
+              badgeId={badge.id}
+              disputeStatus={badge.disputeStatus}
+              appealable
+            />
+          )}
 
           {badge.status === 'PENDING' && (
             <p class="mt-4 text-center font-data text-[11px] text-white/55">

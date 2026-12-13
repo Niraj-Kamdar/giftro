@@ -74,7 +74,7 @@ export type OrgAccess =
   | { ok: true; profile: Profile; wallet: string; role: OrgRole }
   | { ok: false; response: Response }
 
-async function requireOrgAccessForProfile(
+export async function requireOrgAccessForProfile(
   db: D1Database,
   profile: Profile,
   request: Request,
@@ -107,7 +107,7 @@ async function requireOrgAccessForProfile(
   return { ok: true, profile, wallet: auth.wallet.walletAddress, role: member.role }
 }
 
-async function requireOrgAccess(
+export async function requireOrgAccess(
   db: D1Database,
   handle: string,
   request: Request,

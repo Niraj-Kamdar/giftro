@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "cf-typegen": "wrangler types",
     "db:migrate": "wrangler d1 migrations apply giftro --local",
+    "seed": "wrangler d1 migrations apply giftro --local && wrangler d1 execute giftro --local --file=scripts/seed.sql --yes",
     "db:migrate:remote": "wrangler d1 migrations apply giftro --remote",
     "db:shell": "wrangler d1 execute giftro --local --command",
     "roadmap": "bun scripts/roadmap-status.mjs",

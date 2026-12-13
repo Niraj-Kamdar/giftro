@@ -25,6 +25,8 @@ export type ApiErrorCode =
   | 'MINT_UNVERIFIED'
   /** The asset named is already recorded against another profile. */
   | 'ASSET_TAKEN'
+  /** Too many requests from this client in the current window. */
+  | 'RATE_LIMITED'
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 
@@ -40,8 +42,9 @@ export function apiError(
   code: ApiErrorCode,
   message: string,
   fields?: FieldError[],
+  headers: HeadersInit = {},
 ): Response {
-  return json({ error: { code, message, ...(fields ? { fields } : {}) } }, status)
+  return json({ error: { code, message, ...(fields ? { fields } : {}) } }, status, headers)
 }
 
 export const notFound = (what: string) =>

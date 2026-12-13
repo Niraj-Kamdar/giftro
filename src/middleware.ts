@@ -11,6 +11,7 @@
 
 import { defineMiddleware } from 'astro:middleware'
 import { readAccessToken, verifyAccessJwt } from './lib/auth/access'
+import { enforceRateLimit, rateLimitBucketFor } from './lib/security/rateLimit'
 
 const ADMIN_PREFIXES = ['/admin', '/api/admin']
 
@@ -32,6 +33,16 @@ function forbidden(pathname: string, message: string): Response {
 }
 
 export const onRequest = defineMiddleware(async ({ request, url }, next) => {
+  // Abuse protection for the expensive/unauthenticated surfaces. The policy
+  // lives in `lib/security/rateLimit.ts`; this only decides that a matched
+  // request is checked before anything does work.
+  const bucket = rateLimitBucketFor(request)
+  if (bucket) {
+    const { env } = await import('cloudflare:workers')
+    const limited = await enforceRateLimit(env.SESSION, request, bucket)
+    if (limited) return limited
+  }
+
   if (!isAdminPath(url.pathname)) return next()
 
   // Local dev has no Cloudflare account in front of it, and the whole point of

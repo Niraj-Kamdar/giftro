@@ -1,7 +1,7 @@
 name: Bug report
 description: Something is broken, throwing, or not doing what it says.
-title: "bug: "
-labels: ["bug"]
+title: 'bug: '
+labels: ['bug']
 body:
   - type: markdown
     attributes:
@@ -57,7 +57,7 @@ body:
     attributes:
       label: Environment
       description: Browser and OS for UI bugs; commit and runtime for everything else.
-      placeholder: "Safari 18 on iOS 18 / local dev / giftro.fun @ abc1234"
+      placeholder: 'Safari 18 on iOS 18 / local dev / giftro.fun @ abc1234'
 
   - type: textarea
     id: logs

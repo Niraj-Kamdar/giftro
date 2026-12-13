@@ -7,7 +7,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "chore(deps)"
+      prefix: 'chore(deps)'
 
   # The actions pinned in .github/workflows, so CI cannot rot silently.
   - package-ecosystem: github-actions
@@ -15,8 +15,8 @@ updates:
     schedule:
       interval: weekly
     commit-message:
-      prefix: "chore(ci)"
+      prefix: 'chore(ci)'
     groups:
       github-actions:
         patterns:
-          - "*"
+          - '*'

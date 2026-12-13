@@ -1,0 +1,16 @@
+# Dependencies, build output and local state
+node_modules
+dist
+.astro
+.wrangler
+coverage
+
+# Generated on every build / typegen
+worker-configuration.d.ts
+
+# Lockfile and vendored, minified worker
+bun.lock
+public/gif.worker.js
+
+# Astro files need prettier-plugin-astro, which is not installed yet.
+*.astro

@@ -8,6 +8,7 @@ import {
   listProfilesPage,
   updateProfileByHandle,
 } from '../db/profile'
+import { replaceProfileSkills } from '../db/skills'
 import { normalizeHandle } from '../validation/handle'
 import {
   parseProfileCreate,
@@ -17,7 +18,7 @@ import {
 } from '../validation/profile'
 import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
 import { enqueueProfileUpdated } from '../webhook/store'
-import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from './http'
+import { apiError, invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
  * Framework-free handlers: they take a `D1Database` rather than reaching for a
@@ -54,7 +55,14 @@ export async function handleCreateProfile(
     return apiError(409, 'HANDLE_TAKEN', `The handle "${parsed.value.handle}" is already taken.`)
   }
 
-  return json(result.profile, 201, {
+  // Skills are rows, not a column, so they are written after the profile they
+  // hang off exists. A create that carries none skips the write entirely.
+  const skills = parsed.value.skills
+  if (skills && skills.length > 0) {
+    await replaceProfileSkills(db, result.profile.id, skills)
+  }
+
+  return json({ ...result.profile, ...(skills ? { skills } : {}) }, 201, {
     location: `/api/profile/${result.profile.handle}`,
   })
 }
@@ -108,8 +116,21 @@ export async function handlePatchProfile(
   const parsed = parseProfilePatch(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const profile = await updateProfileByHandle(db, owned.profile.handle, parsed.value)
-  if (profile && Object.keys(parsed.value).length > 0) {
+  // `skills` is not a column: it is split off here and written to its own
+  // table, while the rest goes through the ordinary profile UPDATE.
+  const { skills, ...patch } = parsed.value
+
+  const profile = await updateProfileByHandle(db, owned.profile.handle, patch)
+  if (!profile) return notFound('profile')
+
+  if (skills !== undefined) {
+    const written = await runWrite(() =>
+      replaceProfileSkills(db, profile.id, skills),
+    )
+    if (!written.ok) return written.response
+  }
+
+  if (Object.keys(parsed.value).length > 0) {
     // An empty patch changed nothing, and the rev contract says it must not
     // look like an update to subscribers either.
     try {
@@ -119,7 +140,7 @@ export async function handlePatchProfile(
     }
     await drainWebhookOutbox(db, delivery)
   }
-  return profile ? json(profile) : notFound('profile')
+  return json(skills !== undefined ? { ...profile, skills } : profile)
 }
 
 export async function handleDeleteProfile(

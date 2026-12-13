@@ -20,6 +20,7 @@ import { isSignedInNonOwner } from '../../lib/auth/ownership'
 import { sessionConfigFromEnv } from '../../lib/auth/session'
 import { findProfileByHandle } from '../../lib/db/profile'
 import { listQuestsByProfileId } from '../../lib/db/quest'
+import { listSkillsForProfile } from '../../lib/db/skills'
 import { normalizeHandle } from '../../lib/validation/handle'
 
 const handle = normalizeHandle(Astro.params.handle ?? '')
@@ -37,11 +38,14 @@ if (await isSignedInNonOwner(profile, Astro.request, sessionConfigFromEnv(env)))
   return Astro.redirect(`/${handle}`, 302)
 }
 
-const quests = await listQuestsByProfileId(env.DB, profile.id)
+const [quests, skills] = await Promise.all([
+  listQuestsByProfileId(env.DB, profile.id),
+  listSkillsForProfile(env.DB, profile.id),
+])
 ---
 
 <Base title={`Editing ${profile.displayName} — Giftro`} noindex>
   {/* client:only — this is a form, there is nothing here worth indexing or
       unfurling, and it saves a hydration pass on a page only the owner sees. */}
-  <Editor profile={profile} quests={quests} client:only="react" />
+  <Editor profile={profile} quests={quests} skills={skills} client:only="react" />
 </Base>

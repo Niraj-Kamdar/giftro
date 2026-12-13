@@ -8,6 +8,9 @@ export type Quest = {
   title: string
   blurb: string | null
   stack: string[]
+  /** Optional so hand-built fixtures from before F-036 still typecheck; the
+   *  row mapper always sets it. */
+  tags?: string[]
   link: string | null
   datedOn: string | null
   pinned: boolean
@@ -24,6 +27,7 @@ type QuestRow = {
   title: string
   blurb: string | null
   stack: string
+  tags: string
   link: string | null
   dated_on: string | null
   pinned: number
@@ -38,6 +42,7 @@ const PATCH_COLUMNS = {
   title: 'title',
   blurb: 'blurb',
   stack: 'stack',
+  tags: 'tags',
   link: 'link',
   datedOn: 'dated_on',
   pinned: 'pinned',
@@ -47,18 +52,22 @@ const PATCH_COLUMNS = {
 type PatchKey = keyof typeof PATCH_COLUMNS
 
 function encode(key: PatchKey, value: unknown): string | number | null {
-  if (key === 'stack') return JSON.stringify(value)
+  if (key === 'stack' || key === 'tags') return JSON.stringify(value)
   if (key === 'pinned') return value ? 1 : 0
   return value as string | number | null
 }
 
-function toQuest(row: QuestRow): Quest {
-  let stack: string[] = []
+function parseList(raw: string): string[] {
   try {
-    stack = JSON.parse(row.stack) as string[]
+    const value = JSON.parse(raw) as unknown
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
   } catch {
     // Written by this module, so malformed JSON is a bug — degrade, do not throw.
+    return []
   }
+}
+
+function toQuest(row: QuestRow): Quest {
 
   return {
     id: row.id,
@@ -67,7 +76,8 @@ function toQuest(row: QuestRow): Quest {
     status: row.status,
     title: row.title,
     blurb: row.blurb,
-    stack,
+    stack: parseList(row.stack),
+    tags: parseList(row.tags),
     link: row.link,
     datedOn: row.dated_on,
     pinned: row.pinned === 1,
@@ -135,10 +145,10 @@ export async function insertQuest(
   const insert = db
     .prepare(
       `INSERT INTO quest (
-         id, profile_id, type, status, title, blurb, stack, link, dated_on,
+         id, profile_id, type, status, title, blurb, stack, tags, link, dated_on,
          pinned, sort, created_at, updated_at
        ) VALUES (
-         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          COALESCE(?, (SELECT MAX(sort) + 1 FROM quest WHERE profile_id = ?), 0),
          ?, ?
        )
@@ -152,6 +162,7 @@ export async function insertQuest(
       input.title,
       input.blurb ?? null,
       JSON.stringify(input.stack ?? []),
+      JSON.stringify(input.tags ?? []),
       input.link ?? null,
       input.datedOn ?? null,
       input.pinned ? 1 : 0,

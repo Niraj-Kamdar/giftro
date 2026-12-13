@@ -77,6 +77,7 @@ describe('identityForSave', () => {
       bio: '',
       joinedOn: '2021-03-14',
       comms: commRows([]),
+      skills: [],
     })
 
     expect(saved).toEqual({
@@ -84,6 +85,7 @@ describe('identityForSave', () => {
       title: null,
       bio: null,
       joinedOn: '2021-03-14',
+      skills: [],
       comms: [],
     })
   })

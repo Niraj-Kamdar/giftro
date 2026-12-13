@@ -10,8 +10,14 @@ import {
 } from '../db/search'
 import { findProfileByOwnerId, isHandleTaken } from '../db/profile'
 import { verifyRequestSession, type SessionConfig } from '../auth/session'
+import {
+  deleteSavedSearch,
+  insertSavedSearch,
+  listSavedSearches,
+} from '../db/discovery'
 import { normalizeHandle, validateHandle } from '../validation/handle'
-import { invalidBody, json } from './http'
+import { normalizeSkill } from '../validation/profile'
+import { apiError, invalidBody, json, noContent, notFound, readJsonBody, runWrite } from './http'
 
 /**
  * Longer than any meaningful FTS query, and a bound on the parse the database
@@ -24,6 +30,8 @@ export type SearchParams = {
   query: string
   kind: SearchKind
   sort: SearchSort
+  /** Canonical skill to filter on, when the caller asked for one. */
+  skill?: string
   page: number
   pageSize: number
 }
@@ -52,6 +60,12 @@ export function parseSearchParams(params: URLSearchParams): SearchParamResult {
     return { ok: false, field: 'sort', reason: 'NOT_ALLOWED' }
   }
 
+  const rawSkill = (params.get('skill') ?? '').trim()
+  const skill = rawSkill ? normalizeSkill(rawSkill) : undefined
+  if (rawSkill && !skill) {
+    return { ok: false, field: 'skill', reason: 'INVALID' }
+  }
+
   const requestedPage = Math.trunc(Number(params.get('page') ?? '1'))
   const page =
     Number.isFinite(requestedPage) && requestedPage > 0
@@ -72,6 +86,7 @@ export function parseSearchParams(params: URLSearchParams): SearchParamResult {
       query: (params.get('q') ?? '').slice(0, MAX_SEARCH_QUERY_LENGTH),
       kind,
       sort,
+      ...(skill ? { skill } : {}),
       page,
       pageSize,
     },
@@ -106,10 +121,11 @@ export async function handleSearchProfiles(
     }
   }
 
-  const { query, kind, sort, page, pageSize } = parsed.value
+  const { query, kind, sort, skill, page, pageSize } = parsed.value
   const { hits, total } = await searchProfiles(db, query, {
     kind,
     sort,
+    skill,
     page,
     pageSize,
     excludeBlockedFor,
@@ -143,4 +159,136 @@ export async function handleCheckHandle(db: D1Database, rawHandle: string): Prom
 
   const taken = await isHandleTaken(db, check.handle)
   return json({ handle: check.handle, valid: true, available: !taken })
+}
+
+/* ── Saved searches (F-045) ───────────────────────────────────────────── */
+
+/**
+ * The signed-in viewer's profile, or the response that says why there isn't
+ * one. Saved searches are the only part of search that needs an identity: the
+ * cookie proves the wallet, and the profile is what actually owns the rows.
+ */
+async function requireViewerProfile(
+  db: D1Database,
+  request: Request,
+  config: SessionConfig,
+): Promise<{ ok: true; profileId: string } | { ok: false; response: Response }> {
+  const session = await verifyRequestSession(request, config)
+  if (!session) {
+    return {
+      ok: false,
+      response: apiError(401, 'UNAUTHORIZED', 'Sign in to save searches.'),
+    }
+  }
+
+  const viewer = await findProfileByOwnerId(db, session.address)
+  if (!viewer) {
+    return {
+      ok: false,
+      response: apiError(403, 'FORBIDDEN', 'Claim a profile before saving searches.'),
+    }
+  }
+
+  return { ok: true, profileId: viewer.id }
+}
+
+export async function handleListSavedSearches(
+  db: D1Database,
+  request: Request,
+  config: SessionConfig,
+): Promise<Response> {
+  const viewer = await requireViewerProfile(db, request, config)
+  if (!viewer.ok) return viewer.response
+
+  return json(await listSavedSearches(db, viewer.profileId))
+}
+
+export const MAX_SAVED_SEARCH_NAME_LENGTH = 40
+
+type SavedSearchInput = {
+  name: string
+  query: string
+  kind: SearchKind
+  sort: SearchSort
+}
+
+/** Body → saved search fields. The same bounds as the live search params. */
+export function parseSavedSearchInput(
+  body: unknown,
+): { ok: true; value: SavedSearchInput } | { ok: false; fields: { field: string; reason: string }[] } {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return { ok: false, fields: [{ field: '_body', reason: 'EXPECTED_OBJECT' }] }
+  }
+
+  const record = body as Record<string, unknown>
+  const fields: { field: string; reason: string }[] = []
+
+  const readText = (field: string, max: number): string => {
+    const raw = record[field]
+    if (typeof raw !== 'string') {
+      fields.push({ field, reason: raw === undefined ? 'REQUIRED' : 'EXPECTED_STRING' })
+      return ''
+    }
+    const value = raw.trim()
+    if (value.length === 0) fields.push({ field, reason: 'EMPTY' })
+    else if (value.length > max) fields.push({ field, reason: 'TOO_LONG' })
+    return value.slice(0, max)
+  }
+
+  const name = readText('name', MAX_SAVED_SEARCH_NAME_LENGTH)
+  const query = readText('query', MAX_SEARCH_QUERY_LENGTH)
+
+  const kind = String(record.kind ?? 'ALL').toUpperCase()
+  if (!oneOf(SEARCH_KINDS, kind)) fields.push({ field: 'kind', reason: 'NOT_ALLOWED' })
+
+  const sort = String(record.sort ?? 'relevance').toLowerCase()
+  if (!oneOf(SEARCH_SORTS, sort)) fields.push({ field: 'sort', reason: 'NOT_ALLOWED' })
+
+  if (fields.length > 0) return { ok: false, fields }
+
+  return {
+    ok: true,
+    value: { name, query, kind: kind as SearchKind, sort: sort as SearchSort },
+  }
+}
+
+export async function handleCreateSavedSearch(
+  db: D1Database,
+  request: Request,
+  config: SessionConfig,
+): Promise<Response> {
+  const viewer = await requireViewerProfile(db, request, config)
+  if (!viewer.ok) return viewer.response
+
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const parsed = parseSavedSearchInput(body.body)
+  if (!parsed.ok) return invalidBody(parsed.fields)
+
+  const written = await runWrite(() => insertSavedSearch(db, viewer.profileId, parsed.value))
+  if (!written.ok) return written.response
+
+  if (!written.value.ok) {
+    return written.value.reason === 'TOO_MANY'
+      ? apiError(409, 'ALREADY_EXISTS', 'You have saved the maximum number of searches.')
+      : apiError(409, 'ALREADY_EXISTS', 'A saved search with that name already exists.')
+  }
+
+  return json(written.value.saved, 201, { location: `/api/saved-searches/${written.value.saved.id}` })
+}
+
+export async function handleDeleteSavedSearch(
+  db: D1Database,
+  id: string,
+  request: Request,
+  config: SessionConfig,
+): Promise<Response> {
+  const viewer = await requireViewerProfile(db, request, config)
+  if (!viewer.ok) return viewer.response
+
+  const written = await runWrite(() => deleteSavedSearch(db, viewer.profileId, id))
+  if (!written.ok) return written.response
+
+  return written.value ? noContent() : notFound('saved search')
 }

@@ -1,4 +1,5 @@
 import { assign, FieldReader, type FieldError, type Validated } from './field'
+import { normalizeSkills } from './profile'
 
 export const QUEST_TYPES = ['PROJECT', 'CONTENT'] as const
 /**
@@ -12,6 +13,8 @@ export type QuestType = (typeof QUEST_TYPES)[number]
 export type QuestStatus = (typeof QUEST_STATUSES)[number]
 
 export const MAX_STACK_ITEMS = 8
+/** Tags share the skill taxonomy and its normalisation, with a smaller cap. */
+export const MAX_QUEST_TAGS = 8
 
 export type QuestFields = {
   type: QuestType
@@ -19,6 +22,7 @@ export type QuestFields = {
   title: string
   blurb: string | null
   stack: string[]
+  tags: string[]
   link: string | null
   datedOn: string | null
   pinned: boolean
@@ -63,6 +67,10 @@ export function parseQuestPatch(body: unknown): Validated<QuestPatch> {
   assign(patch, 'title', reader.text('title', 80))
   assign(patch, 'blurb', reader.nullableText('blurb', 200))
   assign(patch, 'stack', reader.stringArray('stack', MAX_STACK_ITEMS, 24))
+
+  const rawTags = reader.stringArray('tags', MAX_QUEST_TAGS * 2, 48)
+  if (rawTags !== undefined) patch.tags = normalizeSkills(rawTags).slice(0, MAX_QUEST_TAGS)
+
   assign(patch, 'link', readLink(reader))
   assign(patch, 'datedOn', reader.nullableIsoDate('datedOn'))
   assign(patch, 'pinned', reader.bool('pinned'))

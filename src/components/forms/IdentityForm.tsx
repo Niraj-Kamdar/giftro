@@ -4,7 +4,12 @@
 import { useState } from 'react'
 import { ImagePlus, MarkIcon, Pencil, Pin, Plus, Trash2, X } from '../icons'
 import { COMMS, commMark } from '../../lib/comms'
-import { MAX_PINNED_COMMS } from '../../lib/validation/profile'
+import {
+  MAX_PINNED_COMMS,
+  MAX_SKILLS,
+  normalizeSkill,
+  SKILL_GROUPS,
+} from '../../lib/validation/profile'
 import type { IdentityDraft } from './draft'
 import { Field, TextArea, TextInput } from './controls'
 import { Avatar } from '../sheet/avatar'
@@ -102,6 +107,12 @@ export function IdentityForm({
           rows={3}
         />
       </Field>
+
+      <SkillField
+        skills={draft.skills}
+        onChange={(skills) => set('skills', skills)}
+        error={errors.skills}
+      />
 
       <Field
         label="ON GIFTRO SINCE"
@@ -241,6 +252,133 @@ export function IdentityForm({
             <Plus className="h-3 w-3" /> ADD NETWORK
           </button>
         )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Skills: chips from the curated taxonomy plus anything typed, capped at
+ * MAX_SKILLS. Selected chips are the draft; the taxonomy below is a shortcut,
+ * not a whitelist, and a skill already selected is not offered twice.
+ */
+function SkillField({
+  skills,
+  onChange,
+  error,
+}: {
+  skills: string[]
+  onChange: (skills: string[]) => void
+  error?: string
+}) {
+  const [custom, setCustom] = useState('')
+  const selected = new Set(skills.map((skill) => skill.toLowerCase()))
+  const full = skills.length >= MAX_SKILLS
+
+  const toggle = (skill: string) => {
+    const key = skill.toLowerCase()
+    if (selected.has(key)) {
+      onChange(skills.filter((entry) => entry.toLowerCase() !== key))
+      return
+    }
+    if (!full) onChange([...skills, skill])
+  }
+
+  const addCustom = () => {
+    const skill = normalizeSkill(custom)
+    setCustom('')
+    if (!skill || full || selected.has(skill.toLowerCase())) return
+    onChange([...skills, skill])
+  }
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55">
+        SKILLS
+        <span className="font-data tracking-normal text-white/55">
+          {skills.length}/{MAX_SKILLS} · what you know
+        </span>
+      </div>
+
+      {error && <p className="mb-2 font-data text-[10px] text-pink-500">{error}</p>}
+
+      {skills.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {skills.map((skill) => (
+            <span
+              key={skill}
+              className="cut-sm inline-flex items-center gap-1 border border-aqua-500/40 bg-aqua-500/10 py-1 pr-1 pl-2 font-data text-[10px] text-aqua-500"
+            >
+              {skill}
+              <button
+                type="button"
+                onClick={() => toggle(skill)}
+                aria-label={`Remove ${skill}`}
+                className="flex h-5 w-5 items-center justify-center text-aqua-500/70 transition hover:text-white"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="thin-scroll max-h-44 overflow-y-auto border border-white/10 bg-black/25 p-2">
+        {SKILL_GROUPS.map((group) => (
+          <div key={group.label} className="mb-2 last:mb-0">
+            <div className="mb-1 font-data text-[8px] tracking-[0.2em] text-white/45">
+              {group.label}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {group.skills.map((skill) => {
+                const active = selected.has(skill.toLowerCase())
+                return (
+                  <button
+                    key={skill}
+                    type="button"
+                    onClick={() => toggle(skill)}
+                    disabled={!active && full}
+                    aria-pressed={active}
+                    className={`cut-sm min-h-7 border px-1.5 font-data text-[10px] transition disabled:opacity-30 ${
+                      active
+                        ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
+                        : 'border-white/10 text-white/55 hover:border-white/25 hover:text-white/80'
+                    }`}
+                  >
+                    {active ? '− ' : '+ '}
+                    {skill}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-1.5 flex gap-1.5">
+        <input
+          value={custom}
+          onChange={(event) => setCustom(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              addCustom()
+            }
+          }}
+          placeholder="or type your own"
+          maxLength={24}
+          disabled={full}
+          aria-label="Add a skill"
+          className="cut-sm min-h-9 min-w-0 flex-1 border border-white/12 bg-black/40 px-2 font-data text-[11px] text-white transition placeholder:text-white/55 focus:border-lavender-500 disabled:opacity-40"
+        />
+        <button
+          type="button"
+          onClick={addCustom}
+          disabled={full || custom.trim().length === 0}
+          className="cut-sm inline-flex min-h-9 items-center gap-1 border border-lavender-500/35 bg-lavender-500/8 px-2 font-display text-[9px] tracking-[0.16em] text-lavender-500 transition enabled:hover:bg-lavender-500/15 disabled:opacity-30"
+        >
+          <Plus className="h-3 w-3" /> ADD
+        </button>
       </div>
     </div>
   )

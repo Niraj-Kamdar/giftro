@@ -11,6 +11,8 @@ export type IdentityDraft = {
   bio: string
   joinedOn: string
   comms: Comm[]
+  /** Rows in profile_skill, saved through the same PATCH as the identity. */
+  skills: string[]
 }
 
 /**
@@ -64,5 +66,6 @@ export function identityForSave(draft: IdentityDraft) {
     bio: draft.bio.trim() || null,
     joinedOn: draft.joinedOn,
     comms: commsForSave(draft.comms),
+    skills: draft.skills,
   }
 }

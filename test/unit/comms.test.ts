@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { COMMS, commHref, commMark, commSpec, MARKS } from '../../src/lib/comms'
-import { MAX_COMMS } from '../../src/lib/validation/profile'
+import { COMMS, commHref, commMark, commSpec, MARKS, normalizeComm } from '../../src/lib/comms'
+import { MAX_COMMS, parseProfilePatch } from '../../src/lib/validation/profile'
+
+/** Reasons keyed by field, so assertions read as "what was wrong with what". */
+const reasons = (result: { ok: boolean; errors?: { field: string; reason: string }[] }) =>
+  Object.fromEntries((result.errors ?? []).map((error) => [error.field, error.reason]))
 
 describe('commHref', () => {
   it('rebuilds the URL from the label, since the column stores a bare handle', () => {
@@ -114,6 +118,133 @@ describe('COMMS', () => {
   it('resolves an alias to its row without shadowing a real label', () => {
     expect(commSpec('twitter')?.label).toBe('X')
     expect(commSpec('MASTODON')).toBeUndefined()
+  })
+})
+
+describe('normalizeComm', () => {
+  it('canonicalises a known label, its casing and its aliases', () => {
+    expect(normalizeComm({ label: 'twitter', handle: '0xkniraj' })).toEqual({
+      ok: true,
+      value: { label: 'X', handle: '0xkniraj' },
+    })
+    expect(normalizeComm({ label: 'Email', handle: 'gm@niraj.dev' })).toEqual({
+      ok: true,
+      value: { label: 'MAIL', handle: 'gm@niraj.dev' },
+    })
+    expect(normalizeComm({ label: ' github ', handle: 'octocat' })).toEqual({
+      ok: true,
+      value: { label: 'GITHUB', handle: 'octocat' },
+    })
+  })
+
+  // The user's own network is not ours to rename or to police: only the
+  // surrounding space goes.
+  it('keeps an unknown label as trimmed, and only trims its handle', () => {
+    expect(
+      normalizeComm({ label: '  Mastodon ', handle: '  @someone@mastodon.social  ' }),
+    ).toEqual({
+      ok: true,
+      value: { label: 'Mastodon', handle: '@someone@mastodon.social' },
+    })
+  })
+
+  it('accepts a GitHub login and refuses what GitHub cannot serve', () => {
+    expect(normalizeComm({ label: 'GITHUB', handle: '@Niraj-Kamdar' })).toEqual({
+      ok: true,
+      value: { label: 'GITHUB', handle: 'Niraj-Kamdar' },
+    })
+
+    for (const handle of ['-niraj', 'niraj-', 'ni raj', 'niraj/extra', 'a'.repeat(40)]) {
+      expect(normalizeComm({ label: 'GITHUB', handle })).toEqual({
+        ok: false,
+        problem: { field: 'handle', reason: 'INVALID_GITHUB_HANDLE' },
+      })
+    }
+  })
+
+  it('accepts an X handle up to 15 and refuses anything X cannot serve', () => {
+    expect(normalizeComm({ label: 'X', handle: '@0xkniraj' })).toEqual({
+      ok: true,
+      value: { label: 'X', handle: '0xkniraj' },
+    })
+    expect(normalizeComm({ label: 'x', handle: 'a'.repeat(15) }).ok).toBe(true)
+
+    for (const handle of ['a'.repeat(16), 'dot.name', 'name with space', 'dash-name']) {
+      expect(normalizeComm({ label: 'X', handle })).toEqual({
+        ok: false,
+        problem: { field: 'handle', reason: 'INVALID_X_HANDLE' },
+      })
+    }
+  })
+
+  it('accepts a Telegram username in its length and charset', () => {
+    expect(normalizeComm({ label: 'TELEGRAM', handle: '@kniraj' })).toEqual({
+      ok: true,
+      value: { label: 'TELEGRAM', handle: 'kniraj' },
+    })
+    expect(normalizeComm({ label: 'telegram', handle: 'under_score' }).ok).toBe(true)
+
+    for (const handle of ['abc', 'a'.repeat(33), 'hyphen-name', 'has space']) {
+      expect(normalizeComm({ label: 'TELEGRAM', handle })).toEqual({
+        ok: false,
+        problem: { field: 'handle', reason: 'INVALID_TELEGRAM_HANDLE' },
+      })
+    }
+  })
+
+  it('accepts a site as a URL or a bare hostname, and nothing else', () => {
+    for (const handle of [
+      'niraj.dev',
+      'www.niraj.dev/about',
+      'https://niraj.dev/about?x=1',
+      'http://localhost:4321',
+    ]) {
+      expect(normalizeComm({ label: 'SITE', handle })).toEqual({
+        ok: true,
+        value: { label: 'SITE', handle },
+      })
+    }
+
+    for (const handle of ['niraj', 'ftp://niraj.dev', 'javascript:alert(1)', 'niraj dev']) {
+      expect(normalizeComm({ label: 'SITE', handle })).toEqual({
+        ok: false,
+        problem: { field: 'handle', reason: 'INVALID_URL' },
+      })
+    }
+  })
+
+  it('lowercases an on-chain name, which is case-insensitive by nature', () => {
+    expect(normalizeComm({ label: 'sns', handle: '@Niraj.SOL' })).toEqual({
+      ok: true,
+      value: { label: 'SNS', handle: 'niraj.sol' },
+    })
+    expect(normalizeComm({ label: 'ENS', handle: 'Niraj.ETH/' })).toEqual({
+      ok: true,
+      value: { label: 'ENS', handle: 'niraj.eth' },
+    })
+  })
+
+  it('leaves mail alone: an address is not validated here', () => {
+    expect(normalizeComm({ label: 'MAIL', handle: 'gm@niraj.dev' })).toEqual({
+      ok: true,
+      value: { label: 'MAIL', handle: 'gm@niraj.dev' },
+    })
+  })
+
+  it('is wired into the profile API, pointing at the offending index', () => {
+    const result = parseProfilePatch({
+      comms: [
+        { label: 'twitter', handle: '@0xkniraj' },
+        { label: 'email', handle: 'gm@niraj.dev' },
+      ],
+    })
+    expect(result.ok && result.value.comms).toEqual([
+      { label: 'X', handle: '0xkniraj' },
+      { label: 'MAIL', handle: 'gm@niraj.dev' },
+    ])
+
+    expect(reasons(parseProfilePatch({ comms: [{ label: 'github', handle: 'not a login' }] })))
+      .toEqual({ 'comms[0].handle': 'INVALID_GITHUB_HANDLE' })
   })
 })
 

@@ -1,3 +1,4 @@
+import { normalizeComm } from '../comms'
 import { assign, FieldReader, isRecord, type FieldError, type Validated } from './field'
 import { validateHandle } from './handle'
 import { isHttpUrl, isMediaUrl } from './url'
@@ -257,9 +258,19 @@ function readComms(reader: FieldReader, body: unknown): Comm[] | undefined {
     if (handle === undefined) reader.errors.push({ field: `comms[${index}].handle`, reason: 'REQUIRED' })
     if (label === undefined || handle === undefined) return
 
+    // Canonical label and a platform-checked handle. A known network gets its
+    // rule; an unknown one is the user's own and is only trimmed.
+    const normalized = normalizeComm({ label, handle })
+    if (!normalized.ok) {
+      reader.errors.push({
+        field: `comms[${index}].${normalized.problem.field}`,
+        reason: normalized.problem.reason,
+      })
+      return
+    }
+
     comms.push({
-      label,
-      handle,
+      ...normalized.value,
       ...(icon ? { icon } : {}),
       ...(tone ? { tone } : {}),
       ...(pinned ? { pinned } : {}),

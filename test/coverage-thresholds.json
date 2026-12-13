@@ -1,0 +1,30 @@
+{
+  "updated": "2026-12-13",
+  "note": "Per-project coverage floors, enforced by test/coverage-check.mjs. Set just below the measured coverage so they ratchet: `bun test/coverage-check.mjs --update` may raise them, never lower them.",
+  "projects": {
+    "unit": {
+      "lines": 77,
+      "statements": 76,
+      "functions": 76,
+      "branches": 72
+    },
+    "integration": {
+      "lines": 84,
+      "statements": 78,
+      "functions": 87,
+      "branches": 66
+    },
+    "component": {
+      "lines": 40,
+      "statements": 38,
+      "functions": 49,
+      "branches": 37
+    },
+    "sdk": {
+      "lines": 94,
+      "statements": 85,
+      "functions": 73,
+      "branches": 83
+    }
+  }
+}

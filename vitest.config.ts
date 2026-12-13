@@ -8,6 +8,19 @@ const migrations = await readD1Migrations(path.join(import.meta.dirname, 'migrat
 
 export default defineConfig({
   test: {
+    // Coverage is opt-in (`vitest run --coverage`). Istanbul rather than v8:
+    // v8 coverage needs the Node inspector, which workerd does not implement,
+    // so the integration project could not be measured at all.
+    //
+    // Thresholds are NOT here. Vitest 4 accepts `coverage` on a project but
+    // applies its thresholds to the merged run, which makes a per-project
+    // number meaningless (the lowest one governs everything). They live in
+    // test/coverage-thresholds.json and are enforced one project at a time by
+    // `bun test/coverage-check.mjs`, which CI runs.
+    coverage: {
+      provider: 'istanbul',
+      reporter: ['text-summary'],
+    },
     projects: [
       // Pure logic. No DOM, no runtime — just functions.
       {
@@ -28,7 +41,10 @@ export default defineConfig({
             miniflare: {
               compatibilityDate: '2026-08-01',
               compatibilityFlags: ['nodejs_compat'],
-              d1Databases: ['DB'],
+              // DB is migrated by the setup file. DB_INCREMENTAL starts empty
+              // and is used by test/integration/migrations.test.ts to prove an
+              // existing database converges with a fresh one.
+              d1Databases: ['DB', 'DB_INCREMENTAL'],
               // The upload tests put real bytes into R2 through the same
               // binding the Worker uses; miniflare emulates the bucket.
               r2Buckets: ['MEDIA'],

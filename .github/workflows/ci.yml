@@ -60,6 +60,12 @@ jobs:
       - name: Test
         run: bun run test
 
+      # One project per process: Vitest applies a project's coverage
+      # thresholds to the merged run, which would hide the weakest project.
+      # The floors live in test/coverage-thresholds.json.
+      - name: Coverage thresholds
+        run: bun test/coverage-check.mjs
+
       - name: Build
         run: bun run build
 

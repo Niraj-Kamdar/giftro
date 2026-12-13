@@ -1,0 +1,13 @@
+---
+// F-137: the manifest's share target. Static, because the shared title/text/
+// url arrive in the query string at request time and are read by the island
+// from window.location -- exactly like /new reads ?handle=.
+import Base from '../layouts/Base.astro'
+import { ShareTarget } from '../components/ShareTarget'
+---
+
+<Base title="Share with Giftro" description="Send a link, a handle or some text into Giftro." noindex>
+  {/* client:only: every decision depends on the query string, which is not
+      known at build time and must not be rendered into static HTML. */}
+  <ShareTarget client:only="react" />
+</Base>

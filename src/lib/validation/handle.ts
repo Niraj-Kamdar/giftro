@@ -34,8 +34,9 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   '404', '500',
   // Product, brand and infrastructure.
   'giftro', "org", 'www', 'admin', 'root', 'support', 'help', 'status', 'docs',
-  // /offline is the service worker's shell (F-136).
-  'offline',
+  // /offline is the service worker's shell (F-136); /share is the mobile share
+  // target (F-137).
+  'offline', 'share',
   'blog', 'about', 'terms', 'privacy', 'security', 'legal', 'contact',
   'static', 'assets', 'public', '_astro', 'favicon', 'og', 'robots',
   'sitemap', 'cdn', 'img', 'images', 'methodology',

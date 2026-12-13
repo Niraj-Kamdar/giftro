@@ -12,6 +12,8 @@ import { findProfileByHandle } from '../lib/db/profile'
 import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
+import { findSimilarProfiles } from '../lib/db/discovery'
+import DiscoveryList from '../components/discovery/DiscoveryList.astro'
 import { baseAuraFromAccounts } from '../lib/aura/score'
 import { profileEtag } from '../lib/sheet/view'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
@@ -57,6 +59,8 @@ const badges = profile ? await listBadgesByProfileId(env.DB, profile.id) : []
 // derives quest and badge Aura. The stored `score` column is never read.
 const linkedAccounts = profile ? await listLinkedAccountsByProfileId(env.DB, profile.id) : []
 const baseAura = baseAuraFromAccounts(linkedAccounts)
+// F-042: people like this one, with recent profiles as the floor.
+const similar = profile ? await findSimilarProfiles(env.DB, profile.id, 6) : []
 
 // Lookups normalise but do not validate: an unclaimable handle is a 404, not a
 // 400, so the response never reveals which handles are reserved.
@@ -106,6 +110,23 @@ const oembedHref = profile
           canvas is the first thing on the page and only animates after mount,
           so deferring hydration would leave the hero blank on a busy thread. */}
       <Sheet profile={profile} quests={quests} badges={badges} baseAura={baseAura} client:load />
+
+      {similar.length > 0 && (
+        <section class="relative bg-[#04040a] px-4 pb-16 text-white md:px-6">
+          <div class="mx-auto max-w-3xl">
+            <DiscoveryList
+              title="SIMILAR GIFTROS"
+              blurb="Ranked by shared skills, badges and kind"
+              accent="lavender"
+              entries={similar.map((entry) => ({
+                ...entry,
+                meta: entry.reason === 'recent' ? 'recently active' : entry.reason,
+              }))}
+              empty="Nobody else here yet."
+            />
+          </div>
+        </section>
+      )}
     </Base>
   ) : (
     <Base title={title} description={description} noindex>

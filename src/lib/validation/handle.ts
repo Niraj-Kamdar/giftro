@@ -19,7 +19,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet', 'media',
   'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
   'app', 'random', 'search', 'blog', 'blogs', 'orgs', 'events', 'badge', 'claim', 'report',
-  // /vouch is the VOTE and contest console (F-079 … F-087).
+  // /recover is the email magic-link landing (F-035).
+  'recover',  // /vouch is the VOTE and contest console (F-079 … F-087).
   'vouch',
   // /embed/<handle> is the iframe widget (F-017), a real top-level route.
   'embed',

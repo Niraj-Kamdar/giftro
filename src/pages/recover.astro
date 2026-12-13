@@ -1,0 +1,10 @@
+---
+// Email recovery (F-035). Static: the token arrives in the query string and
+// the form reads it from window.location, exactly like /new reads ?handle=.
+import Base from '../layouts/Base.astro'
+import { Recover } from '../components/onboarding/Recover'
+---
+
+<Base title="Recover your account — Giftro" description="Recover access to your Giftro account by email." noindex>
+  <Recover client:only="react" />
+</Base>

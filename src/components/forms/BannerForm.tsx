@@ -19,6 +19,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, MarkIcon, Pause, Play } from '../icons'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import { COLOR_PRESETS, type AnimationConfig, type FontConfig } from '../../lib/types'
+import { applyBannerPreset, BANNER_PRESETS } from '../../lib/bannerPresets'
 import { BannerExport, type AssetSaved } from './BannerExport'
 import { STYLES, type BackgroundType } from '../../lib/backgrounds'
 import { commMark } from '../../lib/comms'
@@ -91,6 +92,44 @@ export function BannerForm({
       />
 
       <div className="space-y-5">
+        <fieldset className="space-y-3">
+          <Legend>PRESETS</Legend>
+          <p className="font-data text-[10px] leading-relaxed text-white/55">
+            A look to start from. It changes the style and the type, not your
+            words, socials or export settings.
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {BANNER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onChange(applyBannerPreset(config, preset))}
+                className="cut-sm group flex min-h-11 items-center gap-2 border border-white/10 bg-black/30 px-2 py-1.5 text-left transition hover:border-white/25"
+              >
+                <span
+                  className="cut-sm relative h-7 w-7 shrink-0 overflow-hidden border border-white/10"
+                  style={{ background: preset.background.backdrop }}
+                >
+                  <span
+                    className="absolute inset-0 opacity-80"
+                    style={{
+                      background: `linear-gradient(135deg, ${preset.background.colors.join(', ')})`,
+                    }}
+                  />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-display text-[9px] tracking-[0.16em] text-white/75 group-hover:text-white">
+                    {preset.name}
+                  </span>
+                  <span className="block truncate font-data text-[9px] text-white/45">
+                    {preset.blurb}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
         <fieldset className="space-y-3">
           <Legend>BACKGROUND</Legend>
           <Field label="STYLE">

@@ -43,9 +43,7 @@
     "X-124",
     "X-125",
     "X-129",
-    "X-130"
-  ],
-  "in_progress": [
+    "X-130",
     "X-133",
     "X-134",
     "X-140",
@@ -53,6 +51,7 @@
     "X-145",
     "X-154"
   ],
+  "in_progress": [],
   "blocked": {
     "X-016": "License choice is the owner's decision (MIT vs Apache-2.0 vs none)."
   }

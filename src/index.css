@@ -102,3 +102,42 @@ body {
   background-color: #0f0f0f;
   color: #ffffff;
 }
+
+/*
+ * Reduced motion, the CSS half.
+ *
+ * The blanket rule is what catches every decoration the page grew later: the
+ * drifting grid, the status blip, the slow avatar rings, the glitch on hover,
+ * and every transition. One pass, not a list that goes stale.
+ *
+ * The JS half is `usePrefersReducedMotion`: the banner canvas stops stepping
+ * its background and Scramble stops swapping glyphs, which CSS cannot reach.
+ * Nothing here hides content or changes a layout.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Named so the intent is readable, and so a later `animation` shorthand
+     cannot quietly reintroduce an infinite loop. */
+  .deco-grid,
+  .blip,
+  .spin-slow,
+  .spin-rev,
+  .glitch {
+    animation: none !important;
+  }
+
+  /* The entrance animation starts at opacity 0; removing it must not leave
+     the panel invisible. */
+  .rise {
+    opacity: 1;
+    animation: none !important;
+  }
+}

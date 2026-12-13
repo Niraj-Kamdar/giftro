@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { generateAnimationSteps, calculateDurationMs, interpolateFrameAtTime } from '../lib/animationEngine'
-import { type AnimationConfig, type FrameState, type AnimationStep } from '../lib/types'
+import { type AnimationConfig, type FrameState } from '../lib/types'
+import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 
 interface UseAnimationFramesReturn {
   currentFrame: number
@@ -19,25 +20,29 @@ const PREVIEW_FPS = 15
 const FRAME_DURATION = 1000 / PREVIEW_FPS
 
 export function useAnimationFrames(config: AnimationConfig): UseAnimationFramesReturn {
+  // Steps and duration are derived from the config, not stored: keeping them in
+  // state meant an effect wrote four pieces of state on every slider tick,
+  // which is a second render per change and a restart that the config change
+  // already implies. Memoising gives the same answer without the cascade.
+  const { steps, durationMs, totalFrames } = useMemo(() => {
+    const nextSteps = generateAnimationSteps(config)
+    const nextDurationMs = calculateDurationMs(nextSteps)
+    return {
+      steps: nextSteps,
+      durationMs: nextDurationMs,
+      totalFrames: Math.ceil((nextDurationMs / 1000) * PREVIEW_FPS),
+    }
+  }, [config])
+
   const [currentFrame, setCurrentFrame] = useState(0)
-  const [isPlaying, setIsPlaying] = useState(true)
-  const [steps, setSteps] = useState<AnimationStep[]>([])
-  const [durationMs, setDurationMs] = useState(0)
-  const [totalFrames, setTotalFrames] = useState(0)
+  // Reduced motion pauses autoplay, but never takes the play button away: the
+  // preference is about motion nobody asked for, not about refusing a request.
+  // `null` means "follow the preference"; a click overrides it.
+  const reducedMotion = usePrefersReducedMotion()
+  const [playOverride, setPlayOverride] = useState<boolean | null>(null)
+  const isPlaying = playOverride ?? !reducedMotion
   const animationRef = useRef<number | null>(null)
   const lastFrameTimeRef = useRef<number>(0)
-
-  // Update steps when config changes
-  useEffect(() => {
-    const newSteps = generateAnimationSteps(config)
-    const newDurationMs = calculateDurationMs(newSteps)
-    // Preview uses fixed FPS, calculate how many frames that gives us
-    const newTotalFrames = Math.ceil((newDurationMs / 1000) * PREVIEW_FPS)
-    setSteps(newSteps)
-    setDurationMs(newDurationMs)
-    setTotalFrames(newTotalFrames)
-    setCurrentFrame(0)
-  }, [config])
 
   // Animation loop
   useEffect(() => {
@@ -71,22 +76,29 @@ export function useAnimationFrames(config: AnimationConfig): UseAnimationFramesR
     }
   }, [isPlaying, totalFrames])
 
+  // A config change can shorten the loop under the current frame; wrapping it
+  // here keeps the time inside the new duration without an effect to reset it.
+  const frame = totalFrames > 0 ? currentFrame % totalFrames : 0
+
   // Convert current frame to time and get frame state
-  const timeMs = (currentFrame / PREVIEW_FPS) * 1000
+  const timeMs = (frame / PREVIEW_FPS) * 1000
   const frameState = interpolateFrameAtTime(steps, timeMs)
 
-  const play = useCallback(() => setIsPlaying(true), [])
-  const pause = useCallback(() => setIsPlaying(false), [])
+  const play = useCallback(() => setPlayOverride(true), [])
+  const pause = useCallback(() => setPlayOverride(false), [])
   const restart = useCallback(() => {
     setCurrentFrame(0)
-    setIsPlaying(true)
+    setPlayOverride(true)
   }, [])
-  const setFrame = useCallback((frame: number) => {
-    setCurrentFrame(Math.max(0, Math.min(frame, totalFrames - 1)))
-  }, [totalFrames])
+  const setFrame = useCallback(
+    (next: number) => {
+      setCurrentFrame(Math.max(0, Math.min(next, totalFrames - 1)))
+    },
+    [totalFrames],
+  )
 
   return {
-    currentFrame,
+    currentFrame: frame,
     totalFrames,
     durationMs,
     frameState,

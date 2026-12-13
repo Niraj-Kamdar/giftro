@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { ART_GRID, glyphArt } from '../../lib/sheet/art'
 import { qrLayout, QR_EYE } from '../../lib/sheet/qr'
 
@@ -224,8 +225,13 @@ export function Scramble({
 }) {
   const [out, setOut] = useState(text)
   const frame = useRef(0)
+  const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
+    // Nothing animates under the preference, and the text prop still has to
+    // win when it changes, so the rendered value is chosen below rather than
+    // written back into state here.
+    if (reducedMotion) return
     frame.current = 0
     const id = setInterval(() => {
       frame.current += 1
@@ -248,9 +254,9 @@ export function Scramble({
       )
     }, speed)
     return () => clearInterval(id)
-  }, [text, speed])
+  }, [text, speed, reducedMotion])
 
-  return <span className={className}>{out}</span>
+  return <span className={className}>{reducedMotion ? text : out}</span>
 }
 
 /* ── Fancy QR ───────────────────────────────────────────────────────────── */

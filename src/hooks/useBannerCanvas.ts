@@ -4,6 +4,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useAnimationFrames } from './useAnimationFrames'
+import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 import { renderFrame } from '../lib/canvasRenderer'
 import { createPainter, stepsBy, type Painter } from '../lib/backgrounds'
 import type { AnimationConfig } from '../lib/types'
@@ -17,6 +18,11 @@ export function useBannerCanvas(config: AnimationConfig) {
   // the preview would then disagree with an export written at a different one.
   const steppedRef = useRef(0)
   const { frameState, isPlaying, play, pause, durationMs } = useAnimationFrames(config)
+  // The CSS rule stops transitions and keyframes; this is the half it cannot
+  // reach. A matrix rain or a Life board is stepped by this hook, so under the
+  // preference the painter is pinned to its first frame even if somebody
+  // presses play. The text may still animate on request; the field does not.
+  const reducedMotion = usePrefersReducedMotion()
 
   const { background } = config
   const { width, height } = background
@@ -43,7 +49,7 @@ export function useBannerCanvas(config: AnimationConfig) {
     // `backgroundFrame` is already a wall-clock count, so it survives the text
     // looping back to the start — which is when this runs backwards and the
     // counter has to be pulled back with it rather than skipping a lap.
-    const due = stepsBy(frameState.backgroundFrame * 16)
+    const due = reducedMotion ? 0 : stepsBy(frameState.backgroundFrame * 16)
     if (due < steppedRef.current) steppedRef.current = due
     for (; steppedRef.current < due; steppedRef.current++) backgroundRef.current?.step()
 
@@ -53,7 +59,7 @@ export function useBannerCanvas(config: AnimationConfig) {
       font: config.font,
       accent: background.colors[0],
     })
-  }, [config, frameState, background, width, height])
+  }, [config, frameState, background, width, height, reducedMotion])
 
   return { canvasRef, isPlaying, play, pause, durationMs, width, height }
 }

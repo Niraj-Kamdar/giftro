@@ -1,53 +1,46 @@
 # Giftro
 
-![](./assets/ezgif.com-optimize.gif)
+Giftro is a shareable RPG-character-sheet profile for people in web3. A profile
+(`USER` or `ORG`) claims a handle, posts quests, and renders as one page at
+`giftro.fun/<handle>` carrying its identity, links, work and badges. Because
+organisations issue the badges, the sheet is also a directory of who is real in
+an ecosystem — the part a person cannot fake about themselves.
 
-Create animated typing-effect GIFs for your GitHub README. Showcase your name, role, and social handles with a slick terminal-style animation.
+## Stack
 
-## Features
+- [Astro 7](https://astro.build) with `@astrojs/cloudflare` — the Astro build is
+  the Worker, so there is no separate wrangler entrypoint
+- Cloudflare D1 for storage, React islands for interactive pieces
+- Tailwind CSS 4 via the Vite plugin
+- Solana and Metaplex Core for optional soulbound profile minting
+- Vitest for unit, integration (real workerd + D1) and component tests
 
-- Customizable intro text, name, and role
-- Multiple social handles (X, GitHub, YouTube, SNS, ENS)
-- Custom font family, size, color, bold/italic styles
-- Multiple background animations (Particles, Matrix, Game of Life, Plain)
-- Custom color picker with preset themes
-- Configurable typing speed
-- Live preview before generating
-- Client-side GIF encoding (no server required)
-
-## Tech Stack
-
-- React + Vite + TypeScript
-- Tailwind CSS
-- Framer Motion
-- gif.js
-
-## Development
+## Quickstart
 
 ```bash
-# Install dependencies
-bun install
-
-# Start dev server
-bun run dev
-
-# Run tests
-bun test
-
-# Build for production
-bun run build
+bun install            # install dependencies
+bun run dev            # dev server on http://localhost:4321
+bun run test           # Vitest, all projects (NOT `bun test`)
+bun run check          # wrangler types + astro check (the typecheck gate)
+bun run lint           # ESLint
+bun run build          # production build
 ```
 
-## Usage
+Local development needs no Cloudflare account: D1 runs in miniflare, and
+`.env` / `.dev.vars` supply the rest. `bun run db:migrate` applies the
+migrations to the local database.
 
-1. Enter your intro text, name, and role
-2. Add your social handles (optional)
-3. Customize font style and colors
-4. Choose a background animation
-5. Adjust typing speed
-6. Preview the animation
-7. Click "Generate GIF" to download
+## Docs
+
+- [docs/roadmap.md](docs/roadmap.md) — strategy, release phases and the ranked
+  feature/fix backlog
+- [docs/deployment.md](docs/deployment.md) — how `giftro.fun` is deployed,
+  configured and kept secure
+- [docs/README.md](docs/README.md) — the index of everything else (Aura design,
+  blog content editor, ADRs, archived v1 material)
+
+`CLAUDE.md` at the repo root is the working guide for coding agents.
 
 ## Credits
 
-Logo icon by [SVG Repo](https://www.svgrepo.com) - CC Attribution License
+Logo icon by [SVG Repo](https://www.svgrepo.com) — CC Attribution License.

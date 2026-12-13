@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Giftro v2 is a shareable RPG-character-sheet profile page. A profile (`USER` or
-`ORG`) posts quests and renders as `giftro.dev/<handle>`. The v1 product — a
+`ORG`) posts quests and renders as `giftro.fun/<handle>`. The v1 product — a
 generator for animated typing-effect GIFs — survives as the banner on the sheet,
 and its animation pipeline is still live code (see below).
 
@@ -69,8 +69,9 @@ error, and it recurs whenever the SSR import graph grows.
 | `/app` | `prerender = false` | The signed-in surface: search, and what this wallet owns. `noindex`. |
 | `/<handle>` | `prerender = false` | The public sheet, SSR from D1. |
 | `/<handle>/edit` | `prerender = false` | Identity, banner and quest CRUD. |
-| `/preview` | static | Design loop: real sheet on fixtures, plus the org exploration at `#org`. |
-| `/admin` | `prerender = false` | The org request queue. Behind Cloudflare Access. |
+| `/blogs` | `prerender = false` | Public blog index; publish state comes from D1, so it cannot be static. |
+| `/blogs/[slug]` | `prerender = false` | One published post from `blogs/*.md`; 404 unless D1 says it is published. |
+| `/admin` | `prerender = false` | The admin dashboard: ORG QUEUE, PROFILES, OVERVIEW, BLOGS. Behind Cloudflare Access. |
 
 Three rules the routes follow:
 
@@ -148,10 +149,21 @@ Three layers, so request logic is testable without booting a Worker:
 - `src/lib/api/` — handlers taking `(db, request)` and returning a `Response`.
 - `src/pages/api/` — 3-line route files that wire `env.DB` into those handlers.
 
-Routes: `POST /api/profile`, `GET|PATCH|DELETE /api/profile/:handle`,
-`GET|POST /api/profile/:handle/quests`, `GET|PATCH|DELETE /api/quest/:id`,
-`POST /api/org-request`, `GET /api/admin/org-requests`,
-`POST /api/admin/org-request/:id`.
+Routes, grouped (methods in parentheses):
+
+- **auth** — `POST /api/auth/nonce`, `POST /api/auth/verify`,
+  `GET /api/auth/session`, `POST /api/auth/logout`
+- **profiles** — `POST /api/profile`, `GET|PATCH|DELETE /api/profile/:handle`,
+  `GET|POST /api/profile/:handle/quests`, `GET|PATCH|DELETE /api/quest/:id`,
+  `GET /api/handle/:handle`, `GET /api/search`
+- **orgs** — `POST /api/org-request`
+- **minting** — `GET /api/mint/quote`, `POST /api/mint/:handle`
+- **public artifacts** — `GET /api/og/:handle.png`,
+  `GET /api/metadata/:id.json`
+- **admin** (Cloudflare Access) — `GET /api/admin/org-requests`,
+  `POST /api/admin/org-request/:id`, `GET /api/admin/profiles`,
+  `GET /api/admin/stats`, `GET /api/admin/blog-posts`,
+  `POST /api/admin/blog-post/:slug`
 
 Invariants worth not breaking:
 
@@ -352,7 +364,7 @@ git commit -m "conventional commit with title and body"
 ## Chrome tool use
 - Visit http://localhost:4321/ to check the dev server (Astro's default port —
   **not** 5173, which was the old Vite SPA server)
-- `/preview` renders the real sheet on fixtures; `#org` is the org exploration
+- `/blogs` is the public blog; `/admin` is the dashboard (dev bypasses Access)
 - `/niraj` and `/ploy` are dev-database profiles to poke at, if they still exist
 - Site updates automatically on changes
 - You might need to reload sometimes

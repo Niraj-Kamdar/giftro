@@ -14,7 +14,7 @@ import {
   WalletGateMismatch,
   WalletGateSignIn,
 } from '../auth/WalletGate'
-import { ArrowLeft, Check, ImagePlus, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
+import { ArrowLeft, Check, Eye, ImagePlus, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
@@ -23,7 +23,10 @@ import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
-import { avatarSeed } from '../../lib/sheet/view'
+import { avatarSeed, publicQuests } from '../../lib/sheet/view'
+import { deriveCompleteness, type Completeness } from '../../lib/sheet/completeness'
+import { resolveSections } from '../../lib/sheet/sections'
+import type { ProfileSection } from '../../lib/validation/profile'
 import {
   appearanceForSave,
   LAYOUTS,
@@ -46,14 +49,16 @@ import { IdentityForm } from '../forms/IdentityForm'
 import { MintCallout } from '../mint/MintLauncher'
 import { AnalyticsPanel } from './AnalyticsPanel'
 import { QuestEditor } from './QuestEditor'
+import { SectionsEditor } from './SectionsEditor'
 
-type Tab = 'identity' | 'banner' | 'appearance' | 'quests' | 'analytics'
+type Tab = 'identity' | 'banner' | 'appearance' | 'quests' | 'sections' | 'analytics'
 
 const TABS: readonly { id: Tab; label: string; icon: typeof User }[] = [
   { id: 'identity', label: 'IDENTITY', icon: User },
   { id: 'banner', label: 'BANNER', icon: Sparkles },
   { id: 'appearance', label: 'APPEARANCE', icon: ImagePlus },
   { id: 'quests', label: 'QUESTS', icon: ScrollText },
+  { id: 'sections', label: 'SECTIONS', icon: ScrollText },
   { id: 'analytics', label: 'ANALYTICS', icon: TrendingUp },
 ]
 
@@ -107,7 +112,19 @@ function EditorForm({
     joinedOn: profile.joinedOn,
     comms: commRows(profile.comms),
     skills: initialSkills,
+    pronouns: profile.pronouns ?? '',
+    location: profile.location ?? '',
+    timezone: profile.timezone ?? '',
+    availability: profile.availability ?? '',
   })
+
+  // F-007: the section list is its own draft, saved by the sections tab. It is
+  // kept here rather than in that tab so the visitor preview and the
+  // completeness meter can see unsaved edits too.
+  const [sections, setSections] = useState<ProfileSection[]>(() =>
+    resolveSections(initialProfile.sections),
+  )
+  const [visitor, setVisitor] = useState(false)
 
   // The banner's role line and socials are identity, so they are re-derived
   // here rather than kept in step by hand — on load, because a stored banner
@@ -144,6 +161,24 @@ function EditorForm({
     // reopen the same tab, without pushing a history entry per click.
     window.history.replaceState(null, '', `#${next}`)
   }
+
+  // F-013: derived from the drafts, so the meter moves as you type rather than
+  // only after a save -- and it can never disagree with what the form shows.
+  const completeness = useMemo(
+    () =>
+      deriveCompleteness({
+        displayName: identity.displayName,
+        title: identity.title,
+        bio: identity.bio,
+        commCount: identity.comms.filter((comm) => comm.handle.trim()).length,
+        skillCount: identity.skills.length,
+        questCount: quests.length,
+        hasAvatar: Boolean(appearance.avatarUrl),
+        sectionCount: sections.length,
+        availability: identity.availability,
+      }),
+    [identity, quests.length, appearance.avatarUrl, sections.length],
+  )
 
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -244,6 +279,16 @@ function EditorForm({
             <ArrowLeft className="h-3 w-3" />
             <span className="hidden lg:inline">VIEW GIFTRO</span>
           </a>
+          {/* F-012: the same sheet the visitor gets, with owner affordances
+              forced off. A preview mode, not a sign-out. */}
+          <button
+            type="button"
+            onClick={() => setVisitor(true)}
+            className="cut-sm slab flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
+          >
+            <Eye className="h-3 w-3" />
+            <span className="hidden lg:inline">PREVIEW</span>
+          </button>
           <AccountControl />
         </div>
       </header>
@@ -257,8 +302,9 @@ function EditorForm({
           </div>
         )}
 
-        <nav className="mb-7 flex flex-wrap gap-1.5">
-          {TABS.map(({ id, label, icon: Icon }) => (
+        <CompletenessStrip completeness={completeness} onGo={openTab} />
+
+        <nav className="mb-7 flex flex-wrap gap-1.5">          {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -378,6 +424,36 @@ function EditorForm({
           </section>
         )}
 
+        {tab === 'sections' && (
+          <section>
+            <Heading>SECTIONS</Heading>
+            <div className="grid gap-7 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
+              <div>
+                <SectionsEditor
+                  sections={sections}
+                  onChange={setSections}
+                  errors={fieldErrors}
+                />
+                <SaveRow
+                  saving={saving}
+                  saved={saved}
+                  error={error}
+                  onSave={() =>
+                    saveProfile({ sections: sections.length > 0 ? sections : null })
+                  }
+                />
+              </div>
+              <div className="lg:sticky lg:top-24">
+                <SheetPreview
+                  profile={{ ...profile, sections: sections.length > 0 ? sections : null }}
+                  quests={quests}
+                  appearance={appearance}
+                />
+              </div>
+            </div>
+          </section>
+        )}
+
         {tab === 'analytics' && (
           <section>
             <Heading>ANALYTICS</Heading>
@@ -387,6 +463,45 @@ function EditorForm({
           </section>
         )}
       </main>
+
+      {/* F-012: a real Sheet, not a mock -- same composition, same resolver,
+          with `visitor` forcing every owner affordance off. Drafts and
+          unlisted quests are filtered the way the public page filters them, so
+          the preview answers "what will they see", not "what do I have". */}
+      {visitor && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#04040a]">
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-[#05050b]/90 px-4 py-2 backdrop-blur">
+            <span className="flex items-center gap-1.5 font-display text-[10px] tracking-[0.2em] text-banana-500">
+              <Eye className="h-3 w-3" /> PREVIEWING AS VISITOR
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisitor(false)}
+              className="cut-sm border border-white/15 bg-black/40 px-3 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:text-white"
+            >
+              EXIT PREVIEW
+            </button>
+          </div>
+          <Sheet
+            profile={{
+              ...profile,
+              displayName: identity.displayName,
+              title: identity.title || null,
+              bio: identity.bio || null,
+              comms: identity.comms.filter((comm) => comm.handle.trim()),
+              pronouns: identity.pronouns || null,
+              location: identity.location || null,
+              timezone: identity.timezone || null,
+              availability: identity.availability || null,
+              sections: sections.length > 0 ? sections : null,
+              appearance: appearanceForSave(appearance),
+            }}
+            quests={publicQuests(quests)}
+            preview
+            visitor
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -439,6 +554,60 @@ function SaveRow({
           </span>
         )}
       </div>
+    </div>
+  )
+}
+
+/* ── Completeness (F-013) ──────────────────────────────────────────────── */
+
+/**
+ * One bar and one action. The checklist is deliberately not shown -- a list of
+ * nine things you have not done is a chore, and the roadmap asked for the
+ * single next best action, which is the heaviest unfinished item.
+ */
+function CompletenessStrip({
+  completeness,
+  onGo,
+}: {
+  completeness: Completeness
+  onGo: (tab: Tab) => void
+}) {
+  const next = completeness.next
+
+  return (
+    <div className="slab cut-sm mb-5 flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-5">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="font-display text-[10px] tracking-[0.2em] text-white/65">
+            SHEET COMPLETENESS
+          </span>
+          <span className="font-data text-[11px] text-aqua-500">{completeness.percent}%</span>
+        </div>
+        <div
+          className="mt-1.5 h-1 w-full bg-white/10"
+          role="progressbar"
+          aria-valuenow={completeness.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Sheet completeness"
+        >
+          <div className="h-full bg-aqua-500 transition-all" style={{ width: `${completeness.percent}%` }} />
+        </div>
+      </div>
+
+      {next ? (
+        <button
+          type="button"
+          onClick={() => onGo(next.tab as Tab)}
+          className="cut-sm shrink-0 border border-aqua-500/35 bg-aqua-500/8 px-3 py-1.5 text-left font-display text-[9px] tracking-[0.16em] text-aqua-500 transition hover:bg-aqua-500/15"
+        >
+          NEXT · {next.label.toUpperCase()} →
+        </button>
+      ) : (
+        <span className="shrink-0 font-display text-[9px] tracking-[0.16em] text-aqua-500">
+          NOTHING LEFT
+        </span>
+      )}
     </div>
   )
 }

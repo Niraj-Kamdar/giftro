@@ -22,7 +22,7 @@ import {
 } from '../../lib/sheet/view'
 import { badgeAuraTotal } from '../../lib/validation/badge'
 import { MintCallout } from '../mint/MintLauncher'
-import { AuraPanel, IdentityBlock, ProgressionStrip, QuestLog, ShareStrip } from './panels'
+import { AuraPanel, IdentityBlock, ProgressionStrip, QuestLog, SectionsBlock, ShareStrip } from './panels'
 import { BadgeWall } from './badges'
 import { BannerPanel } from './shared'
 import { Shell } from './Shell'
@@ -36,6 +36,7 @@ export function Sheet({
   auraHistory = [],
   nav,
   preview = false,
+  visitor = false,
 }: {
   profile: Profile
   quests: Quest[]
@@ -62,6 +63,14 @@ export function Sheet({
    * being a preview of anything.
    */
   preview?: boolean
+  /**
+   * F-012: render exactly what a signed-out visitor sees, without signing out.
+   * It forces `isOwner` false for the whole tree -- the mint callout, the edit
+   * pencils, the share menu's owner-only parts all read that one value -- so the
+   * preview cannot drift from the real visitor view the way a second renderer
+   * would.
+   */
+  visitor?: boolean
 }) {
   // A completed mint replaces the served profile in place, so the callout goes
   // and the badge appears without a reload. Matched on id rather than held
@@ -70,7 +79,8 @@ export function Sheet({
   const [minted, setMinted] = useState<Profile | null>(null)
   const profile = minted?.id === served.id ? minted : served
 
-  const isOwner = useIsOwner(profile)
+  const owner = useIsOwner(profile)
+  const isOwner = visitor ? false : owner
   const appearance = useMemo(() => resolveAppearance(profile.appearance), [profile.appearance])
   const badgeAura = useMemo(() => badgeAuraTotal(badges), [badges])
   const questAura = useMemo(() => questAuraTotal(quests), [quests])
@@ -138,6 +148,7 @@ export function Sheet({
         editHref={tabHref('quests')}
       />
     ),
+    sections: <SectionsBlock sections={profile.sections} />,
     badges: <BadgeWall badges={badges} />,
     share: (
       <ShareStrip
@@ -164,7 +175,9 @@ export function Sheet({
           they cannot mint this sheet, and being asked to would read as a
           paywall on a page that is free. */}
       {!preview && isOwner && !profile.mint && (
-        <MintCallout profile={profile} onMinted={setMinted} />
+        <div className="lg:col-span-12" data-print-hide>
+          <MintCallout profile={profile} onMinted={setMinted} />
+        </div>
       )}
 
       {panelOrder(appearance.layout).map((id) => (

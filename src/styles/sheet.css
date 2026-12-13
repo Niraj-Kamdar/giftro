@@ -272,3 +272,114 @@
 [data-layout='showcase'] .sheet-grid {
   gap: 16px;
 }
+
+/* ── Print (F-019) ────────────────────────────────────────────────────────
+   The screen sheet is a dark console; paper is not. Printing it as-is would
+   either flood the page with ink or -- because browsers drop backgrounds by
+   default -- print white text on white. So this is a real restyle, not a
+   "hide the header": everything becomes dark text on white, decoration and
+   controls disappear, and panels are allowed to break between pages but
+   never inside one.
+
+   `data-print-hide` marks chrome that has no meaning on paper (site header,
+   footer, ambient layers, action buttons). Panels keep their content.        */
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  .sheet-surface {
+    background: #fff !important;
+    color: #111 !important;
+    min-height: 0 !important;
+  }
+
+  /* Everything decorative: the fixed ambient layers, the scan plate, the
+     cursor sheen. */
+  .deco-grid,
+  .deco-scan,
+  .pointer-events-none.fixed,
+  .pointer-events-none.absolute {
+    display: none !important;
+  }
+
+  /* Motion is meaningless on paper and may print a half-drawn frame. */
+  .rise {
+    opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .blip,
+  .animate-spin {
+    animation: none !important;
+  }
+
+  /* Notches are a screen conceit and cost real paper margin. */
+  .cut,
+  .cut-sm,
+  .cut-lg,
+  .hex {
+    clip-path: none !important;
+  }
+
+  /* White surfaces, black text -- the whole tree, so no component has to
+     opt in and none can be forgotten. */
+  .glass,
+  .slab,
+  .well {
+    background: #fff !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  .sheet-surface * {
+    color: #111 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  .edge {
+    background: #bbb !important;
+  }
+  .tick {
+    background: #111 !important;
+  }
+  .hairline {
+    background: #ccc !important;
+  }
+
+  /* A panel is a unit: splitting one across pages loses its heading. */
+  .edge {
+    break-inside: avoid;
+  }
+
+  /* A quest's long body is folded on screen; on paper there is no click, so
+     it prints open and the summary goes. */
+  details > summary {
+    display: none !important;
+  }
+  details:not([open]) > *:not(summary) {
+    display: block !important;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    display: none !important;
+  }
+
+  a {
+    text-decoration: none;
+  }
+}

@@ -16,7 +16,7 @@
 
 import { findProfileById, type Profile } from '../db/profile'
 import { findPublicBadgeById, type PublicBadge } from '../db/badge'
-import { listQuestsByProfileId } from '../db/quest'
+import { listPublicQuestsByProfileId } from '../db/quest'
 import { deriveProgression, profileUrl } from '../sheet/view'
 import { badgeAura } from '../validation/badge'
 import { json, notFound } from './http'
@@ -32,7 +32,7 @@ export async function handleGetMintMetadata(db: D1Database, id: string): Promise
   const profile = await findProfileById(db, id)
   if (!profile) return notFound('profile')
 
-  const quests = await listQuestsByProfileId(db, profile.id)
+  const quests = await listPublicQuestsByProfileId(db, profile.id)
   const progression = deriveProgression(quests)
 
   const body: Record<string, unknown> = {

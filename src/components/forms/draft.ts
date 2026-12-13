@@ -3,7 +3,7 @@
 // keeps working.
 
 import { COMMS } from '../../lib/comms'
-import type { Comm } from '../../lib/validation/profile'
+import type { AvailabilityStatus, Comm } from '../../lib/validation/profile'
 
 export type IdentityDraft = {
   displayName: string
@@ -13,6 +13,13 @@ export type IdentityDraft = {
   comms: Comm[]
   /** Rows in profile_skill, saved through the same PATCH as the identity. */
   skills: string[]
+  /* F-014, F-015. Empty string is the form's "not saying"; saved as null.
+     Optional so callers written before these fields still typecheck -- the
+     form and the save both treat absent as empty. */
+  pronouns?: string
+  location?: string
+  timezone?: string
+  availability?: AvailabilityStatus | ''
 }
 
 /**
@@ -67,5 +74,9 @@ export function identityForSave(draft: IdentityDraft) {
     joinedOn: draft.joinedOn,
     comms: commsForSave(draft.comms),
     skills: draft.skills,
+    pronouns: (draft.pronouns ?? '').trim() || null,
+    location: (draft.location ?? '').trim() || null,
+    timezone: (draft.timezone ?? '').trim() || null,
+    availability: draft.availability || null,
   }
 }

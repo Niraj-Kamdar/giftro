@@ -40,9 +40,11 @@ export function extensionFor(mime: UploadMime): string {
 
 /**
  * What an uploaded file is for. `og` is reserved for a pre-rendered share card,
- * `avatar` for the portrait on the sheet.
+ * `avatar` for the portrait on the sheet, `quest` for a quest's media card
+ * (F-008) -- all three are stored the same way, the kind is only the key's
+ * prefix and what the caller does with the URL.
  */
-export const UPLOAD_KINDS = ['banner', 'og', 'avatar'] as const
+export const UPLOAD_KINDS = ['banner', 'og', 'avatar', 'quest'] as const
 export type UploadKind = (typeof UPLOAD_KINDS)[number]
 
 function startsWith(bytes: Uint8Array, signature: readonly number[]): boolean {

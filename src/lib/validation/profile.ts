@@ -1,5 +1,6 @@
-import { assign, FieldReader, type FieldError, type Validated } from './field'
+import { assign, FieldReader, isRecord, type FieldError, type Validated } from './field'
 import { validateHandle } from './handle'
+import { isHttpUrl, isMediaUrl } from './url'
 
 export const PROFILE_KINDS = ['USER', 'ORG'] as const
 export type ProfileKind = (typeof PROFILE_KINDS)[number]
@@ -18,6 +19,69 @@ export type Comm = {
 }
 
 export const MAX_COMMS = 12
+
+/* ── Identity extras (F-014, F-015) ─────────────────────────────────────── */
+
+/**
+ * Availability is a closed set rather than free text: it is the one identity
+ * line that wants to become a filter ("who is hiring"), and a filter cannot
+ * read a sentence. Null means "not saying", which is the default and never a
+ * required field.
+ */
+export const AVAILABILITY_STATUSES = [
+  'OPEN_TO_COLLAB',
+  'OPEN_TO_WORK',
+  'HIRING',
+  'MENTORING',
+] as const
+export type AvailabilityStatus = (typeof AVAILABILITY_STATUSES)[number]
+
+export const MAX_PRONOUNS = 32
+export const MAX_LOCATION = 64
+export const MAX_TIMEZONE = 64
+
+/**
+ * An IANA zone name, checked by asking Intl to format with it -- the runtime
+ * already carries the database, and a regex over "Area/City" would accept
+ * plenty of names it does not know. Invalid input is a validation error, not a
+ * silently dropped value, because a typo'd timezone is worth being told about.
+ */
+export function isValidTimezone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/* ── Free-form sections (F-007) ─────────────────────────────────────────── */
+
+export const MAX_SECTIONS = 6
+export const MAX_SECTION_LINKS = 6
+export const MAX_SECTION_TITLE = 60
+export const MAX_SECTION_BODY = 2_000
+export const MAX_SECTION_LINK_LABEL = 32
+export const MAX_SECTION_URL = 512
+/** The whole column, not one field: D1 rows stay small and the sheet stays fast. */
+export const MAX_SECTIONS_BYTES = 16_384
+
+export type SectionLink = { label: string; url: string }
+
+/**
+ * One hand-written block on the sheet: a heading, optional prose, optional
+ * links, optional image. Everything is display-only, so it rides in one JSON
+ * column (the banner_config pattern) -- but unlike banner_config it IS strictly
+ * validated here, because it is the only shape the sheet will trust enough to
+ * render links from.
+ */
+export type ProfileSection = {
+  title: string
+  body: string | null
+  links: SectionLink[]
+  mediaUrl: string | null
+}
+
 
 /** What fits the printed card without the handles being cut to stumps. */
 export const MAX_PINNED_COMMS = 6
@@ -143,6 +207,13 @@ export type ProfileFields = {
   ogUrl: string | null
   /** Opaque JSON; `lib/sheet/appearance.ts` owns the shape. */
   appearance: Record<string, unknown> | null
+  /* F-014, F-015: optional identity lines. Null means "not saying". */
+  pronouns: string | null
+  location: string | null
+  timezone: string | null
+  availability: AvailabilityStatus | null
+  /* F-007: display-only blocks, strictly validated by `readSections`. */
+  sections: ProfileSection[] | null
   /**
    * Not a column: rows in `profile_skill`. Carried on the same patch so a form
    * saves identity and skills in one request, and split out by the API handler
@@ -205,6 +276,142 @@ function readComms(reader: FieldReader, body: unknown): Comm[] | undefined {
   return comms
 }
 
+/**
+ * Availability is nullable on purpose: `null` (or `''`) clears it, and a
+ * missing key leaves it alone. `FieldReader.enum` cannot express a clear, so
+ * this reads the raw value itself.
+ */
+function readAvailability(
+  reader: FieldReader,
+  body: unknown,
+): AvailabilityStatus | null | undefined {
+  if (!reader.has('availability')) return undefined
+
+  const raw = (body as Record<string, unknown>).availability
+  if (raw === null || raw === '') return null
+  if (typeof raw !== 'string') {
+    reader.errors.push({ field: 'availability', reason: 'EXPECTED_STRING' })
+    return undefined
+  }
+  if (!(AVAILABILITY_STATUSES as readonly string[]).includes(raw)) {
+    reader.errors.push({ field: 'availability', reason: 'NOT_ALLOWED' })
+    return undefined
+  }
+  return raw as AvailabilityStatus
+}
+
+/** Timezone is text with a real-world constraint, so it validates after cleaning. */
+function readTimezone(reader: FieldReader): string | null | undefined {
+  const value = reader.nullableText('timezone', MAX_TIMEZONE)
+  if (value === undefined || value === null) return value
+  if (!isValidTimezone(value)) {
+    reader.errors.push({ field: 'timezone', reason: 'INVALID_TIMEZONE' })
+    return undefined
+  }
+  return value
+}
+
+/** One `links[]` entry: a short label and a web URL. */
+function readSectionLinks(item: FieldReader, entry: Record<string, unknown>): SectionLink[] {
+  if (!item.has('links')) return []
+
+  const raw = entry.links
+  if (!Array.isArray(raw)) {
+    item.errors.push({ field: 'links', reason: 'EXPECTED_ARRAY' })
+    return []
+  }
+  if (raw.length > MAX_SECTION_LINKS) {
+    item.errors.push({ field: 'links', reason: 'TOO_MANY_ITEMS' })
+    return []
+  }
+
+  const links: SectionLink[] = []
+  raw.forEach((value, index) => {
+    const link = new FieldReader(value)
+    const label = link.text('label', MAX_SECTION_LINK_LABEL)
+    const url = link.text('url', MAX_SECTION_URL)
+
+    for (const error of link.errors) {
+      item.errors.push({ field: `links[${index}].${error.field}`, reason: error.reason })
+    }
+    if (label === undefined) {
+      item.errors.push({ field: `links[${index}].label`, reason: 'REQUIRED' })
+    }
+    if (url === undefined) {
+      item.errors.push({ field: `links[${index}].url`, reason: 'REQUIRED' })
+    } else if (!isHttpUrl(url)) {
+      item.errors.push({ field: `links[${index}].url`, reason: 'UNSUPPORTED_SCHEME' })
+    }
+    if (label !== undefined && url !== undefined && isHttpUrl(url)) links.push({ label, url })
+  })
+
+  return links
+}
+
+/**
+ * The sections column. A JSON array rather than an object, so it is read by
+ * hand instead of through `jsonObject` -- and validated field by field, because
+ * unlike the banner this one puts user-written URLs on the page.
+ *
+ * `null` clears the column. An entry without a title is dropped with an error,
+ * rather than rejecting the whole list: one malformed block should not cost
+ * the other five.
+ */
+function readSections(
+  reader: FieldReader,
+  body: unknown,
+): ProfileSection[] | null | undefined {
+  if (!reader.has('sections')) return undefined
+  if ((body as Record<string, unknown>).sections === null) return null
+
+  const raw = (body as Record<string, unknown>).sections
+  if (!Array.isArray(raw)) {
+    reader.errors.push({ field: 'sections', reason: 'EXPECTED_ARRAY' })
+    return undefined
+  }
+  if (raw.length > MAX_SECTIONS) {
+    reader.errors.push({ field: 'sections', reason: 'TOO_MANY_ITEMS' })
+    return undefined
+  }
+
+  const sections: ProfileSection[] = []
+  raw.forEach((value, index) => {
+    const item = new FieldReader(value)
+    const entry = isRecord(value) ? value : {}
+    const title = item.text('title', MAX_SECTION_TITLE)
+    const sectionBody = item.nullableText('body', MAX_SECTION_BODY)
+    const mediaUrl = item.nullableText('mediaUrl', MAX_SECTION_URL)
+    if (mediaUrl !== undefined && mediaUrl !== null && !isMediaUrl(mediaUrl)) {
+      item.errors.push({ field: 'mediaUrl', reason: 'UNSUPPORTED_SCHEME' })
+    }
+    const links = readSectionLinks(item, entry)
+
+    for (const error of item.errors) {
+      reader.errors.push({ field: `sections[${index}].${error.field}`, reason: error.reason })
+    }
+    if (title === undefined) {
+      reader.errors.push({ field: `sections[${index}].title`, reason: 'REQUIRED' })
+      return
+    }
+
+    sections.push({
+      title,
+      body: sectionBody ?? null,
+      links,
+      mediaUrl: mediaUrl ?? null,
+    })
+  })
+
+  // Checked after cleaning and normalising, on the exact bytes that would be
+  // stored -- a cap on the input would let whitespace padding through.
+  if (JSON.stringify(sections).length > MAX_SECTIONS_BYTES) {
+    reader.errors.push({ field: 'sections', reason: 'TOO_LARGE' })
+    return undefined
+  }
+
+  return sections
+}
+
 /** Reads any subset of the writable fields. `handle` and `kind` are ignored. */
 export function parseProfilePatch(body: unknown): Validated<ProfilePatch> {
   const reader = new FieldReader(body)
@@ -220,6 +427,11 @@ export function parseProfilePatch(body: unknown): Validated<ProfilePatch> {
   assign(patch, 'bannerUrl', reader.nullableText('bannerUrl', 512))
   assign(patch, 'ogUrl', reader.nullableText('ogUrl', 512))
   assign(patch, 'appearance', reader.jsonObject('appearance', MAX_APPEARANCE_BYTES))
+  assign(patch, 'pronouns', reader.nullableText('pronouns', MAX_PRONOUNS))
+  assign(patch, 'location', reader.nullableText('location', MAX_LOCATION))
+  assign(patch, 'timezone', readTimezone(reader))
+  assign(patch, 'availability', readAvailability(reader, body))
+  assign(patch, 'sections', readSections(reader, body))
 
   // Read twice the cap so a list padded with duplicates or blanks still yields
   // a full set after normalisation, while the raw list stays bounded.

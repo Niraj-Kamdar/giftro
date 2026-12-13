@@ -87,6 +87,11 @@ describe('identityForSave', () => {
       joinedOn: '2021-03-14',
       skills: [],
       comms: [],
+      // F-014/F-015: absent draft fields save as "not saying", not undefined.
+      pronouns: null,
+      location: null,
+      timezone: null,
+      availability: null,
     })
   })
 })

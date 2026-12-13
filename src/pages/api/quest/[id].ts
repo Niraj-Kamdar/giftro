@@ -5,7 +5,8 @@ import { handleDeleteQuest, handleGetQuest, handlePatchQuest } from '../../../li
 
 export const prerender = false
 
-export const GET: APIRoute = ({ params }) => handleGetQuest(env.DB, params.id!)
+export const GET: APIRoute = ({ params, request }) =>
+  handleGetQuest(env.DB, params.id!, request, sessionConfigFromEnv(env))
 
 export const PATCH: APIRoute = ({ params, request }) =>
   handlePatchQuest(env.DB, params.id!, request, sessionConfigFromEnv(env))

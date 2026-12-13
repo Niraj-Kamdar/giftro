@@ -17,7 +17,7 @@
 
 import { ImageResponse } from 'workers-og'
 import { findProfileByHandle } from '../db/profile'
-import { listQuestsByProfileId } from '../db/quest'
+import { listPublicQuestsByProfileId } from '../db/quest'
 import { ogCard, OG_HEIGHT, OG_WIDTH } from '../sheet/ogCard'
 import { notFound } from './http'
 
@@ -69,7 +69,7 @@ export async function handleGetOgImage(
     return new Response(null, { status: 304, headers: { ETag: etag, 'Cache-Control': CACHE_CONTROL } })
   }
 
-  const quests = await listQuestsByProfileId(db, profile.id)
+  const quests = await listPublicQuestsByProfileId(db, profile.id)
   const origin = new URL(request.url).origin
   const fonts = await loadFonts(origin, fetchAsset)
 

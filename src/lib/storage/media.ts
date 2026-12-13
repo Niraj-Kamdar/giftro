@@ -21,7 +21,7 @@ export const MEDIA_CACHE_CONTROL = 'public, max-age=31536000, immutable'
  * (the full digest truncated deliberately: 128 bits is far past collision
  * relevance for a handful of files per profile, and half the key length).
  */
-const KEY_PATTERN = /^profiles\/[a-z0-9](?:[a-z0-9-]{0,62})\/(?:banner|og|avatar)-[0-9a-f]{32}\.(?:gif|png|jpg|webp)$/
+const KEY_PATTERN = /^profiles\/[a-z0-9](?:[a-z0-9-]{0,62})\/(?:banner|og|avatar|quest)-[0-9a-f]{32}\.(?:gif|png|jpg|webp)$/
 
 export function isMediaKey(value: string): boolean {
   return KEY_PATTERN.test(value)

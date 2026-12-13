@@ -172,6 +172,90 @@ export function pinnedQuests(quests: readonly Quest[]): Quest[] {
   return quests.filter((quest) => quest.pinned).slice(0, PINNED_LIMIT)
 }
 
+/* ── Quest publication (F-009, F-011) ───────────────────────────────────── */
+
+/**
+ * Whether a quest belongs on a public surface.
+ *
+ * Three independent reasons to hide one, and they compose: a draft is never
+ * public whatever its visibility, an unlisted quest is never public whatever
+ * its draft flag, and a scheduled quest is hidden until its time. The clock is
+ * a parameter so the rule is testable and so a caller can pin one "now" for a
+ * whole page rather than letting two quests straddle a millisecond.
+ *
+ * Absent fields read as the column defaults -- public, published -- which is
+ * what keeps hand-built fixtures and pre-migration rows visible.
+ */
+export function isQuestPublic(
+  quest: Pick<Quest, 'draft' | 'visibility' | 'publishAt'>,
+  now: number = Date.now(),
+): boolean {
+  if (quest.draft === true) return false
+  if ((quest.visibility ?? 'PUBLIC') !== 'PUBLIC') return false
+  if (quest.publishAt) {
+    const at = Date.parse(quest.publishAt)
+    // An unparseable timestamp is treated as "later", not "now": the safe
+    // answer for something whose whole purpose is to hold a quest back.
+    if (Number.isNaN(at) || at > now) return false
+  }
+  return true
+}
+
+/** The public subset, order preserved. */
+export function publicQuests(quests: readonly Quest[], now: number = Date.now()): Quest[] {
+  return quests.filter((quest) => isQuestPublic(quest, now))
+}
+
+/** True while a public quest is waiting on its publish time. */
+export function hasPendingPublish(
+  quests: readonly Quest[],
+  now: number = Date.now(),
+): boolean {
+  return pendingPublishAt(quests, now) !== null
+}
+
+/**
+ * The earliest future publish time among public quests, or null.
+ *
+ * The page folds this into its ETag: a scheduled quest appears without a write,
+ * so a plain `rev`-keyed tag would keep answering 304 forever after it fired.
+ * Including the boundary makes the tag change exactly once -- when the schedule
+ * is set, and again when it is no longer in the future.
+ */
+export function pendingPublishAt(
+  quests: readonly Quest[],
+  now: number = Date.now(),
+): number | null {
+  const times = quests
+    .filter(
+      (quest) =>
+        quest.draft !== true &&
+        (quest.visibility ?? 'PUBLIC') === 'PUBLIC' &&
+        typeof quest.publishAt === 'string',
+    )
+    .map((quest) => Date.parse(quest.publishAt as string))
+    .filter((time) => !Number.isNaN(time) && time > now)
+    .sort((a, b) => a - b)
+
+  return times[0] ?? null
+}
+
+/**
+ * Moves one entry to another index, returning a new array. Out-of-range
+ * indexes return the list unchanged, because drag events fire generously and
+ * an index is client-supplied.
+ */
+export function reorderQuests(quests: readonly Quest[], from: number, to: number): Quest[] {
+  if (from === to || from < 0 || to < 0 || from >= quests.length || to >= quests.length) {
+    return [...quests]
+  }
+  const next = [...quests]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
+}
+
+
 /**
  * The comms that go on the ID card, in the order they were saved.
  *
@@ -184,6 +268,26 @@ export function pinnedComms(comms: readonly Comm[]): Comm[] {
   const filled = comms.filter((comm) => comm.handle.trim())
   const chosen = filled.filter((comm) => comm.pinned)
   return (chosen.length > 0 ? chosen : filled).slice(0, MAX_PINNED_COMMS)
+}
+
+/* ── Identity extras (F-014, F-015) ─────────────────────────────────────── */
+
+const AVAILABILITY_LABEL: Record<string, string> = {
+  OPEN_TO_COLLAB: 'OPEN TO COLLAB',
+  OPEN_TO_WORK: 'OPEN TO WORK',
+  HIRING: 'HIRING',
+  MENTORING: 'MENTORING',
+}
+
+/** A stored value that is no longer in the set reads as nothing, not as noise. */
+export function availabilityLabel(value: string | null | undefined): string | null {
+  return value ? (AVAILABILITY_LABEL[value] ?? null) : null
+}
+
+/** `Asia/Kolkata` → `ASIA / KOLKATA`, which is how a person reads it at a glance. */
+export function timezoneLabel(value: string | null | undefined): string | null {
+  if (!value) return null
+  return value.replace(/_/g, ' ').replace('/', ' / ').toUpperCase()
 }
 
 /* ── Display strings ────────────────────────────────────────────────────── */

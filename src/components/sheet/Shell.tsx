@@ -59,7 +59,7 @@ export function Shell({
       style={appearanceVars(appearance) as CSSProperties}
     >
       {/* ambient — neutral. Colour is carried by the panels, not the page. */}
-      <div className="pointer-events-none fixed inset-0 z-0">
+      <div className="pointer-events-none fixed inset-0 z-0" data-print-hide>
         <div className="deco-grid absolute inset-0" />
         <div className="deco-scan absolute inset-0 opacity-50" />
         <div
@@ -79,7 +79,7 @@ export function Shell({
       </div>
 
       {chrome && (
-        <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md" data-print-hide>
           <div className="mx-auto flex max-w-[1400px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
             <a href="/" className="flex min-h-11 shrink-0 items-center">
               <Wordmark />
@@ -159,7 +159,7 @@ export function Shell({
         <div className="sheet-grid relative grid grid-cols-1 lg:grid-cols-12">{children}</div>
 
         {chrome && (
-          <footer className="mt-6 flex flex-col items-center gap-3 pb-10">
+          <footer className="mt-6 flex flex-col items-center gap-3 pb-10" data-print-hide>
             <div className="flex items-center gap-2 font-data text-[10px] tracking-[0.24em] text-white/55">
               <Terminal className="h-3 w-3" />
               <a href="/" className="inline-flex min-h-11 items-center transition hover:text-white/50">

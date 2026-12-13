@@ -5,16 +5,25 @@ import { useState } from 'react'
 import { ImagePlus, MarkIcon, Pencil, Pin, Plus, Trash2, X } from '../icons'
 import { COMMS, commMark } from '../../lib/comms'
 import {
+  AVAILABILITY_STATUSES,
   MAX_PINNED_COMMS,
   MAX_SKILLS,
   normalizeSkill,
   SKILL_GROUPS,
+  type AvailabilityStatus,
 } from '../../lib/validation/profile'
 import type { IdentityDraft } from './draft'
-import { Field, TextArea, TextInput } from './controls'
+import { Choice, Field, TextArea, TextInput } from './controls'
 import { Avatar } from '../sheet/avatar'
 
 const PRESET_LABELS = new Set(COMMS.map((spec) => spec.label))
+
+const AVAILABILITY_LABELS: Record<AvailabilityStatus, string> = {
+  OPEN_TO_COLLAB: 'OPEN TO COLLAB',
+  OPEN_TO_WORK: 'OPEN TO WORK',
+  HIRING: 'HIRING',
+  MENTORING: 'MENTORING',
+}
 
 /** What the identity form needs to show and upload the portrait. */
 export type AvatarUpload = {
@@ -105,6 +114,55 @@ export function IdentityForm({
           placeholder={`One line on what ${kindLabel} actually does.`}
           maxLength={280}
           rows={3}
+        />
+      </Field>
+
+      {/* F-014, F-015: all optional, all short, and none of them ever required
+          to save -- a sheet is complete without them. */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="PRONOUNS" hint="optional" error={errors.pronouns}>
+          <TextInput
+            value={draft.pronouns ?? ''}
+            onChange={(value) => set('pronouns', value)}
+            placeholder="they/them"
+            maxLength={32}
+          />
+        </Field>
+        <Field label="LOCATION" hint="optional" error={errors.location}>
+          <TextInput
+            value={draft.location ?? ''}
+            onChange={(value) => set('location', value)}
+            placeholder="Bengaluru, IN"
+            maxLength={64}
+          />
+        </Field>
+      </div>
+
+      <Field
+        label="TIMEZONE"
+        hint="optional · IANA name, e.g. Asia/Kolkata"
+        error={errors.timezone}
+      >
+        <TextInput
+          value={draft.timezone ?? ''}
+          onChange={(value) => set('timezone', value)}
+          placeholder="Asia/Kolkata"
+          maxLength={64}
+        />
+      </Field>
+
+      <Field label="AVAILABILITY" hint="optional · shown as a chip">
+        <Choice
+          options={[
+            { value: '', label: 'NOT SAYING' },
+            ...AVAILABILITY_STATUSES.map((value) => ({
+              value,
+              label: AVAILABILITY_LABELS[value],
+            })),
+          ]}
+          value={draft.availability ?? ''}
+          onChange={(value) => set('availability', value as AvailabilityStatus | '')}
+          columns={3}
         />
       </Field>
 

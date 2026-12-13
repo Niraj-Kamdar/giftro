@@ -5,6 +5,7 @@ import { useState } from 'react'
 import {
   ChevronDown,
   ChevronUp,
+  GripVertical,
   Loader2,
   Pin,
   PinOff,
@@ -15,14 +16,17 @@ import {
 } from '../icons'
 import { api } from '../../lib/api/client'
 import type { Quest } from '../../lib/db/quest'
-import { questXp, statusLabel } from '../../lib/sheet/view'
+import { questXp, reorderQuests, statusLabel } from '../../lib/sheet/view'
 import {
+  MAX_QUEST_DETAILS,
   MAX_QUEST_TAGS,
   MAX_STACK_ITEMS,
   QUEST_STATUSES,
   QUEST_TYPES,
+  QUEST_VISIBILITIES,
   type QuestStatus,
   type QuestType,
+  type QuestVisibility,
 } from '../../lib/validation/quest'
 import {
   Choice,
@@ -32,6 +36,7 @@ import {
   SecondaryButton,
   TextArea,
   TextInput,
+  Toggle,
 } from '../forms/controls'
 import { PINNED_LIMIT } from '../../lib/sheet/view'
 
@@ -45,10 +50,39 @@ type Draft = {
   link: string
   datedOn: string
   pinned: boolean
+  visibility: QuestVisibility
+  draft: boolean
+  /** `datetime-local` value, converted to UTC ISO on save. */
+  publishAt: string
+  mediaImage: string
+  mediaLink: string
+  mediaRepo: string
+  details: string
 }
 
 const TYPE_OPTIONS = QUEST_TYPES.map((value) => ({ value, label: value }))
 const STATUS_OPTIONS = QUEST_STATUSES.map((value) => ({ value, label: statusLabel(value) }))
+const VISIBILITY_OPTIONS = QUEST_VISIBILITIES.map((value) => ({
+  value,
+  label: value === 'PUBLIC' ? 'PUBLIC' : 'UNLISTED',
+}))
+
+/** UTC ISO → the local `datetime-local` string the input edits. */
+function toLocalInput(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+/**
+ * A `datetime-local` value → UTC ISO. The browser normally only emits a valid
+ * one, but an empty or half-typed value must not throw inside submit, so an
+ * unparseable input saves as "no schedule" instead.
+ */
+function toIsoOrNull(value: string): string | null {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
 
 function toDraft(quest: Quest): Draft {
   return {
@@ -63,6 +97,13 @@ function toDraft(quest: Quest): Draft {
     link: quest.link ?? '',
     datedOn: quest.datedOn ?? '',
     pinned: quest.pinned,
+    visibility: quest.visibility ?? 'PUBLIC',
+    draft: quest.draft === true,
+    publishAt: quest.publishAt ? toLocalInput(quest.publishAt) : '',
+    mediaImage: quest.media?.imageUrl ?? '',
+    mediaLink: quest.media?.linkUrl ?? '',
+    mediaRepo: quest.media?.repo ?? '',
+    details: quest.details ?? '',
   }
 }
 
@@ -77,10 +118,21 @@ function emptyDraft(): Draft {
     link: '',
     datedOn: '',
     pinned: true,
+    visibility: 'PUBLIC',
+    draft: false,
+    publishAt: '',
+    mediaImage: '',
+    mediaLink: '',
+    mediaRepo: '',
+    details: '',
   }
 }
 
 function toBody(draft: Draft) {
+  const image = draft.mediaImage.trim()
+  const link = draft.mediaLink.trim()
+  const repo = draft.mediaRepo.trim()
+
   return {
     type: draft.type,
     status: draft.status,
@@ -99,6 +151,12 @@ function toBody(draft: Draft) {
     link: draft.link.trim() || null,
     datedOn: draft.datedOn || null,
     pinned: draft.pinned,
+    visibility: draft.visibility,
+    draft: draft.draft,
+    // An empty input means "no schedule", not "now".
+    publishAt: draft.publishAt ? toIsoOrNull(draft.publishAt) : null,
+    media: image || link || repo ? { imageUrl: image || null, linkUrl: link || null, repo: repo || null } : null,
+    details: draft.details.trim() || null,
   }
 }
 
@@ -182,28 +240,26 @@ export function QuestEditor({
     onQuestsChange(quests.map((entry) => (entry.id === quest.id ? result.value : entry)))
   }
 
+  const [dragging, setDragging] = useState<number | null>(null)
+
   /**
    * Reorder by rewriting `sort` to the new positions. Only the rows that
    * actually moved are sent — the list is read back ordered by `sort`, so
    * assigning every position keeps it stable even if the old values collided
    * (they all default to 0).
+   *
+   * Optimistic: the order is already correct locally, and a failed PATCH only
+   * means the next load reverts it. Shared by the keyboard buttons (the
+   * accessible fallback) and drag-and-drop, so the two cannot persist
+   * differently.
    */
-  const move = async (index: number, direction: -1 | 1) => {
-    const target = index + direction
-    if (target < 0 || target >= quests.length) return
-
-    const reordered = [...quests]
-    const [moved] = reordered.splice(index, 1)
-    reordered.splice(target, 0, moved)
-
+  const persistOrder = async (reordered: Quest[], movedId: string) => {
     const changed = reordered
       .map((quest, position) => ({ quest, position }))
       .filter(({ quest, position }) => quest.sort !== position)
 
-    // Optimistic: the order is already correct locally, and a failed PATCH
-    // only means the next load reverts it.
     onQuestsChange(reordered.map((quest, position) => ({ ...quest, sort: position })))
-    setBusy(moved.id)
+    setBusy(movedId)
     setError('')
 
     for (const { quest, position } of changed) {
@@ -214,6 +270,21 @@ export function QuestEditor({
       }
     }
     setBusy(null)
+  }
+
+  const move = (index: number, direction: -1 | 1) => {
+    const target = index + direction
+    if (target < 0 || target >= quests.length) return
+    void persistOrder(reorderQuests(quests, index, target), quests[index].id)
+  }
+
+  const dropAt = (index: number) => {
+    if (dragging === null) return
+    const reordered = reorderQuests(quests, dragging, index)
+    const movedId = quests[dragging]?.id ?? ''
+    setDragging(null)
+    if (dragging === index) return
+    void persistOrder(reordered, movedId)
   }
 
   return (
@@ -240,6 +311,7 @@ export function QuestEditor({
       {adding && (
         <div className="slab cut-sm p-4">
           <QuestForm
+            handle={handle}
             initial={emptyDraft()}
             busy={busy === 'new'}
             submitLabel="ADD QUEST"
@@ -259,8 +331,36 @@ export function QuestEditor({
 
       <ul className="space-y-1.5">
         {quests.map((quest, index) => (
-          <li key={quest.id} className="slab cut-sm overflow-hidden">
+          <li
+            key={quest.id}
+            className={`slab cut-sm overflow-hidden ${
+              dragging === index ? 'opacity-50' : ''
+            }`}
+            onDragOver={(event) => {
+              // Only a row drag may drop here, and preventDefault is what
+              // makes the row a valid target at all.
+              if (dragging !== null) event.preventDefault()
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              dropAt(index)
+            }}
+          >
             <div className="flex items-center gap-2 p-3">
+              <span
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.setData('text/plain', String(index))
+                  event.dataTransfer.effectAllowed = 'move'
+                  setDragging(index)
+                }}
+                onDragEnd={() => setDragging(null)}
+                title="Drag to reorder"
+                aria-hidden
+                className="flex h-11 w-5 shrink-0 cursor-grab items-center justify-center text-white/55 active:cursor-grabbing"
+              >
+                <GripVertical className="h-3.5 w-3.5" />
+              </span>
               <div className="flex shrink-0 flex-col">
                 <button
                   type="button"
@@ -292,6 +392,9 @@ export function QuestEditor({
                 </span>
                 <span className="font-data text-[9px] tracking-widest text-white/55">
                   {quest.type} · {statusLabel(quest.status)} · +{questXp(quest)} AURA
+                  {quest.draft ? ' · DRAFT' : ''}
+                  {!quest.draft && quest.visibility === 'UNLISTED' ? ' · UNLISTED' : ''}
+                  {quest.publishAt ? ` · PUBLISH ${quest.publishAt.slice(0, 10)}` : ''}
                 </span>
               </button>
 
@@ -347,6 +450,7 @@ export function QuestEditor({
             {openId === quest.id && (
               <div className="border-t border-white/8 p-4">
                 <QuestForm
+                  handle={handle}
                   initial={toDraft(quest)}
                   busy={busy === quest.id}
                   submitLabel="SAVE"
@@ -363,12 +467,14 @@ export function QuestEditor({
 }
 
 function QuestForm({
+  handle,
   initial,
   busy,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
+  handle: string
   initial: Draft
   busy: boolean
   submitLabel: string
@@ -376,8 +482,41 @@ function QuestForm({
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState<Draft>(initial)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }))
+
+  // Same owner-gated endpoint the banner and portrait use; `kind=quest` only
+  // changes the R2 key prefix. The URL lands in the media draft and is saved
+  // with the rest of the quest.
+  const uploadImage = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setUploading(true)
+    setUploadError('')
+    try {
+      const body = new FormData()
+      body.set('handle', handle)
+      body.set('kind', 'quest')
+      body.set('file', file)
+      const response = await fetch('/api/upload', { method: 'POST', body, credentials: 'same-origin' })
+      const payload = (await response.json().catch(() => null)) as {
+        url?: string
+        error?: { message?: string }
+      } | null
+      if (!response.ok || !payload?.url) {
+        throw new Error(payload?.error?.message ?? 'Upload failed. Try a smaller image.')
+      }
+      set('mediaImage', payload.url)
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Upload failed.')
+    } finally {
+      setUploading(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -403,12 +542,53 @@ function QuestForm({
         </Field>
       </div>
 
+      {/* F-009, F-011: publication is its own axis. Pinning decides what shows
+          first on the sheet; this decides whether the sheet shows it at all. */}
+      <div className="cut-sm space-y-3 border border-white/10 bg-black/20 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-display text-[10px] tracking-[0.2em] text-white/55">
+            PUBLICATION
+          </span>
+          <span className="flex-1" />
+          <Toggle
+            label={draft.draft ? 'DRAFT' : 'PUBLISHED'}
+            active={draft.draft}
+            accent="banana"
+            onClick={() => set('draft', !draft.draft)}
+          />
+        </div>
+        <Field label="VISIBILITY" hint="unlisted stays off the public sheet">
+          <Choice
+            options={VISIBILITY_OPTIONS}
+            value={draft.visibility}
+            onChange={(value) => set('visibility', value)}
+          />
+        </Field>
+        <Field
+          label="PUBLISH AT"
+          hint="optional · the sheet hides it until then, checked at read time"
+        >
+          <input
+            type="datetime-local"
+            value={draft.publishAt}
+            onChange={(event) => set('publishAt', event.target.value)}
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
+          />
+        </Field>
+        {draft.publishAt && !draft.draft && (
+          <p className="font-data text-[10px] text-banana-500">
+            Publish time {new Date(draft.publishAt).toLocaleString()} · the sheet shows it
+            once that passes.
+          </p>
+        )}
+      </div>
+
       <Field label="BLURB" hint="optional">
         <TextArea
           value={draft.blurb}
           onChange={(value) => set('blurb', value)}
           placeholder="One line on what it is."
-          maxLength={280}
+          maxLength={200}
           rows={2}
         />
       </Field>
@@ -452,6 +632,85 @@ function QuestForm({
           />
         </Field>
       </div>
+
+      {/* F-008: the attachments. The image goes through R2 like every other
+          upload; the other two are links and are scheme-checked on save. */}
+      <div className="cut-sm space-y-3 border border-white/10 bg-black/20 p-3">
+        <span className="font-display text-[10px] tracking-[0.2em] text-white/55">
+          MEDIA
+        </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            className={`cut-sm flex min-h-11 items-center gap-1.5 border px-3 font-display text-[9px] tracking-[0.18em] transition ${
+              uploading
+                ? 'cursor-wait border-white/10 bg-black/30 text-white/40'
+                : 'cursor-pointer border-lavender-500/35 bg-lavender-500/8 text-lavender-500 hover:bg-lavender-500/15'
+            }`}
+          >
+            <Plus className="h-3 w-3" />
+            {uploading ? 'UPLOADING…' : draft.mediaImage ? 'REPLACE IMAGE' : 'UPLOAD IMAGE'}
+            <input
+              type="file"
+              accept="image/gif,image/png,image/jpeg,image/webp"
+              onChange={uploadImage}
+              disabled={uploading}
+              className="sr-only"
+            />
+          </label>
+          {draft.mediaImage && (
+            <>
+              <img
+                src={draft.mediaImage}
+                alt=""
+                className="cut-sm h-11 max-w-24 border border-white/10 object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => set('mediaImage', '')}
+                className="font-data text-[10px] text-white/55 transition hover:text-pink-500"
+              >
+                REMOVE
+              </button>
+            </>
+          )}
+        </div>
+        {uploadError && <p className="font-data text-[10px] text-pink-500">{uploadError}</p>}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="LINK PREVIEW" hint="optional · https://…">
+            <TextInput
+              value={draft.mediaLink}
+              onChange={(value) => set('mediaLink', value)}
+              placeholder="https://demo.example"
+              maxLength={512}
+            />
+          </Field>
+          <Field label="REPOSITORY" hint="optional · https://…">
+            <TextInput
+              value={draft.mediaRepo}
+              onChange={(value) => set('mediaRepo', value)}
+              placeholder="https://github.com/you/thing"
+              maxLength={512}
+            />
+          </Field>
+        </div>
+      </div>
+
+      {/* F-018: the long body. Markdown-ish and rendered through the safe
+          subset -- never as HTML. */}
+      <Field
+        label="DETAILS"
+        hint={`optional · markdown-ish · ${draft.details.length}/${MAX_QUEST_DETAILS}`}
+      >
+        <TextArea
+          value={draft.details}
+          onChange={(value) => set('details', value)}
+          placeholder={'The longer story. Paragraphs, - lists, **bold**, `code`, [links](https://…).'}
+          maxLength={MAX_QUEST_DETAILS}
+          rows={5}
+        />
+      </Field>
 
       <div className="flex flex-wrap items-center gap-2">
         <PrimaryButton

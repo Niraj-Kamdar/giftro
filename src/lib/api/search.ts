@@ -8,7 +8,8 @@ import {
   type SearchKind,
   type SearchSort,
 } from '../db/search'
-import { isHandleTaken } from '../db/profile'
+import { findProfileByOwnerId, isHandleTaken } from '../db/profile'
+import { verifyRequestSession, type SessionConfig } from '../auth/session'
 import { normalizeHandle, validateHandle } from '../validation/handle'
 import { invalidBody, json } from './http'
 
@@ -81,15 +82,38 @@ export function parseSearchParams(params: URLSearchParams): SearchParamResult {
  * `GET /api/search?q=&kind=&sort=&page=&pageSize=` — public, and returns slim
  * rows rather than whole profiles. `total` is the match count for the query and
  * filter, independent of the page, so a client can render "n of m" honestly.
+ *
+ * `config` is optional because search must work signed out. When it is given
+ * and the cookie verifies, the viewer's own blocked profiles are filtered out;
+ * an invalid or absent session is simply an anonymous read, never an error.
  */
-export async function handleSearchProfiles(db: D1Database, request: Request): Promise<Response> {
+export async function handleSearchProfiles(
+  db: D1Database,
+  request: Request,
+  config?: SessionConfig,
+): Promise<Response> {
   const parsed = parseSearchParams(new URL(request.url).searchParams)
   if (!parsed.ok) {
     return invalidBody([{ field: parsed.field, reason: parsed.reason }])
   }
 
+  let excludeBlockedFor: string | undefined
+  if (config) {
+    const session = await verifyRequestSession(request, config)
+    if (session) {
+      const viewer = await findProfileByOwnerId(db, session.address)
+      if (viewer) excludeBlockedFor = viewer.id
+    }
+  }
+
   const { query, kind, sort, page, pageSize } = parsed.value
-  const { hits, total } = await searchProfiles(db, query, { kind, sort, page, pageSize })
+  const { hits, total } = await searchProfiles(db, query, {
+    kind,
+    sort,
+    page,
+    pageSize,
+    excludeBlockedFor,
+  })
 
   return json({
     results: hits,

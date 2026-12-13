@@ -106,5 +106,7 @@ export const api = {
   get: <T>(path: string) => send<T>('GET', path),
   post: <T>(path: string, body: unknown) => send<T>('POST', path, body),
   patch: <T>(path: string, body: unknown) => send<T>('PATCH', path, body),
-  delete: <T>(path: string) => send<T>('DELETE', path),
+  // DELETE can carry a body (unlike GET/HEAD), and unblocking needs to name
+  // the profile it removes -- so the optional body keeps one shape for callers.
+  delete: <T>(path: string, body?: unknown) => send<T>('DELETE', path, body),
 }

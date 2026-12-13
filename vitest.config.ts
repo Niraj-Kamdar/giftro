@@ -53,6 +53,17 @@ export default defineConfig({
           include: ['src/**/*.test.tsx'],
         },
       },
+
+      // The standalone SDK package. It has no Worker or DOM dependency, so a
+      // plain node project is enough; its own vitest.config.ts runs the same
+      // files when you are inside packages/sdk.
+      {
+        test: {
+          name: 'sdk',
+          environment: 'node',
+          include: ['packages/sdk/test/**/*.test.ts'],
+        },
+      },
     ],
   },
 })

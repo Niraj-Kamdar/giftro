@@ -18,7 +18,7 @@ import {
   type GridReadyEvent,
   type IDatasource,
 } from 'ag-grid-community'
-import { BadgeCheck, Search } from '../icons'
+import { AlertTriangle, BadgeCheck, Search } from '../icons'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import type { ProfileKind } from '../../lib/validation/profile'
@@ -105,6 +105,9 @@ const COLUMNS: ColDef<Profile>[] = [
 export function ProfileGrid() {
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<ProfileKind | 'ALL'>('ALL')
+  // AG Grid's infinite model swallows a failed block into its own overlay, so
+  // the failure is lifted out here where a retry can be offered.
+  const [error, setError] = useState('')
   const gridApiRef = useRef<GridApi<Profile> | null>(null)
   // The datasource reads these at call time, so changing a filter needs no new
   // datasource object — only a forced reset of the grid's row cache. Written
@@ -126,7 +129,11 @@ export function ProfileGrid() {
       const result = await api.get<{ profiles: Profile[]; total: number }>(
         `/api/admin/profiles?${params}`,
       )
-      if (!result.ok) return failCallback()
+      if (!result.ok) {
+        setError(result.error.message)
+        return failCallback()
+      }
+      setError('')
       successCallback(result.value.profiles, result.value.total)
     },
     [],
@@ -143,8 +150,12 @@ export function ProfileGrid() {
   )
 
   // Any filter change invalidates the whole cache — a new page 0 fetch, not a
-  // patch of what is currently showing.
-  const refetch = () => gridApiRef.current?.setGridOption('datasource', datasource)
+  // patch of what is currently showing. Clearing the error here means a retry
+  // and a filter change behave the same: ask again from a clean slate.
+  const refetch = () => {
+    setError('')
+    gridApiRef.current?.setGridOption('datasource', datasource)
+  }
 
   const onSearchChange = (value: string) => {
     setSearch(value)
@@ -192,6 +203,23 @@ export function ProfileGrid() {
           ))}
         </div>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="cut-sm flex flex-wrap items-center gap-2 border border-pink-500/35 bg-pink-500/8 px-3 py-2 font-data text-[11px] text-pink-500"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={refetch}
+            className="cut-sm border border-pink-500/35 px-2.5 py-1 font-display text-[10px] tracking-[0.18em] transition hover:bg-pink-500/10"
+          >
+            RETRY
+          </button>
+        </div>
+      )}
 
       <div className="cut-sm slab h-[560px] overflow-hidden">
         <AgGridReact<Profile>

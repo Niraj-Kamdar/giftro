@@ -12,6 +12,11 @@ describe('buildSitemapUrls', () => {
       '  <url><loc>https://giftro.fun/</loc></url>',
       '  <url><loc>https://giftro.fun/orgs</loc></url>',
       '  <url><loc>https://giftro.fun/blogs</loc></url>',
+      '  <url><loc>https://giftro.fun/events</loc></url>',
+      '  <url><loc>https://giftro.fun/help</loc></url>',
+      '  <url><loc>https://giftro.fun/methodology</loc></url>',
+      '  <url><loc>https://giftro.fun/privacy</loc></url>',
+      '  <url><loc>https://giftro.fun/terms</loc></url>',
       '  <url><loc>https://giftro.fun/blogs/1-live</loc><lastmod>2026-08-25</lastmod></url>',
       '  <url><loc>https://giftro.fun/niraj</loc><lastmod>2026-12-01</lastmod></url>',
     ])

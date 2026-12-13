@@ -6,6 +6,7 @@ for agents; this directory is what outlives a session.
 | Doc | What it is |
 |---|---|
 | [roadmap.md](./roadmap.md) | Product-engineering roadmap: strategy, phases, and the ranked feature/fix backlog. |
+| [roadmap-status.json](./roadmap-status.json) | Which roadmap IDs are done, in progress or blocked; `scripts/roadmap-status.mjs` reports it. |
 | [deployment.md](./deployment.md) | How `giftro.fun` is deployed: Cloudflare config, auth surface, secrets, and the failure modes hit so far. |
 | [aura-design.md](./aura-design.md) | Aura, the reputation and credibility signal: base score, vouch cycles, vesting, leaderboard, and what is deferred. |
 | [blog-content-editor.md](./blog-content-editor.md) | Deferred design for R2-backed blog content and an admin markdown editor. |

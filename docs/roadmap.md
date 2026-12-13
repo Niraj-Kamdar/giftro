@@ -10,6 +10,9 @@
 > Only ~30 items are committed for the next 90 days; the rest is a ranked
 > backlog, not a promise. Priorities are timing: **P0 = next 90 days**,
 > **P1 = next 3–9 months**, **P2 = later**.
+>
+> Progress is tracked in `docs/roadmap-status.json` and reported by
+> `scripts/roadmap-status.mjs`.
 
 ---
 

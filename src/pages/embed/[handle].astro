@@ -51,8 +51,12 @@ if (!profile) Astro.response.status = 404
   </Base>
 )}
 
-<script>
+<script data-astro-rerun>
   import { installSheetAnalytics } from '../../lib/analytics/beacon'
 
-  installSheetAnalytics()
+  // Reruns after a ClientRouter navigation; keep exactly one listener.
+  /** @type {Window & { __giftroSheetAnalytics?: () => void }} */
+  const sheetWindow = window
+  sheetWindow.__giftroSheetAnalytics?.()
+  sheetWindow.__giftroSheetAnalytics = installSheetAnalytics()
 </script>

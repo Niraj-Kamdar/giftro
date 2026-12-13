@@ -207,9 +207,15 @@ const oembedHref = profile
   can be spoofed. The server dedupes per visitor per day, so the ceiling on
   what one caller can inflate is one row.
 */}
-<script>
+<script data-astro-rerun>
   import { installSheetAnalytics } from '../lib/analytics/beacon'
 
-  installSheetAnalytics()
+  // ClientRouter swaps the document without a reload, so this runs again on
+  // every sheet it lands on. Uninstall the previous listeners first, or each
+  // navigation would add another click handler and emit the click twice.
+  /** @type {Window & { __giftroSheetAnalytics?: () => void }} */
+  const sheetWindow = window
+  sheetWindow.__giftroSheetAnalytics?.()
+  sheetWindow.__giftroSheetAnalytics = installSheetAnalytics()
 </script>
 

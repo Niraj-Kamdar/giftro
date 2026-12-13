@@ -2,6 +2,7 @@
 import '../index.css'
 import '../styles/sheet.css'
 import '../styles/fonts.css'
+import { ClientRouter } from 'astro:transitions'
 import { UtilityDock } from '../components/UtilityDock'
 
 interface Props {
@@ -29,6 +30,18 @@ const showDock = !Astro.url.pathname.startsWith('/embed')
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {/*
+      Client-side navigation between pages, with the browser's own View
+      Transitions where it has them. The site is multi-page by design (each
+      sheet has its own URL), but moving from a sheet to a search result and
+      back is the common path and used to be a full document load each way.
+      Astro's own viewtransitions.css turns the animation off under
+      prefers-reduced-motion, and the router still swaps the document without
+      animating there -- the preference removes motion, not navigation.
+      ClientRouter also turns on Astro's prefetch script, which warms a link
+      on hover/focus before it is clicked.
+    */}
+    <ClientRouter />
     {/* SVG for the tab, PNG for everything that ignores it (Safari's pinned
         tabs, the iOS home screen, Android's manifest icons). The manifest is
         what makes the app installable; the service worker is registered at

@@ -56,6 +56,8 @@ export const RATE_LIMIT_POLICIES = {
   search: { limit: 60, windowSeconds: 60 },
   /** Mint quotes hit two upstream price feeds. */
   'mint:quote': { limit: 30, windowSeconds: 60 },
+  /** Aura refresh hits GitHub twice per linked account on shared anonymous quota. */
+  'aura:refresh': { limit: 10, windowSeconds: 60 },
   /** OG cards are the most expensive render and are fetched by unfurlers. */
   og: { limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>
@@ -104,6 +106,7 @@ export function rateLimitBucketFor(request: Request): RateLimitBucket | null {
   if (path === '/api/upload' && method === 'POST') return 'upload'
   if (path === '/api/search' && method === 'GET') return 'search'
   if (path === '/api/mint/quote' && method === 'GET') return 'mint:quote'
+  if (path === '/api/aura/refresh' && method === 'POST') return 'aura:refresh'
   if (path.startsWith('/api/og/') && method === 'GET') return 'og'
 
   return null

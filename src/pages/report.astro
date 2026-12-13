@@ -1,0 +1,68 @@
+---
+// The public reporting page: /report?handle=<handle>.
+//
+// SSR, not static, because it reads the query string and D1 -- a prerendered
+// copy would freeze one handle into the HTML. `handle` is only used to show who
+// is being reported; POST /api/report does the authoritative lookup again,
+// because the URL is the client's to change between render and submit.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { SupportLinks } from '../components/SupportLinks'
+import { ReportForm } from '../components/moderation/ReportForm'
+import { findProfileByHandle } from '../lib/db/profile'
+import { normalizeHandle } from '../lib/validation/handle'
+
+const requested = Astro.url.searchParams.get('handle')?.trim() ?? ''
+const handle = requested ? normalizeHandle(requested) : ''
+const profile = handle ? await findProfileByHandle(env.DB, handle) : null
+const target = profile ? { handle: profile.handle, displayName: profile.displayName } : null
+---
+
+<Base
+  title="Report a profile — Giftro"
+  description="Report or block a Giftro profile."
+  noindex
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-xl px-4 py-12 md:px-6 md:py-16">
+      <h1 class="font-display text-3xl font-bold tracking-tight md:text-4xl">REPORT</h1>
+      <p class="mt-3 text-[14px] leading-relaxed text-white/55">
+        Tell the admins about a profile that is spam, an impostor or abusive. Reports
+        are read by a person; one per profile is enough, and a note with links or
+        dates helps.
+      </p>
+
+      {requested && !profile && (
+        <p
+          class="cut-sm mt-6 border border-banana-500/35 bg-banana-500/5 px-3 py-2 font-data text-[11px] text-banana-500"
+        >
+          No profile holds “{requested}”. Check the spelling below.
+        </p>
+      )}
+
+      <div class="mt-8">
+        {/* client:only, like every form here: nothing on it is worth indexing
+            and all of it is interaction. */}
+        <ReportForm target={target} initialHandle={handle} client:only="react" />
+      </div>
+
+      <div class="mt-12 border-t border-white/8 pt-6">
+        <SupportLinks />
+      </div>
+    </main>
+  </div>
+</Base>

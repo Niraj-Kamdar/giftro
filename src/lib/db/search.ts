@@ -67,6 +67,12 @@ export type SearchOptions = {
   /** 1-based. */
   page?: number
   pageSize?: number
+  /**
+   * The signed-in viewer's profile id. When set, profiles that viewer has
+   * blocked are left out of both the page and the total. Search stays public:
+   * without this (or with no valid session) everybody sees everything.
+   */
+  excludeBlockedFor?: string
 }
 
 export type ProfileSearchPage = { hits: ProfileSearchHit[]; total: number }
@@ -106,11 +112,9 @@ type SearchPlan = {
   /** The `WITH ...` half, shared verbatim by the count and the page query. */
   cte: string
   params: (string | number)[]
-  kindClause: string
-  kindParams: (string | number)[]
 }
 
-function planSearch(trimmed: string, kind: SearchKind): SearchPlan | null {
+function planSearch(trimmed: string): SearchPlan | null {
   if (!trimmed) return null
 
   // The LIKE half is a handle-prefix scan, so only a handle-shaped query can
@@ -154,8 +158,6 @@ deduped AS (
    GROUP BY rid
 )`,
     params,
-    kindClause: kind === 'ALL' ? '' : 'WHERE p.kind = ?',
-    kindParams: kind === 'ALL' ? [] : [kind],
   }
 }
 
@@ -179,12 +181,37 @@ export async function searchProfiles(
       ? Math.min(MAX_SEARCH_PAGE_SIZE, requestedSize)
       : DEFAULT_SEARCH_PAGE_SIZE
 
-  const plan = planSearch(query.trim(), kind)
+  const plan = planSearch(query.trim())
   if (!plan) return { hits: [], total: 0 }
+
+  // Filters are ANDed after the match, so they apply to the count and the page
+  // identically -- a page that said 8 of 12 while showing 6 would be worse than
+  // either.
+  const conditions: string[] = []
+  const filterParams: (string | number)[] = []
+
+  if (kind !== 'ALL') {
+    conditions.push('p.kind = ?')
+    filterParams.push(kind)
+  }
+
+  if (options.excludeBlockedFor) {
+    // One direction, by design: only the blocker stops seeing the blocked
+    // profile. The other way round is not a "block" and is not pretended here.
+    conditions.push(
+      `NOT EXISTS (
+         SELECT 1 FROM block b
+          WHERE b.owner_profile_id = ? AND b.blocked_profile_id = p.id
+       )`,
+    )
+    filterParams.push(options.excludeBlockedFor)
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
   const from = `FROM deduped d
   JOIN profile p ON p.rowid = d.rid
-  ${plan.kindClause}`
+  ${where}`
 
   const countSql = `${plan.cte}
 SELECT COUNT(*) AS total
@@ -196,7 +223,7 @@ SELECT p.handle, p.display_name, p.title, p.kind, p.seed
  ORDER BY ${ORDER_BY[sort]}
  LIMIT ? OFFSET ?`
 
-  const params = [...plan.params, ...plan.kindParams]
+  const params = [...plan.params, ...filterParams]
   const offset = (page - 1) * pageSize
 
   const [countRow, pageRows] = await Promise.all([

@@ -37,6 +37,10 @@ export function SupportLinks({ className = '' }: { className?: string }) {
         PRIVACY
       </a>
 
+      <a href="/report" className="transition hover:text-white/60">
+        REPORT
+      </a>
+
       <span className="hidden h-3 w-px bg-white/10 sm:block" />
 
       <span className="flex items-center gap-1.5">

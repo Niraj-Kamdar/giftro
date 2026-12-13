@@ -35,6 +35,20 @@ declare global {
       ASSETS: Fetcher
     }
   }
+
+  namespace App {
+    interface Locals {
+      /**
+       * Who Access verified for an admin request: the email from the Access
+       * token, or 'dev' under the local bypass. `null` when Access identified
+       * no person (e.g. a service token with no email).
+       *
+       * Set by `src/middleware.ts` after the gate, read by admin route files to
+       * attribute a decision. A client can never supply it.
+       */
+      adminActor: string | null
+    }
+  }
 }
 
 export {}

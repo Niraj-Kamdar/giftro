@@ -66,6 +66,7 @@
     "F-117",
     "F-118",
     "F-120",
+    "F-121",
     "F-122",
     "F-125",
     "F-126",
@@ -160,6 +161,7 @@
     "F-082": "Vesting storage, provisional Aura and release are implemented; the purchase payment wiring is pending.",
     "F-049": "The public weekly digest page is built; the newsletter does not send (no email provider is bound).",
     "F-034": "Waves, hashed invite codes, redemption and admin APIs exist; the AdminDashboard tab to issue them is not built.",
-    "F-035": "Tokens, /recover, single-use verification and the outbox are built; no email is sent and the address is unverified."
+    "F-035": "Tokens, /recover, single-use verification and the outbox are built; no email is sent and the address is unverified.",
+    "F-041": "The org page shows stats, badge templates and recent quests; the member roster is not shown."
   }
 }

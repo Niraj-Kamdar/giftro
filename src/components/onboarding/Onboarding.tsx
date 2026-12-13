@@ -25,11 +25,8 @@ import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import { mergeComms, type GitHubImport } from '../../lib/onboarding/github'
-import {
-  STARTER_TEMPLATES,
-  templateById,
-  type PersonaId,
-} from '../../lib/onboarding/templates'
+import { ONBOARDING_AGE_LINE } from '../../lib/moderation/policy'
+import { STARTER_TEMPLATES, templateById, type PersonaId } from '../../lib/onboarding/templates'
 import { starterBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
 import type { AnimationConfig } from '../../lib/types'
 import {
@@ -147,8 +144,7 @@ function OnboardingForm() {
   const handleError = check.ok ? '' : HANDLE_REJECTION_MESSAGES[check.reason]
 
   const [handleCheck, overrideHandleCheck] = useHandleCheck(handle)
-  const availability: Availability =
-    handleCheck.status === 'invalid' ? 'idle' : handleCheck.status
+  const availability: Availability = handleCheck.status === 'invalid' ? 'idle' : handleCheck.status
 
   const goToIdentity = () => {
     setStep(1)
@@ -282,7 +278,18 @@ function OnboardingForm() {
       setStep(1)
     }
     setFormError(result.error.message)
-  }, [handle, kind, identity, banner, isOrg, contact, note, templateId, inviteCode, overrideHandleCheck])
+  }, [
+    handle,
+    kind,
+    identity,
+    banner,
+    isOrg,
+    contact,
+    note,
+    templateId,
+    inviteCode,
+    overrideHandleCheck,
+  ])
 
   // The wallet moment, and the only one: sign, then write.
   const verifyThenSubmit = useCallback(async () => {
@@ -447,14 +454,10 @@ function OnboardingForm() {
                 {isOrg && (
                   <fieldset className="mt-6 space-y-4 border-t border-white/10 pt-6">
                     <p className="font-data text-[11px] leading-relaxed text-white/55">
-                      An org listing is approved by hand. These two are for
-                      whoever reads it, and never appear on the giftro.
+                      An org listing is approved by hand. These two are for whoever reads it, and
+                      never appear on the giftro.
                     </p>
-                    <Field
-                      label="CONTACT"
-                      hint="how we reach you back"
-                      error={fieldErrors.contact}
-                    >
+                    <Field label="CONTACT" hint="how we reach you back" error={fieldErrors.contact}>
                       <TextInput
                         value={contact}
                         onChange={setContact}
@@ -524,10 +527,21 @@ function OnboardingForm() {
               </div>
               {!signedIn && (
                 <p className="mt-3 font-data text-[11px] leading-relaxed text-white/55">
-                  This is the only step that needs a wallet — it becomes the owner of
-                  giftro.fun/{handle}, and the only thing that can edit it later.
+                  This is the only step that needs a wallet — it becomes the owner of giftro.fun/
+                  {handle}, and the only thing that can edit it later.
                 </p>
               )}
+              <p className="mt-3 font-data text-[10px] leading-relaxed text-white/40">
+                {ONBOARDING_AGE_LINE} By continuing you agree to the{' '}
+                <a href="/terms" className="text-aqua-500 hover:text-white">
+                  terms
+                </a>{' '}
+                and the{' '}
+                <a href="/privacy" className="text-aqua-500 hover:text-white">
+                  privacy policy
+                </a>
+                .
+              </p>
             </Section>
           )}
         </div>
@@ -601,11 +615,7 @@ function TemplatePicker({
  * name, bio and comms in the answer were fetched from GitHub by the server
  * route, never supplied by this form.
  */
-function GitHubImportPanel({
-  onImported,
-}: {
-  onImported: (imported: GitHubImport) => void
-}) {
+function GitHubImportPanel({ onImported }: { onImported: (imported: GitHubImport) => void }) {
   const [username, setUsername] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -631,12 +641,7 @@ function GitHubImportPanel({
     <div>
       <Field label="IMPORT FROM GITHUB" hint="optional">
         <div className="flex items-center gap-2">
-          <TextInput
-            value={username}
-            onChange={setUsername}
-            placeholder="octocat"
-            maxLength={39}
-          />
+          <TextInput value={username} onChange={setUsername} placeholder="octocat" maxLength={39} />
           <SecondaryButton
             onClick={() => void run()}
             disabled={busy || !username.trim()}
@@ -658,8 +663,8 @@ function GitHubImportPanel({
         </p>
       )}
       <p className="mt-1.5 font-data text-[10px] leading-relaxed text-white/55">
-        Fills in your name, bio and comms from github.com/{username || 'you'}. The server
-        fetches it, so this form only ever sends the username.
+        Fills in your name, bio and comms from github.com/{username || 'you'}. The server fetches
+        it, so this form only ever sends the username.
       </p>
     </div>
   )
@@ -745,7 +750,9 @@ function AlreadyOwns({
       </p>
       <p className="mt-2 font-data text-[11px] leading-relaxed text-white/55">
         {handle
-          ? 'It owns giftro.fun/' + handle + '. One per wallet — connect a different one, or go edit that.'
+          ? 'It owns giftro.fun/' +
+            handle +
+            '. One per wallet — connect a different one, or go edit that.'
           : 'One per wallet. Connect a different one, or sign in to edit the one it owns.'}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -785,9 +792,8 @@ function Filed({ handle }: { handle: string }) {
           <Check className="h-3.5 w-3.5" /> giftro.fun/{handle}
         </p>
         <p className="mt-3 font-data text-[11px] leading-relaxed text-white/55">
-          A person reads this by hand and gets back to you on the contact you
-          left. If the handle is already someone else's, that is part of what
-          gets looked at.
+          A person reads this by hand and gets back to you on the contact you left. If the handle is
+          already someone else's, that is part of what gets looked at.
         </p>
       </div>
 
@@ -858,13 +864,11 @@ function AvailabilityLine({
   if (availability === 'taken') {
     return isOrg ? (
       <p className="font-data text-[11px] leading-relaxed text-banana-500">
-        giftro.fun/{handle} is claimed by someone already. Ask for it anyway if it
-        is your org's name — that is a report, and a person reads every one.
+        giftro.fun/{handle} is claimed by someone already. Ask for it anyway if it is your org's
+        name — that is a report, and a person reads every one.
       </p>
     ) : (
-      <p className="font-data text-[11px] text-pink-500">
-        giftro.fun/{handle} is already taken.
-      </p>
+      <p className="font-data text-[11px] text-pink-500">giftro.fun/{handle} is already taken.</p>
     )
   }
 

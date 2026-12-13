@@ -16,6 +16,7 @@ import { ModerationQueue } from './ModerationQueue'
 import { AuditLog } from './AuditLog'
 import { VouchCycle } from './VouchCycle'
 import { BadgeDisputes } from './BadgeDisputes'
+import { TrustReview } from './TrustReview'
 import { OrgVerification } from '../org/OrgVerification'
 import type { OrgRequest } from '../../lib/db/orgRequest'
 
@@ -30,6 +31,7 @@ type Tab =
   | 'BLOGS'
   | 'ORGS'
   | 'MODERATION'
+  | 'TRUST'
   | 'DISPUTES'
   | 'VOUCH'
   | 'AUDIT'
@@ -41,6 +43,7 @@ const TABS: readonly Tab[] = [
   'BLOGS',
   'ORGS',
   'MODERATION',
+  'TRUST',
   'DISPUTES',
   'VOUCH',
   'AUDIT',
@@ -79,6 +82,7 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       {tab === 'BLOGS' && <BlogPosts />}
       {tab === 'ORGS' && <OrgVerification />}
       {tab === 'MODERATION' && <ModerationQueue />}
+      {tab === 'TRUST' && <TrustReview />}
       {tab === 'DISPUTES' && <BadgeDisputes />}
       {tab === 'VOUCH' && <VouchCycle />}
       {tab === 'AUDIT' && <AuditLog />}

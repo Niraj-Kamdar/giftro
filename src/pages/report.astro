@@ -13,6 +13,7 @@ import SiteHeader from '../components/SiteHeader.astro'
 import { SupportLinks } from '../components/SupportLinks'
 import { ReportForm } from '../components/moderation/ReportForm'
 import { findProfileByHandle } from '../lib/db/profile'
+import { REPORT_AGE_LINE } from '../lib/moderation/policy'
 import { normalizeHandle } from '../lib/validation/handle'
 
 const requested = Astro.url.searchParams.get('handle')?.trim() ?? ''
@@ -44,6 +45,10 @@ const target = profile ? { handle: profile.handle, displayName: profile.displayN
         Tell the admins about a profile that is spam, an impostor or abusive. Reports
         are read by a person; one per profile is enough, and a note with links or
         dates helps.
+      </p>
+      <p class="mt-2 font-data text-[11px] leading-relaxed text-white/40">
+        {REPORT_AGE_LINE} What is not allowed is covered by the
+        <a href="/terms" class="text-aqua-500 hover:text-white">terms</a>.
       </p>
 
       {requested && !profile && (

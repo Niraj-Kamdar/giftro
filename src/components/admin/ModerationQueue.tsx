@@ -10,10 +10,17 @@
 // disappear on the decided card instead of pretending a second click works.
 
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, Loader2, X } from '../icons'
+import { AlertTriangle, Check, Loader2, Plus, X } from '../icons'
 import { api } from '../../lib/api/client'
 import type { ModerationReport } from '../../lib/db/moderation'
-import { REPORT_REASON_LABELS, type ReportStatus } from '../../lib/moderation/report'
+import {
+  IMPERSONATION_OUTCOMES,
+  IMPERSONATION_OUTCOME_LABELS,
+  MAX_EVIDENCE_LINKS,
+  REPORT_REASON_LABELS,
+  type ImpersonationOutcome,
+  type ReportStatus,
+} from '../../lib/moderation/report'
 import { Field, PrimaryButton, SecondaryButton, TextInput } from '../forms/controls'
 
 type Filter = ReportStatus | 'ALL'
@@ -38,13 +45,11 @@ export function ModerationQueue() {
 
   useEffect(() => {
     let cancelled = false
-    api
-      .get<{ reports: ModerationReport[] }>('/api/admin/moderation/reports')
-      .then((result) => {
-        if (cancelled) return
-        if (result.ok) setReports(result.value.reports)
-        else setError(result.error.message)
-      })
+    api.get<{ reports: ModerationReport[] }>('/api/admin/moderation/reports').then((result) => {
+      if (cancelled) return
+      if (result.ok) setReports(result.value.reports)
+      else setError(result.error.message)
+    })
     return () => {
       cancelled = true
     }
@@ -103,7 +108,7 @@ export function ModerationQueue() {
       ) : (
         <div className="space-y-3">
           {shown.map((report) => (
-            <ReportCard key={report.id} report={report} onDecided={replace} />
+            <ReportCard key={report.id} report={report} onChanged={replace} />
           ))}
         </div>
       )}
@@ -113,27 +118,49 @@ export function ModerationQueue() {
 
 function ReportCard({
   report,
-  onDecided,
+  onChanged,
 }: {
   report: ModerationReport
-  onDecided: (report: ModerationReport) => void
+  onChanged: (report: ModerationReport) => void
 }) {
   const [resolution, setResolution] = useState('')
-  const [busy, setBusy] = useState<'RESOLVE' | 'DISMISS' | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
+  // RENAME moves somebody's profile, so it takes a second click.
+  const [confirmRename, setConfirmRename] = useState(false)
+  const [evidenceUrl, setEvidenceUrl] = useState('')
+  const [evidenceBusy, setEvidenceBusy] = useState(false)
 
   const open = report.status === 'OPEN'
+  const impersonation = report.reason === 'IMPERSONATION'
 
-  const decide = async (decision: 'RESOLVE' | 'DISMISS') => {
-    setBusy(decision)
+  const decide = async (decision: 'RESOLVE' | 'DISMISS', outcome?: ImpersonationOutcome) => {
+    setBusy(outcome ?? decision)
+    setError('')
+    const result = await api.post<ModerationReport>(`/api/admin/moderation/reports/${report.id}`, {
+      decision,
+      resolution: resolution.trim() || null,
+      ...(outcome ? { outcome } : {}),
+    })
+    setBusy(null)
+    if (result.ok) onChanged(result.value)
+    else setError(result.error.message)
+  }
+
+  const addEvidence = async () => {
+    setEvidenceBusy(true)
     setError('')
     const result = await api.post<ModerationReport>(
-      `/api/admin/moderation/reports/${report.id}`,
-      { decision, resolution: resolution.trim() || null },
+      `/api/admin/moderation/reports/${report.id}/evidence`,
+      { url: evidenceUrl.trim() },
     )
-    setBusy(null)
-    if (result.ok) onDecided(result.value)
-    else setError(result.error.message)
+    setEvidenceBusy(false)
+    if (result.ok) {
+      setEvidenceUrl('')
+      onChanged(result.value)
+    } else {
+      setError(result.error.message)
+    }
   }
 
   return (
@@ -181,15 +208,40 @@ function ReportCard({
           </>
         )}
 
+        <dt className="text-white/30">EVIDENCE</dt>
+        <dd className="space-y-1">
+          {report.evidence.length === 0 ? (
+            <span className="text-white/35">none linked</span>
+          ) : (
+            report.evidence.map((url) => (
+              <a
+                key={url}
+                href={url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="block truncate text-aqua-500 transition hover:text-white"
+              >
+                {url}
+              </a>
+            ))
+          )}
+        </dd>
+
         {!open && (
           <>
             <dt className="text-white/30">DECIDED</dt>
             <dd className="text-white/50">
               {report.resolvedBy ?? 'unknown'} · {report.resolvedAt?.slice(0, 10) ?? ''}
             </dd>
+            {report.outcome && (
+              <>
+                <dt className="text-white/30">REVIEW</dt>
+                <dd className="text-white/60">{IMPERSONATION_OUTCOME_LABELS[report.outcome]}</dd>
+              </>
+            )}
             {report.resolution && (
               <>
-                <dt className="text-white/30">OUTCOME</dt>
+                <dt className="text-white/30">NOTE</dt>
                 <dd className="leading-relaxed text-white/60">{report.resolution}</dd>
               </>
             )}
@@ -199,6 +251,31 @@ function ReportCard({
 
       {open && (
         <div className="space-y-3 border-t border-white/8 pt-3">
+          <Field
+            label="EVIDENCE LINK"
+            hint={`optional, http(s), up to ${MAX_EVIDENCE_LINKS} per report`}
+          >
+            <div className="flex items-center gap-2">
+              <TextInput
+                value={evidenceUrl}
+                onChange={setEvidenceUrl}
+                placeholder="https://x.com/…/status/…"
+                maxLength={300}
+              />
+              <SecondaryButton
+                onClick={() => void addEvidence()}
+                disabled={evidenceBusy || evidenceUrl.trim().length === 0}
+              >
+                {evidenceBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                ADD
+              </SecondaryButton>
+            </div>
+          </Field>
+
           <Field label="RESOLUTION" hint="optional, kept on the report">
             <TextInput
               value={resolution}
@@ -210,30 +287,73 @@ function ReportCard({
 
           {error && <p className="font-data text-[10px] text-pink-500">{error}</p>}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <PrimaryButton onClick={() => decide('RESOLVE')} disabled={busy !== null}>
-              {busy === 'RESOLVE' ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> RESOLVING
-                </>
-              ) : (
-                <>
-                  <Check className="h-3.5 w-3.5" /> RESOLVE
-                </>
-              )}
-            </PrimaryButton>
-            <SecondaryButton onClick={() => decide('DISMISS')} disabled={busy !== null}>
-              {busy === 'DISMISS' ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> DISMISSING
-                </>
-              ) : (
-                <>
-                  <X className="h-3.5 w-3.5" /> DISMISS
-                </>
-              )}
-            </SecondaryButton>
-          </div>
+          {impersonation ? (
+            // F-130: four answers, not resolve/dismiss. RENAME is destructive
+            // (it moves the reported profile), so it confirms first.
+            <div className="flex flex-wrap items-center gap-2">
+              {IMPERSONATION_OUTCOMES.map((outcome) => {
+                const destructive = outcome === 'RENAME'
+                const needsConfirm = destructive && !confirmRename
+                const Button = outcome === 'DISMISS' ? SecondaryButton : PrimaryButton
+                return (
+                  <Button
+                    key={outcome}
+                    onClick={() => {
+                      if (needsConfirm) {
+                        setConfirmRename(true)
+                        return
+                      }
+                      void decide(outcome === 'DISMISS' ? 'DISMISS' : 'RESOLVE', outcome)
+                    }}
+                    disabled={busy !== null}
+                    className={
+                      destructive && confirmRename ? 'border-pink-500/50 text-pink-500' : ''
+                    }
+                  >
+                    {busy === outcome ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : destructive ? (
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                    ) : outcome === 'DISMISS' ? (
+                      <X className="h-3.5 w-3.5" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    {needsConfirm
+                      ? IMPERSONATION_OUTCOME_LABELS[outcome]
+                      : destructive
+                        ? 'CONFIRM RENAME'
+                        : IMPERSONATION_OUTCOME_LABELS[outcome]}
+                  </Button>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <PrimaryButton onClick={() => decide('RESOLVE')} disabled={busy !== null}>
+                {busy === 'RESOLVE' ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> RESOLVING
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> RESOLVE
+                  </>
+                )}
+              </PrimaryButton>
+              <SecondaryButton onClick={() => decide('DISMISS')} disabled={busy !== null}>
+                {busy === 'DISMISS' ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> DISMISSING
+                  </>
+                ) : (
+                  <>
+                    <X className="h-3.5 w-3.5" /> DISMISS
+                  </>
+                )}
+              </SecondaryButton>
+            </div>
+          )}
         </div>
       )}
     </article>

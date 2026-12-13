@@ -52,6 +52,7 @@ import {
   parseOrgMemberInvite,
 } from '../validation/badge'
 import { normalizeHandle } from '../validation/handle'
+import { notifyBadgeClaimed, notifyBadgeIssued } from '../notification/notify'
 import {
   apiError,
   invalidBody,
@@ -256,6 +257,10 @@ async function issueOne(
       recipientWallet: badge.recipientWallet,
     }),
   })
+
+  // After the write, never instead of it: a notification is a record of the
+  // issuance, and a failure to record it must not undo one.
+  await notifyBadgeIssued(db, { issuer, templateName: template.name, badge })
 
   return { ok: true, badge }
 }
@@ -503,6 +508,8 @@ async function claim(
     actorWallet: wallet,
     action: 'BADGE_CLAIMED',
   })
+
+  await notifyBadgeClaimed(db, { badge: claimed.badge, claimer: profile })
 
   return json(claimed.badge)
 }

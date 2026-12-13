@@ -37,6 +37,7 @@ import {
   publicMintConfig,
 } from '../mint/config'
 import { QUOTE_TTL_SECONDS, fetchSolPrice, usdCentsToLamports } from '../mint/price'
+import { notifyProfileMinted } from '../notification/notify'
 import { normalizeHandle } from '../validation/handle'
 import { apiError, json, notFound, readJsonBody } from './http'
 
@@ -137,6 +138,8 @@ export async function handlePostMint(
     const current = await findProfileByHandle(db, owned.profile.handle)
     return current ? json(current) : notFound('profile')
   }
+
+  await notifyProfileMinted(db, recorded.profile)
 
   return json(recorded.profile, 201)
 }

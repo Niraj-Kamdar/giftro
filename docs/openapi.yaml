@@ -39,6 +39,15 @@ tags:
     description: The privacy-preserving view beacon and its owner-only summary.
   - name: Artifacts
     description: Public documents generated from a profile.
+  - name: Public API v1
+    description: |
+      The versioned, API-key-authenticated read surface under `/api/v1`.
+      Every operation here needs `Authorization: Bearer gft_<prefix>_<secret>`
+      and a scope, and is metered per key.
+  - name: Developer
+    description: |
+      API keys and webhooks for the signed-in profile. Managed with the wallet
+      session cookie, never with a bearer key.
 
 paths:
   /api/auth/nonce:
@@ -757,6 +766,418 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/profiles:
+    get:
+      tags: [Public API v1]
+      summary: List profiles
+      description: Newest first. Requires the `profiles:read` scope.
+      operationId: v1ListProfiles
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProfileKind'
+        - name: q
+          in: query
+          description: Matches handle, display name or comms text.
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: 0-based, unlike `/api/search`.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One page of profiles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/profiles/{handle}:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    get:
+      tags: [Public API v1]
+      summary: Read a profile
+      description: Requires the `profiles:read` scope.
+      operationId: v1GetProfile
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/profiles/{handle}/badges:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    get:
+      tags: [Public API v1]
+      summary: List a profile's claimed badges
+      description: Requires the `badges:read` scope. Claimed and non-revoked only; never a claim code.
+      operationId: v1ProfileBadges
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: The badge wall.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [badges]
+                properties:
+                  badges:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BadgeOnSheet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/badges/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Public API v1]
+      summary: Read a public badge
+      description: Requires the `badges:read` scope. The claim code is not part of this projection.
+      operationId: v1GetBadge
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: The public badge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicBadge'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/orgs:
+    get:
+      tags: [Public API v1]
+      summary: List organisations
+      description: The profile list with `kind` fixed to `ORG`. Requires the `orgs:read` scope.
+      operationId: v1ListOrgs
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One page of org profiles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/orgs/{handle}:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    get:
+      tags: [Public API v1]
+      summary: Read an organisation
+      description: Requires the `orgs:read` scope. 404 unless the handle is an ORG.
+      operationId: v1GetOrg
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: The org profile, its verified mark and its issued badges.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/search:
+    get:
+      tags: [Public API v1]
+      summary: Search profiles
+      description: Same parameters and envelope as `/api/search`. Requires the `search:read` scope.
+      operationId: v1SearchProfiles
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            default: ''
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [ALL, USER, ORG]
+            default: ALL
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevance, newest, handle]
+            default: relevance
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 8
+      responses:
+        '200':
+          description: One page of matching profiles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/api-keys:
+    get:
+      tags: [Developer]
+      summary: List this profile's API keys
+      description: The secret and its hash are never returned.
+      operationId: listApiKeys
+      security:
+        - walletSession: []
+      responses:
+        '200':
+          description: Keys, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Developer]
+      summary: Create an API key
+      description: |
+        The `key` in the response is the only copy that will ever exist: only
+        its hash is stored. A key cannot create another key -- this route needs
+        the wallet session.
+      operationId: createApiKey
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+      responses:
+        '201':
+          description: The key, once, and its row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/api-keys/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Developer]
+      summary: Revoke an API key
+      operationId: revokeApiKey
+      security:
+        - walletSession: []
+      responses:
+        '204':
+          description: Revoked (or already revoked).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/webhooks:
+    get:
+      tags: [Developer]
+      summary: List this profile's webhooks
+      operationId: listWebhooks
+      security:
+        - walletSession: []
+      responses:
+        '200':
+          description: Subscriptions, newest first. No signing secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Developer]
+      summary: Register a webhook
+      description: |
+        `https` is required in production; loopback and private hosts are
+        refused always. The signing secret is returned once, whether the caller
+        supplied it or the server generated it.
+      operationId: createWebhook
+      security:
+        - walletSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreate'
+      responses:
+        '201':
+          description: The subscription and its one-time signing secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/webhooks/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Developer]
+      summary: Delete a webhook
+      description: Its queued and delivered rows are deleted with it.
+      operationId: deleteWebhook
+      security:
+        - walletSession: []
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     walletSession:
@@ -764,6 +1185,14 @@ components:
       in: cookie
       name: giftro-session
       description: The HMAC-signed session cookie set by `POST /api/auth/verify`.
+    apiKeyAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: gft_<prefix>_<secret>
+      description: |
+        An API key created at `/settings` or `POST /api/v1/api-keys`. Held in
+        the `Authorization: Bearer …` header. The secret is shown once, at
+        creation; only its hash is stored.
 
   parameters:
     handle:
@@ -791,7 +1220,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
     Unauthorized:
-      description: No valid wallet session on the request.
+      description: No valid wallet session or API key on the request.
       content:
         application/json:
           schema:
@@ -801,7 +1230,7 @@ components:
               code: UNAUTHORIZED
               message: Sign in with your wallet to do this.
     Forbidden:
-      description: Authenticated, but not allowed to act on this resource.
+      description: Authenticated, but not allowed to act on this resource (wrong wallet, or an API key without the scope).
       content:
         application/json:
           schema:
@@ -1597,3 +2026,247 @@ components:
         properties:
           type: object
           additionalProperties: true
+
+    ApiScope:
+      type: string
+      enum: ['profiles:read', 'badges:read', 'orgs:read', 'search:read']
+
+    ApiKey:
+      type: object
+      required: [id, profileId, name, prefix, scopes, lastUsedAt, createdAt, revokedAt]
+      properties:
+        id:
+          type: string
+        profileId:
+          type: string
+        name:
+          type: string
+        prefix:
+          type: string
+          description: The public half of the key, safe to display.
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiScope'
+        lastUsedAt:
+          type: [string, 'null']
+        createdAt:
+          type: string
+        revokedAt:
+          type: [string, 'null']
+
+    ApiKeyCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Unique per profile.
+        scopes:
+          type: array
+          description: Omitted means every scope.
+          items:
+            $ref: '#/components/schemas/ApiScope'
+
+    ApiKeyList:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiKey'
+
+    ApiKeyCreated:
+      type: object
+      required: [key, apiKey]
+      properties:
+        key:
+          type: string
+          description: The only copy that will ever exist. Shown once.
+        apiKey:
+          $ref: '#/components/schemas/ApiKey'
+
+    WebhookEvent:
+      type: string
+      enum: [badge.issued, profile.updated]
+
+    Webhook:
+      type: object
+      required: [id, profileId, url, events, active, createdAt]
+      properties:
+        id:
+          type: string
+        profileId:
+          type: string
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        active:
+          type: boolean
+        createdAt:
+          type: string
+
+    WebhookCreate:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: http(s); https in production. No loopback or private hosts.
+        events:
+          type: array
+          description: Omitted means every event.
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 128
+          description: Omitted means the server generates one.
+
+    WebhookList:
+      type: object
+      required: [webhooks]
+      properties:
+        webhooks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Webhook'
+
+    WebhookCreated:
+      type: object
+      required: [webhook, secret]
+      properties:
+        webhook:
+          $ref: '#/components/schemas/Webhook'
+        secret:
+          type: string
+          description: The HMAC signing key. Shown once.
+
+    BadgeKind:
+      type: string
+      enum: [AWARD, MEMBERSHIP, ATTENDANCE]
+
+    BadgeOnSheet:
+      type: object
+      required: [id, kind, name, issuerHandle, issuerVerified, issuedAt]
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BadgeKind'
+        name:
+          type: string
+        issuerHandle:
+          type: string
+        issuerVerified:
+          type: boolean
+        issuedAt:
+          type: string
+
+    PublicBadge:
+      type: object
+      required:
+        - id
+        - kind
+        - name
+        - description
+        - issuerHandle
+        - issuerDisplayName
+        - issuerVerified
+        - recipientHandle
+        - recipientDisplayName
+        - recipientWallet
+        - status
+        - note
+        - mintAddress
+        - issuedAt
+        - claimedAt
+        - revokedAt
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BadgeKind'
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        issuerHandle:
+          type: string
+        issuerDisplayName:
+          type: string
+        issuerVerified:
+          type: boolean
+        recipientHandle:
+          type: [string, 'null']
+        recipientDisplayName:
+          type: [string, 'null']
+        recipientWallet:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [PENDING, CLAIMED, REVOKED]
+        note:
+          type: [string, 'null']
+        mintAddress:
+          type: [string, 'null']
+        issuedAt:
+          type: string
+        claimedAt:
+          type: [string, 'null']
+        revokedAt:
+          type: [string, 'null']
+
+    OrgBadge:
+      type: object
+      required: [id, kind, templateName, recipientHandle, recipientDisplayName, status, issuedAt]
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BadgeKind'
+        templateName:
+          type: string
+        recipientHandle:
+          type: [string, 'null']
+        recipientDisplayName:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [PENDING, CLAIMED, REVOKED]
+        issuedAt:
+          type: string
+
+    OrgDetail:
+      type: object
+      required: [profile, verified, badges]
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
+        verified:
+          type: boolean
+        badges:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgBadge'
+
+    ProfileList:
+      type: object
+      required: [profiles, total]
+      properties:
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Profile'
+        total:
+          type: integer

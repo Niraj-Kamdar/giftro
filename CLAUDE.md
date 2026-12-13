@@ -318,15 +318,14 @@ when export lands.
 ### The v1 SPA (superseded)
 
 The v1 generator's form now lives in `src/components/forms/BannerForm.tsx` —
-same knobs, same update helpers from `components/form-sections/types.ts`,
-rebuilt in the sheet's visual language. Its entry point (root `index.html`,
-`src/main.tsx`) is deleted; the root `index.html` had to go because Vite serves
-one for `/` by convention, which silently shadowed the Astro route.
+same knobs, same update helpers from `components/forms/updaters.ts`, rebuilt in
+the sheet's visual language. The v1 SPA is gone: root `index.html` (which Vite
+served for `/` by convention, silently shadowing the Astro route), `src/main.tsx`,
+`App.tsx`, `Layout.tsx`, `InputForm.tsx`, `AnimationPreview.tsx`, `GifControls.tsx`
+and all of `components/form-sections/` were deleted. What survives is the live
+animation pipeline: `animationEngine`, `canvasRenderer`, `gifEncoder`,
+`backgrounds`, `useAnimationFrames`, `useBannerCanvas` and `BannerForm`.
 
-Left in place but now unreachable: `src/App.tsx`, `components/Layout.tsx`,
-`InputForm.tsx`, `AnimationPreview.tsx`, `GifControls.tsx`, and the presentational
-half of `components/form-sections/` — `types.ts` there is still live. Delete
-them when GIF export is rebuilt and it is clear nothing is worth salvaging.
 
 ### Key Types (`src/lib/types.ts`)
 

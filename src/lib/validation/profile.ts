@@ -300,6 +300,25 @@ function readAvailability(
   return raw as AvailabilityStatus
 }
 
+/**
+ * A join date is a date that already happened. The ISO read stays in
+ * `FieldReader.isoDate`, so a malformed date keeps its own reason and only a
+ * well-formed one can reach the future check; `YYYY-MM-DD` compares correctly
+ * as a string. UTC is the reference because that is the date the form seeds
+ * and the one the column stores.
+ */
+function readJoinedOn(reader: FieldReader): string | undefined {
+  const value = reader.isoDate('joinedOn')
+  if (value === undefined) return undefined
+
+  const today = new Date().toISOString().slice(0, 10)
+  if (value > today) {
+    reader.errors.push({ field: 'joinedOn', reason: 'FUTURE_DATE' })
+    return undefined
+  }
+  return value
+}
+
 /** Timezone is text with a real-world constraint, so it validates after cleaning. */
 function readTimezone(reader: FieldReader): string | null | undefined {
   const value = reader.nullableText('timezone', MAX_TIMEZONE)
@@ -421,7 +440,7 @@ export function parseProfilePatch(body: unknown): Validated<ProfilePatch> {
   assign(patch, 'title', reader.nullableText('title', 48))
   assign(patch, 'bio', reader.nullableText('bio', 280))
   assign(patch, 'seed', reader.nullableInt('seed', 0, 2_147_483_647))
-  assign(patch, 'joinedOn', reader.isoDate('joinedOn'))
+  assign(patch, 'joinedOn', readJoinedOn(reader))
   assign(patch, 'comms', readComms(reader, body))
   assign(patch, 'bannerConfig', reader.jsonObject('bannerConfig', MAX_BANNER_CONFIG_BYTES))
   assign(patch, 'bannerUrl', reader.nullableText('bannerUrl', 512))

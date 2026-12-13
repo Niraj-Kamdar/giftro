@@ -104,7 +104,7 @@ export function IdentityForm({
       <div>
         <div className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55">
           COMMS
-          <span className="font-data tracking-normal text-white/30">
+          <span className="font-data tracking-normal text-white/55">
             {filled} filled · {pinned}/{MAX_PINNED_COMMS} on your card
           </span>
           <span className="flex-1" />
@@ -116,7 +116,7 @@ export function IdentityForm({
             className={`cut-sm flex items-center gap-1 border px-1.5 py-1 tracking-[0.14em] transition ${
               custom
                 ? 'border-lavender-500/45 bg-lavender-500/12 text-lavender-500'
-                : 'border-white/10 bg-black/30 text-white/40 hover:text-white/75'
+                : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
             }`}
           >
             <Pencil className="h-2.5 w-2.5" />
@@ -155,11 +155,11 @@ export function IdentityForm({
                   >
                     <MarkIcon
                       mark={commMark(comm)}
-                      className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/35'}`}
+                      className={`h-3.5 w-3.5 transition ${active ? 'text-aqua-500' : 'text-white/55'}`}
                     />
                     <span
                       className={`truncate font-display text-[9px] tracking-[0.14em] transition ${
-                        active ? 'text-white/80' : 'text-white/40'
+                        active ? 'text-white/80' : 'text-white/55'
                       }`}
                     >
                       {comm.label}

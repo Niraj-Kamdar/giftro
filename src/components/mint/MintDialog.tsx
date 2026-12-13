@@ -136,7 +136,7 @@ export function MintDialog({
             />
           ) : (
             <>
-              <p className="font-data text-[11px] leading-relaxed text-white/45">
+              <p className="font-data text-[11px] leading-relaxed text-white/55">
                 Your giftro is free and stays free. Minting turns it into a soulbound
                 token in your wallet — yours permanently, and impossible to transfer
                 away. The donation is optional and supports building and running
@@ -148,7 +148,7 @@ export function MintDialog({
                   {mint.quoteError}
                 </p>
               ) : mint.loadingQuote || !mint.quote ? (
-                <p className="mt-5 flex items-center gap-2 font-data text-[11px] text-white/35">
+                <p className="mt-5 flex items-center gap-2 font-data text-[11px] text-white/55">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Pricing in SOL…
                 </p>
               ) : (
@@ -183,7 +183,7 @@ export function MintDialog({
                         value={custom}
                         placeholder="$25"
                         onChange={(event) => setCustom(event.target.value)}
-                        className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/25 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
+                        className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
                       />
                       {custom.trim() !== '' && customResult && !customResult.ok && (
                         <p className="mt-1.5 font-data text-[10px] text-pink-500">
@@ -260,7 +260,7 @@ export function MintDialog({
                       type="button"
                       onClick={onClose}
                       disabled={busy}
-                      className="w-full py-1 font-data text-[10px] tracking-[0.14em] text-white/35 transition hover:text-white/70 disabled:opacity-40"
+                      className="w-full py-1 font-data text-[10px] tracking-[0.14em] text-white/55 transition hover:text-white/70 disabled:opacity-40"
                     >
                       continue without minting
                     </button>
@@ -306,8 +306,8 @@ function TierRow({
       >
         {label}
       </span>
-      <span className="flex-1 font-data text-[10px] text-white/35">{blurb}</span>
-      {sol && <span className="font-data text-[10px] text-white/45">≈ {sol} SOL</span>}
+      <span className="flex-1 font-data text-[10px] text-white/55">{blurb}</span>
+      {sol && <span className="font-data text-[10px] text-white/55">≈ {sol} SOL</span>}
       {selected && <Check className="h-3.5 w-3.5 shrink-0 text-aqua-500" />}
     </button>
   )
@@ -321,11 +321,11 @@ function TierRow({
 function CostNote({ lamports, cents }: { lamports: number; cents: number }) {
   return (
     <dl className="mt-4 space-y-1 border-t border-white/8 pt-3 font-data text-[10px]">
-      <div className="flex justify-between text-white/35">
+      <div className="flex justify-between text-white/55">
         <dt>network rent (to Solana, not us)</dt>
         <dd>≈ {formatSol(ASSET_RENT_LAMPORTS)} SOL</dd>
       </div>
-      <div className="flex justify-between text-white/45">
+      <div className="flex justify-between text-white/55">
         <dt>donation {cents === 0 ? '(skipped)' : `(${formatUsd(cents)})`}</dt>
         <dd>{lamports > 0 ? `${formatSol(lamports)} SOL` : '—'}</dd>
       </div>
@@ -356,7 +356,7 @@ function UnconfirmedPane({
       <p className="cut-sm border border-banana-500/30 bg-banana-500/5 px-3 py-3 font-data text-[11px] leading-relaxed text-banana-500">
         {error}
       </p>
-      <p className="mt-3 font-data text-[10px] leading-relaxed text-white/40">
+      <p className="mt-3 font-data text-[10px] leading-relaxed text-white/55">
         Your token is minted and in your wallet either way — this only affects
         whether your giftro shows it. Retrying will not mint again or charge you
         anything.
@@ -395,7 +395,7 @@ function MintedPane({
         >
           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
           <span className="flex-1 truncate">{outcome.asset}</span>
-          <span className="shrink-0 tracking-[0.14em] text-white/30">EXPLORER</span>
+          <span className="shrink-0 tracking-[0.14em] text-white/55">EXPLORER</span>
         </a>
       )}
 

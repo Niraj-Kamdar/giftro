@@ -31,7 +31,7 @@ export function Field({
         className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55"
       >
         {label}
-        {hint && <span className="font-data tracking-normal text-white/30">{hint}</span>}
+        {hint && <span className="font-data tracking-normal text-white/55">{hint}</span>}
       </label>
       {children}
       {error && <p className="mt-1 font-data text-[10px] text-pink-500">{error}</p>}
@@ -146,7 +146,7 @@ export function Choice<T extends string | number>({
             className={`cut-sm border px-3 py-1.5 font-display text-[10px] tracking-[0.16em] transition ${
               active
                 ? ''
-                : 'border-white/10 bg-black/30 text-white/45 hover:border-white/20 hover:text-white/75'
+                : 'border-white/10 bg-black/30 text-white/55 hover:border-white/20 hover:text-white/75'
             }`}
           >
             {option.label}
@@ -182,7 +182,7 @@ export function Toggle({
           : undefined
       }
       className={`cut-sm border px-3 py-1.5 font-display text-[10px] tracking-[0.16em] transition ${
-        active ? '' : 'border-white/10 bg-black/30 text-white/45 hover:text-white/75'
+        active ? '' : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
       }`}
     >
       {label}

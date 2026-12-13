@@ -121,11 +121,15 @@ export function Chip({
     )
   }
   const c = ACCENT[accent]
+  // The accent as text on its own 12% tint: every one clears AA except
+  // lavender, which lands at 4.47:1. Lifting just that one keeps the chip
+  // colour-coded without changing what the hue means.
+  const text = accent === 'lavender' ? '#ae7dea' : c
   return (
     <span
       className={`cut-sm border px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.2em] ${className}`}
       style={{
-        color: c,
+        color: text,
         borderColor: `color-mix(in srgb, ${c} 45%, transparent)`,
         background: `color-mix(in srgb, ${c} 12%, transparent)`,
       }}

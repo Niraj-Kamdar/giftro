@@ -210,7 +210,7 @@ export function QuestEditor({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-data text-[11px] text-white/45">
+        <p className="font-data text-[11px] text-white/55">
           {quests.length} quest{quests.length === 1 ? '' : 's'} · {pinnedCount} pinned
           {pinnedCount > PINNED_LIMIT && (
             <span className="text-banana-500">
@@ -242,7 +242,7 @@ export function QuestEditor({
 
       {quests.length === 0 && !adding && (
         <div className="slab cut-sm px-4 py-10 text-center">
-          <p className="font-data text-[11px] text-white/45">
+          <p className="font-data text-[11px] text-white/55">
             No quests yet. A quest is something you made and chose to show off.
           </p>
         </div>
@@ -281,7 +281,7 @@ export function QuestEditor({
                 <span className="block truncate font-display text-[13px] tracking-[0.1em] text-white">
                   {quest.title}
                 </span>
-                <span className="font-data text-[9px] tracking-widest text-white/35">
+                <span className="font-data text-[9px] tracking-widest text-white/55">
                   {quest.type} · {statusLabel(quest.status)} · +{questXp(quest)} AURA
                 </span>
               </button>

@@ -107,7 +107,7 @@ export function CardPreview({ card }: { card: CardData }) {
                 className={`cut-sm border px-2.5 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
                   face === side
                     ? 'border-banana-500/45 bg-banana-500/12 text-banana-500'
-                    : 'border-white/10 bg-black/30 text-white/45 hover:text-white/75'
+                    : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
                 }`}
               >
                 {side.toUpperCase()}
@@ -129,7 +129,7 @@ export function CardPreview({ card }: { card: CardData }) {
 
         {error && <p className="font-data text-[10px] text-pink-500">{error}</p>}
 
-        <p className="font-data text-[10px] leading-relaxed text-white/35">
+        <p className="font-data text-[10px] leading-relaxed text-white/55">
           Two pages at print resolution — you on the front, the scan code on the
           back. Print it double-sided and it is an ID card that opens your sheet.
           Pin up to six comms above to choose what it carries.

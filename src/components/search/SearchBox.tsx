@@ -32,7 +32,7 @@ const SIZES = {
 // the loudest thing on it.
 const FIELD =
   'cut-sm relative w-full border border-white/25 bg-[#0c0c18] font-data text-white ' +
-  'transition placeholder:text-white/35 hover:border-white/40 focus:border-aqua-500 ' +
+  'transition placeholder:text-white/55 hover:border-white/40 focus:border-aqua-500 ' +
   'focus:shadow-[0_0_0_1px_#00f5d4]'
 
 export function SearchBox({
@@ -166,7 +166,7 @@ export function SearchBox({
       {showPanel && (
         <div className="cut-sm absolute inset-x-0 top-full z-20 mt-2 border border-white/18 bg-[#0a0a14] text-left shadow-[0_18px_50px_-20px_#000]">
           {hits === null ? (
-            <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/40">
+            <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/55">
               <Loader2 className="h-3 w-3 animate-spin" /> searching…
             </p>
           ) : (
@@ -192,14 +192,14 @@ export function SearchBox({
                       <span className="block truncate font-display text-[12px] font-semibold text-white">
                         {row.hit.displayName}
                       </span>
-                      <span className="block truncate font-data text-[10px] text-white/40">
+                      <span className="block truncate font-data text-[10px] text-white/55">
                         giftro.fun/{row.hit.handle}
-                        {row.hit.title && <span className="text-white/25"> · {row.hit.title}</span>}
+                        {row.hit.title && <span className="text-white/55"> · {row.hit.title}</span>}
                       </span>
                     </span>
                     <ArrowRight
                       className={`h-3.5 w-3.5 shrink-0 transition ${
-                        isActive(index) ? 'text-white/60' : 'text-white/20'
+                        isActive(index) ? 'text-white/60' : 'text-white/55'
                       }`}
                     />
                   </a>
@@ -218,7 +218,7 @@ export function SearchBox({
                       <span className="block truncate font-display text-[11px] tracking-[0.16em] text-aqua-500">
                         CLAIM giftro.fun/{row.handle}
                       </span>
-                      <span className="block font-data text-[10px] text-white/40">
+                      <span className="block font-data text-[10px] text-white/55">
                         nobody has this one
                       </span>
                     </span>
@@ -244,7 +244,7 @@ export function SearchBox({
 function EmptyLine({ query, check }: { query: string; check: HandleCheckState }) {
   if (check.status === 'checking') {
     return (
-      <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/40">
+      <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/55">
         <Loader2 className="h-3 w-3 animate-spin" /> checking that handle…
       </p>
     )
@@ -256,5 +256,5 @@ function EmptyLine({ query, check }: { query: string; check: HandleCheckState })
       ? `Not a usable handle — ${HANDLE_REJECTION_MESSAGES[check.reason].toLowerCase()}`
       : 'Nobody here by that name yet.'
 
-  return <p className="px-3 py-3 font-data text-[11px] text-white/35">{hint}</p>
+  return <p className="px-3 py-3 font-data text-[11px] text-white/55">{hint}</p>
 }

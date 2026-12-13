@@ -236,13 +236,13 @@ function EditorForm({
               className={`cut-sm flex items-center gap-1.5 border px-3 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
                 tab === id
                   ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
-                  : 'border-white/10 bg-black/30 text-white/45 hover:text-white/75'
+                  : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
               }`}
             >
               <Icon className="h-3 w-3" />
               {label}
               {id === 'quests' && (
-                <span className="font-data text-white/30">{quests.length}</span>
+                <span className="font-data text-white/55">{quests.length}</span>
               )}
             </button>
           ))}

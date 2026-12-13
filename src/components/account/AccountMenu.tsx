@@ -41,9 +41,9 @@ function CopyableAddress({ address }: { address: string }) {
       }}
       className="cut-sm group flex w-full items-start gap-2 border border-white/10 bg-black/30 px-3 py-2.5 text-left transition hover:border-white/25"
     >
-      <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/35" />
+      <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/55" />
       <span className="min-w-0 flex-1">
-        <span className="block font-display text-[9px] tracking-[0.2em] text-white/35">WALLET</span>
+        <span className="block font-display text-[9px] tracking-[0.2em] text-white/55">WALLET</span>
         <span className="mt-0.5 block break-all font-data text-[11px] leading-relaxed text-white/70">
           {address}
         </span>
@@ -51,7 +51,7 @@ function CopyableAddress({ address }: { address: string }) {
       {copied ? (
         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-aqua-500" />
       ) : (
-        <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/30 transition group-hover:text-white/60" />
+        <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/55 transition group-hover:text-white/60" />
       )}
     </button>
   )
@@ -126,13 +126,13 @@ export function AccountMenu({
                 <div className="truncate font-display text-[15px] leading-tight font-bold text-white">
                   {profile.displayName}
                 </div>
-                <div className="truncate font-data text-[10px] text-white/40">
+                <div className="truncate font-data text-[10px] text-white/55">
                   giftro.fun/{profile.handle}
                 </div>
               </div>
             </div>
           ) : (
-            <p className="mb-4 font-data text-[11px] leading-relaxed text-white/40">
+            <p className="mb-4 font-data text-[11px] leading-relaxed text-white/55">
               This wallet doesn't own a giftro yet.
             </p>
           )}
@@ -220,7 +220,7 @@ export function AccountMenu({
                 onClose()
               })
             }}
-            className="mt-4 flex items-center gap-1.5 font-data text-[10px] tracking-[0.14em] text-white/35 transition hover:text-pink-500 disabled:opacity-40"
+            className="mt-4 flex items-center gap-1.5 font-data text-[10px] tracking-[0.14em] text-white/55 transition hover:text-pink-500 disabled:opacity-40"
           >
             <LogOut className="h-3 w-3" />
             {signingOut ? 'LOGGING OUT…' : 'LOG OUT'}

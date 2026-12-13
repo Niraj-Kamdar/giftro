@@ -91,7 +91,7 @@ const ISSUED_XP = [
 
           <div class="mt-8 max-w-lg">
             <SearchBox client:load size="lg" />
-            <p class="mt-2 font-data text-[11px] text-white/30">
+            <p class="mt-2 font-data text-[11px] text-white/55">
               Searching needs no wallet. You only connect one to make your own.
             </p>
           </div>
@@ -99,10 +99,10 @@ const ISSUED_XP = [
 
         <div class="lg:pl-4">
           <div class="mb-2 flex items-center justify-between">
-            <span class="font-display text-[10px] tracking-[0.2em] text-white/40">
+            <span class="font-display text-[10px] tracking-[0.2em] text-white/55">
               A GIFTRO
             </span>
-            <span class="font-data text-[10px] text-white/25">this, at your handle</span>
+            <span class="font-data text-[10px] text-white/55">this, at your handle</span>
           </div>
           <SheetPeek client:visible />
         </div>
@@ -153,14 +153,14 @@ const ISSUED_XP = [
 
         <div class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
           <div>
-            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">
               YOU POST
             </h3>
             <dl class="mt-2 grid grid-cols-2 gap-2">
               {
                 POSTED_XP.map((row) => (
                   <div class="slab cut-sm p-4 text-center">
-                    <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">
+                    <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">
                       {row.label}
                     </dt>
                     <dd
@@ -176,14 +176,14 @@ const ISSUED_XP = [
           </div>
 
           <div>
-            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">
               AN ORG ISSUES
             </h3>
             <dl class="mt-2 grid grid-cols-3 gap-2">
               {
                 ISSUED_XP.map((row) => (
                   <div class="slab cut-sm p-4 text-center">
-                    <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">
+                    <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">
                       {row.label}
                     </dt>
                     <dd
@@ -199,15 +199,15 @@ const ISSUED_XP = [
           </div>
 
           <div class="lg:w-32">
-            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/35">A LEVEL</h3>
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">A LEVEL</h3>
             <div class="slab cut-sm mt-2 p-4 text-center">
-              <dt class="font-data text-[9px] tracking-[0.18em] text-white/40">AURA</dt>
+              <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">AURA</dt>
               <dd class="mt-1 font-display text-2xl font-bold text-lavender-500">1k</dd>
             </div>
           </div>
         </div>
 
-        <p class="mt-5 max-w-2xl font-data text-[11px] leading-relaxed text-white/35">
+        <p class="mt-5 max-w-2xl font-data text-[11px] leading-relaxed text-white/55">
           Pinning is curation, so hiding a quest doesn't deflate your level either.
           Badge Aura lands with issuance — nothing issues badges yet.
         </p>
@@ -246,7 +246,7 @@ const ISSUED_XP = [
               <span class="text-[14px] leading-relaxed text-white/60">
                 Communities award badges to the people who showed up, built, or won —
                 and the same search then finds people by the orgs they belong to.{' '}
-                <span class="text-white/35">Lands with issuance.</span>
+                <span class="text-white/55">Lands with issuance.</span>
               </span>
             </li>
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
@@ -279,7 +279,7 @@ const ISSUED_XP = [
               except the receipts are permanent. Skip it and nothing on your page stops
               working.
             </p>
-            <p class="mt-3 max-w-lg text-[13px] leading-relaxed text-white/40">
+            <p class="mt-3 max-w-lg text-[13px] leading-relaxed text-white/55">
               You pay Solana's network rent (about 0.003 SOL) either way. The donation on
               top is optional, starts at $1, and is what funds building this — the same
               way any other open-source project you like keeps its lights on.
@@ -287,12 +287,12 @@ const ISSUED_XP = [
           </div>
 
           <div class="slab cut-sm p-5 lg:w-64">
-            <div class="font-data text-[10px] tracking-[0.2em] text-white/35">PRICING</div>
+            <div class="font-data text-[10px] tracking-[0.2em] text-white/55">PRICING</div>
             <div class="mt-3 flex items-baseline gap-2">
               <span class="font-display text-3xl font-bold text-aqua-500">FREE</span>
-              <span class="font-data text-[11px] text-white/45">to list</span>
+              <span class="font-data text-[11px] text-white/55">to list</span>
             </div>
-            <div class="mt-3 border-t border-white/8 pt-3 font-data text-[11px] leading-relaxed text-white/45">
+            <div class="mt-3 border-t border-white/8 pt-3 font-data text-[11px] leading-relaxed text-white/55">
               Minting costs network rent. Donating on top is optional — $1, $5, $10, or
               nothing at all.
             </div>
@@ -316,7 +316,7 @@ const ISSUED_XP = [
 
     <footer class="relative z-10 border-t border-white/8">
       <div
-        class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-6 font-data text-[10px] tracking-[0.2em] text-white/25 md:px-6"
+        class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-6 font-data text-[10px] tracking-[0.2em] text-white/55 md:px-6"
       >
         <span>
           BUILT BY

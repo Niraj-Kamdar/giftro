@@ -73,7 +73,7 @@ export function Shell({
           <div className="flex shrink-0 items-center gap-2">
             {nav}
 
-            <div className="hidden items-center gap-2 font-data text-[10px] text-white/45 2xl:flex">
+            <div className="hidden items-center gap-2 font-data text-[10px] text-white/55 2xl:flex">
               {url}
             </div>
             <div className="hidden items-center gap-1.5 font-data text-[10px] text-aqua-500 sm:flex">
@@ -111,7 +111,7 @@ export function Shell({
           <div className="flex flex-col items-center gap-3">
             <span className="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50" />
             <span
-              className="font-data text-[10px] tracking-[0.4em] text-white/25"
+              className="font-data text-[10px] tracking-[0.4em] text-white/55"
               style={{ writingMode: 'vertical-rl' }}
             >
               {railText}

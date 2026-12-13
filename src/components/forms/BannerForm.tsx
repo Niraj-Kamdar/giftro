@@ -144,7 +144,7 @@ export function BannerForm({
           type="button"
           onClick={() => setAdvanced(!advanced)}
           aria-expanded={advanced}
-          className="cut-sm flex w-full items-center gap-1.5 border border-white/10 bg-black/30 px-2.5 py-2 font-display text-[10px] tracking-[0.24em] text-white/45 transition hover:text-white/75"
+          className="cut-sm flex w-full items-center gap-1.5 border border-white/10 bg-black/30 px-2.5 py-2 font-display text-[10px] tracking-[0.24em] text-white/55 transition hover:text-white/75"
         >
           <ChevronDown
             className={`h-3 w-3 transition-transform ${advanced ? 'rotate-180' : ''}`}
@@ -156,7 +156,7 @@ export function BannerForm({
           <>
             <fieldset className="space-y-3">
               <Legend>MOTION</Legend>
-              <p className="font-data text-[10px] leading-relaxed text-white/35">
+              <p className="font-data text-[10px] leading-relaxed text-white/55">
                 Every style reads these three, each in its own terms — density is
                 particles here and cells there.
               </p>
@@ -211,20 +211,20 @@ export function BannerForm({
                   maxLength={60}
                 />
               </Field>
-              <p className="font-data text-[10px] leading-relaxed text-white/35">
+              <p className="font-data text-[10px] leading-relaxed text-white/55">
                 The role line is your identity's title, so it is edited there.
               </p>
             </fieldset>
 
             <fieldset className="space-y-3">
               <Legend>SOCIALS</Legend>
-              <p className="font-data text-[10px] leading-relaxed text-white/35">
+              <p className="font-data text-[10px] leading-relaxed text-white/55">
                 Your comms, typed out with their mark. Switch one off to keep it
                 off the banner without removing it from your sheet.
               </p>
 
               {config.socials.length === 0 && (
-                <p className="font-data text-[10px] text-white/30">
+                <p className="font-data text-[10px] text-white/55">
                   No comms filled in yet. Add one on the identity step.
                 </p>
               )}
@@ -245,14 +245,14 @@ export function BannerForm({
                     <MarkIcon
                       mark={commMark({ label: social.type })}
                       className={`h-3.5 w-3.5 shrink-0 ${
-                        social.enabled ? 'text-aqua-500' : 'text-white/35'
+                        social.enabled ? 'text-aqua-500' : 'text-white/55'
                       }`}
                     />
                     <span className="truncate font-data text-[11px] text-white/70">
                       {social.handle}
                     </span>
                     <span className="flex-1" />
-                    <span className="shrink-0 font-display text-[9px] tracking-[0.18em] text-white/35">
+                    <span className="shrink-0 font-display text-[9px] tracking-[0.18em] text-white/55">
                       {social.enabled ? 'ON' : 'OFF'}
                     </span>
                   </button>
@@ -268,7 +268,7 @@ export function BannerForm({
 
 function Legend({ children }: { children: string }) {
   return (
-    <legend className="mb-2 w-full border-b border-white/10 pb-1.5 font-display text-[10px] tracking-[0.28em] text-white/40">
+    <legend className="mb-2 w-full border-b border-white/10 pb-1.5 font-display text-[10px] tracking-[0.28em] text-white/55">
       {children}
     </legend>
   )
@@ -289,7 +289,7 @@ function BannerPreview({
 
   return (
     <div className="lg:sticky lg:top-6 lg:self-start">
-      <div className="mb-2 flex items-center justify-between font-display text-[10px] tracking-[0.2em] text-white/40">
+      <div className="mb-2 flex items-center justify-between font-display text-[10px] tracking-[0.2em] text-white/55">
         <span>PREVIEW</span>
         <span className="font-data tracking-normal">
           {width}×{height} · {(durationMs / 1000).toFixed(1)}s

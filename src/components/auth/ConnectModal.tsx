@@ -86,13 +86,13 @@ function WalletPane({
               >
                 <img src={adapter.icon} alt="" className="h-5 w-5 shrink-0" />
                 <span className="flex-1">{adapter.name.toUpperCase()}</span>
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-white/40" />}
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-white/55" />}
               </Row>
             )
           })}
         </div>
       ) : (
-        <p className="cut-sm border border-white/10 bg-black/30 px-3 py-3 font-data text-[11px] leading-relaxed text-white/40">
+        <p className="cut-sm border border-white/10 bg-black/30 px-3 py-3 font-data text-[11px] leading-relaxed text-white/55">
           No Solana wallet detected in this browser. Install{' '}
           <a
             href="https://phantom.app/"
@@ -110,16 +110,16 @@ function WalletPane({
 
       <div className="my-4 flex items-center gap-3">
         <span className="h-px flex-1 bg-white/10" />
-        <span className="font-data text-[10px] tracking-[0.2em] text-white/25">OR</span>
+        <span className="font-data text-[10px] tracking-[0.2em] text-white/55">OR</span>
         <span className="h-px flex-1 bg-white/10" />
       </div>
 
       <Row onClick={onEmail} disabled={connecting}>
-        <Mail className="h-4 w-4 shrink-0 text-white/40" />
+        <Mail className="h-4 w-4 shrink-0 text-white/55" />
         <span className="flex-1">CONTINUE WITH EMAIL</span>
       </Row>
 
-      <p className="mt-3 font-data text-[10px] leading-relaxed text-white/25">
+      <p className="mt-3 font-data text-[10px] leading-relaxed text-white/55">
         No wallet? Email gets you one — you never see a seed phrase.
       </p>
     </>
@@ -190,7 +190,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
             placeholder="you@somewhere.com"
             onChange={(event) => setEmail(event.target.value.trim())}
             onKeyDown={(event) => event.key === 'Enter' && void send()}
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/25 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
           />
           {/* Privy is no longer waited on before the header renders, so this
               pane is the one place that can still be ahead of it. */}
@@ -205,7 +205,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
         </div>
       ) : (
         <div className="space-y-3">
-          <p className="font-data text-[11px] text-white/45">
+          <p className="font-data text-[11px] text-white/55">
             Code sent to <span className="text-white/75">{email}</span>.
           </p>
           <input
@@ -217,7 +217,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
             placeholder="000000"
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
             onKeyDown={(event) => event.key === 'Enter' && void submit()}
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 text-center font-data text-[18px] tracking-[0.4em] text-white placeholder-white/20 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
+            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 text-center font-data text-[18px] tracking-[0.4em] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
           />
           <PrimaryButton
             onClick={() => void submit()}
@@ -235,7 +235,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
       <button
         type="button"
         onClick={onBack}
-        className="mt-4 font-data text-[10px] tracking-[0.14em] text-white/35 transition hover:text-white/70"
+        className="mt-4 font-data text-[10px] tracking-[0.14em] text-white/55 transition hover:text-white/70"
       >
         ← back to wallets
       </button>

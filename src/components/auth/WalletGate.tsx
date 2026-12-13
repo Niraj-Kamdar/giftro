@@ -27,7 +27,7 @@ function GateShell({ children }: { children: React.ReactNode }) {
 export function WalletGateLoading() {
   return (
     <GateShell>
-      <p className="mt-6 flex items-center justify-center gap-1.5 font-data text-[11px] text-white/40">
+      <p className="mt-6 flex items-center justify-center gap-1.5 font-data text-[11px] text-white/55">
         <Loader2 className="h-3.5 w-3.5 animate-spin" /> one sec…
       </p>
     </GateShell>
@@ -116,7 +116,7 @@ export function WalletGateMismatch({
     <GateShell>
       <p className="mt-6 text-[14px] leading-relaxed text-white/60">{message}</p>
       {address && (
-        <p className="mt-3 font-data text-[11px] text-white/35">
+        <p className="mt-3 font-data text-[11px] text-white/55">
           <Wallet className="mr-1.5 inline h-3 w-3 align-[-1px]" />
           {shortAddress(address)}
         </p>

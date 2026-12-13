@@ -46,7 +46,7 @@ export function SheetPeek() {
       {/* chrome — the URL is the product, so it opens the picture */}
       <div className="flex items-center gap-2 border-b border-white/8 px-3 py-2">
         <span className="blip h-1.5 w-1.5 rounded-full bg-aqua-500 text-aqua-500" />
-        <span className="font-data text-[10px] text-white/45">giftro.fun/</span>
+        <span className="font-data text-[10px] text-white/55">giftro.fun/</span>
         <span className="font-data text-[10px] text-white">niraj</span>
         <span className="flex-1" />
         <span className="font-display text-[9px] tracking-[0.2em] text-lavender-500">LVL 3</span>
@@ -95,7 +95,7 @@ export function SheetPeek() {
             BANNER · GIF
           </span>
           <span className="h-px flex-1 bg-gradient-to-r from-white/12 to-transparent" />
-          <span className="font-data text-[9px] text-white/30">for your README</span>
+          <span className="font-data text-[9px] text-white/55">for your README</span>
         </div>
         <BannerDemo />
       </div>
@@ -104,7 +104,7 @@ export function SheetPeek() {
         <div className="mb-1.5 flex items-baseline justify-between">
           <span className="font-display text-lg leading-none font-bold text-white">
             2,300
-            <span className="ml-1 font-data text-[10px] font-normal text-white/40">AURA</span>
+            <span className="ml-1 font-data text-[10px] font-normal text-white/55">AURA</span>
           </span>
           <span className="font-data text-[10px] text-aqua-500">30%</span>
         </div>
@@ -135,7 +135,7 @@ export function SheetPeek() {
                 {quest.xp}
               </span>
             </div>
-            <div className="mt-1 font-data text-[9px] tracking-widest text-white/30">
+            <div className="mt-1 font-data text-[9px] tracking-widest text-white/55">
               {quest.kind}
             </div>
           </div>
@@ -156,7 +156,7 @@ export function SheetPeek() {
             {badge.kind}
           </span>
         ))}
-        <span className="font-data text-[9px] text-white/30">issued, not typed</span>
+        <span className="font-data text-[9px] text-white/55">issued, not typed</span>
       </div>
     </Panel>
   )

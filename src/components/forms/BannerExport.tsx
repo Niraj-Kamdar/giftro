@@ -109,7 +109,7 @@ export function BannerExport({
           type="button"
           onClick={() => setAdvanced(!advanced)}
           aria-expanded={advanced}
-          className="cut-sm slab flex items-center gap-1.5 px-3 py-2 font-display text-[10px] tracking-[0.2em] text-white/45 transition hover:text-white/75"
+          className="cut-sm slab flex items-center gap-1.5 px-3 py-2 font-display text-[10px] tracking-[0.2em] text-white/55 transition hover:text-white/75"
         >
           <ChevronDown className={`h-3 w-3 transition-transform ${advanced ? 'rotate-180' : ''}`} />
           ADVANCED
@@ -131,12 +131,12 @@ export function BannerExport({
 
           {config.gif.budget !== null ? (
             <>
-              <p className="font-data text-[10px] leading-relaxed text-white/35">
+              <p className="font-data text-[10px] leading-relaxed text-white/55">
                 Frames are drawn at {Math.min(config.gif.fps, 10)} fps and colours
                 come down until the file fits. Export reports what it landed on.
               </p>
               {config.background.speed > 0 && (
-                <p className="font-data text-[10px] leading-relaxed text-white/35">
+                <p className="font-data text-[10px] leading-relaxed text-white/55">
                   A moving background is most of the size: every frame differs
                   everywhere, so none of it can be shared with the one before.
                   SPEED 0 holds it still and typically exports a tenth as large,
@@ -146,7 +146,7 @@ export function BannerExport({
             </>
           ) : (
             <>
-              <p className="font-data text-[10px] leading-relaxed text-white/35">
+              <p className="font-data text-[10px] leading-relaxed text-white/55">
                 Nothing is capped. These go into the file exactly as set.
               </p>
               <Field label="FPS" hint="smoothness, and most of the size">
@@ -199,7 +199,7 @@ export function BannerExport({
             />
           </div>
           {progress.totalFrames !== undefined && (
-            <p className="font-data text-[10px] text-white/35">
+            <p className="font-data text-[10px] text-white/55">
               frame {progress.currentFrame} of {progress.totalFrames}
             </p>
           )}
@@ -209,7 +209,7 @@ export function BannerExport({
       {error && <p className="font-data text-[10px] text-pink-500">{error}</p>}
 
       {result && !running && (
-        <p className="font-data text-[10px] leading-relaxed text-white/45">
+        <p className="font-data text-[10px] leading-relaxed text-white/55">
           <span className={result.withinBudget ? 'text-aqua-500' : 'text-pink-500'}>
             {formatBytes(result.compressedSize)}
           </span>{' '}

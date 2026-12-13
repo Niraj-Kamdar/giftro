@@ -27,6 +27,7 @@ import { Dices } from '../icons'
 import { AppHeader } from './AppHeader'
 import { MyProfileCard } from './MyProfileCard'
 import { SearchBox } from '../search/SearchBox'
+import { SavedSearches } from '../search/SavedSearches'
 
 /** A quiet line under the search box. Never a box — the box is the search box. */
 function Aside({ children }: { children: React.ReactNode }) {
@@ -79,7 +80,15 @@ export function AppShell() {
           >
             <Dices className="h-3.5 w-3.5" /> surprise me
           </a>
+          <a
+            href="/discover"
+            className="inline-flex min-h-11 items-center gap-1.5 text-white/55 transition hover:text-aqua-500"
+          >
+            trending &amp; skills →
+          </a>
         </div>
+
+        <SavedSearches />
 
         <div className="mt-12">
           <Mine checked={checked} address={address} profile={profile} />

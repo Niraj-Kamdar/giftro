@@ -37,7 +37,8 @@ export function Sheet({
   const profile = minted?.id === served.id ? minted : served
 
   const isOwner = useIsOwner(profile)
-  const progression = useMemo(() => deriveProgression(quests), [quests])
+  const badgeAura = useMemo(() => badgeAuraTotal(badges), [badges])
+  const progression = useMemo(() => deriveProgression(quests, badgeAura), [quests, badgeAura])
   const pinned = useMemo(() => pinnedQuests(quests), [quests])
   const card = useMemo(() => cardFromProfile(profile), [profile])
 
@@ -85,7 +86,7 @@ export function Sheet({
         editHref={tabHref('banner')}
         bannerUrl={profile.bannerUrl}
       />
-      <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAuraTotal(badges)} />
+      <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAura} />
       <QuestLog
         pinned={pinned}
         total={quests.length}

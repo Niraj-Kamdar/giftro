@@ -43,9 +43,14 @@ export type Progression = {
 /**
  * Every quest counts, pinned or not — pinning is curation, not scoring, so an
  * org cannot inflate anyone's level and neither can hiding a quest deflate it.
+ *
+ * `badgeAura` is passed in rather than stored for the same reason quest XP is
+ * derived: a badge is a third-party claim, and its worth is a property of the
+ * kind, not of a column somebody could edit. The default keeps every caller
+ * that has no badges (the OG card, tests) unchanged.
  */
-export function deriveProgression(quests: readonly Quest[]): Progression {
-  const totalXp = quests.reduce((sum, quest) => sum + questXp(quest), 0)
+export function deriveProgression(quests: readonly Quest[], badgeAura = 0): Progression {
+  const totalXp = quests.reduce((sum, quest) => sum + questXp(quest), 0) + badgeAura
   const level = Math.floor(totalXp / XP_PER_LEVEL) + 1
   const xpFloor = (level - 1) * XP_PER_LEVEL
   const earned = totalXp - xpFloor

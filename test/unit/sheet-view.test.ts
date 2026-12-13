@@ -52,6 +52,15 @@ describe('deriveProgression', () => {
     expect(questXp(quest({ type: 'CONTENT' }))).toBe(300)
   })
 
+  it('counts badge Aura toward the level, not just the badge wall', () => {
+    const withQuest = deriveProgression([quest({ type: 'PROJECT' })])
+    const withBadge = deriveProgression([quest({ type: 'PROJECT' })], 500)
+
+    expect(withQuest.level).toBe(1)
+    expect(withBadge.totalXp).toBe(withQuest.totalXp + 500)
+    expect(withBadge.level).toBe(2)
+  })
+
   it('levels up once total XP crosses the threshold', () => {
     const twoProjects = deriveProgression([
       quest({ type: 'PROJECT' }),

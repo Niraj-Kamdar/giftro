@@ -137,11 +137,13 @@ describe('POST /api/report', () => {
     )
     expect(created).toMatchObject({
       subjectHandle: 'bob',
-      reporterHandle: 'alice',
       reason: 'SPAM',
       note: 'posted a scam',
       status: 'OPEN',
     })
+    // The reporter is the caller; the response never echoes them back, so no
+    // identity can travel from a report to the profile it names.
+    expect((created as unknown as Record<string, unknown>).reporterHandle).toBeUndefined()
 
     const duplicate = await expectStatus<ApiErrorBody>(
       await report(ALICE, { handle: 'bob', reason: 'ABUSE' }),

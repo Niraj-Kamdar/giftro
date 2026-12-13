@@ -21,7 +21,7 @@ describe('parseReportCreate', () => {
   it.each(REPORT_REASONS)('accepts the %s reason', (reason) => {
     expect(parseReportCreate({ handle: 'niraj', reason })).toEqual({
       ok: true,
-      value: { handle: 'niraj', reason, note: null },
+      value: { handle: 'niraj', reason, note: null, evidence: [] },
     })
   })
 
@@ -30,7 +30,7 @@ describe('parseReportCreate', () => {
       parseReportCreate({ handle: '  niraj ', reason: 'SPAM', note: '  posted a scam  ' }),
     ).toEqual({
       ok: true,
-      value: { handle: 'niraj', reason: 'SPAM', note: 'posted a scam' },
+      value: { handle: 'niraj', reason: 'SPAM', note: 'posted a scam', evidence: [] },
     })
   })
 
@@ -81,11 +81,11 @@ describe('parseReportDecision', () => {
   it('accepts resolve and dismiss with an optional outcome', () => {
     expect(parseReportDecision({ decision: 'RESOLVE', resolution: ' Warned. ' })).toEqual({
       ok: true,
-      value: { decision: 'RESOLVE', resolution: 'Warned.' },
+      value: { decision: 'RESOLVE', resolution: 'Warned.', outcome: null },
     })
     expect(parseReportDecision({ decision: 'DISMISS' })).toEqual({
       ok: true,
-      value: { decision: 'DISMISS', resolution: null },
+      value: { decision: 'DISMISS', resolution: null, outcome: null },
     })
   })
 

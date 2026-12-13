@@ -32,7 +32,7 @@ export function Wordmark({
         className={`${mark} shrink-0 drop-shadow-[0_0_8px_rgba(254,228,64,0.35)]`}
       />
       <span
-        className={`font-display text-sm font-bold tracking-[0.32em] ${
+        className={`font-display text-sm font-bold tracking-[0.2em] sm:tracking-[0.32em] ${
           muted ? 'text-white/70 transition group-hover:text-white' : 'text-white'
         }`}
       >

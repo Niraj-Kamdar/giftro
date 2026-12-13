@@ -207,7 +207,7 @@ export function CommsRail({ items }: { items: readonly Comm[] }) {
           </>
         )
         const style = { '--accent': ACCENT[commTone(comm, index)] } as React.CSSProperties
-        const className = 'slab cut-sm group flex items-center gap-1.5 px-2.5 py-1.5 text-white/70'
+        const className = 'slab cut-sm group flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 text-white/70'
 
         return href ? (
           <a

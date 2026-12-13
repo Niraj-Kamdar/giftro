@@ -7,8 +7,8 @@ import { cleanInput } from '../../lib/validation/text'
 import { ACCENT, type AccentName } from '../sheet/ui'
 
 const INPUT_CLASS =
-  'cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white ' +
-  'placeholder-white/25 transition focus:border-[var(--accent)] ' +
+  'cut-sm w-full min-w-0 border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white ' +
+  'placeholder-white/55 transition focus:border-[var(--accent)] ' +
   'focus:shadow-[0_0_0_1px_var(--accent)]'
 
 export function Field({
@@ -250,13 +250,14 @@ export function ColorField({
               type="button"
               title={preset.name}
               onClick={() => onChange(preset.value)}
-              style={{ background: preset.value }}
-              className={`cut-sm h-6 w-6 border transition ${
+              className={`cut-sm flex h-11 w-11 items-center justify-center border transition ${
                 value.toLowerCase() === preset.value.toLowerCase()
                   ? 'border-white scale-110'
                   : 'border-white/15 hover:border-white/50'
               }`}
-            />
+            >
+              <span className="cut-sm h-6 w-6" style={{ background: preset.value }} />
+            </button>
           ))}
         </div>
       )}
@@ -266,7 +267,7 @@ export function ColorField({
           type="color"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-8 w-10 shrink-0 cursor-pointer border border-white/12 bg-black/40 p-0.5"
+          className="h-11 w-11 shrink-0 cursor-pointer border border-white/12 bg-black/40 p-0.5"
         />
         <input
           type="text"
@@ -330,12 +331,13 @@ export function PaletteField({
             key={index}
             type="button"
             onClick={() => setSelected(index)}
-            style={{ background: color }}
             aria-pressed={index === active}
-            className={`cut-sm h-7 w-7 border transition ${
+            className={`cut-sm flex h-11 w-11 items-center justify-center border transition ${
               index === active ? 'scale-110 border-white' : 'border-white/15 hover:border-white/50'
             }`}
-          />
+          >
+            <span className="cut-sm h-7 w-7" style={{ background: color }} />
+          </button>
         ))}
 
         {value.length < max && (
@@ -343,7 +345,7 @@ export function PaletteField({
             type="button"
             onClick={add}
             title="Add a colour"
-            className="cut-sm h-7 w-7 border border-dashed border-white/25 font-data text-[13px] leading-none text-white/45 transition hover:border-white/60 hover:text-white/80"
+            className="cut-sm h-11 w-11 border border-dashed border-white/25 font-data text-[13px] leading-none text-white/55 transition hover:border-white/60 hover:text-white/80"
           >
             +
           </button>
@@ -354,7 +356,7 @@ export function PaletteField({
             type="button"
             onClick={remove}
             title="Remove the selected colour"
-            className="cut-sm h-7 px-2 font-display text-[9px] tracking-[0.18em] text-white/40 transition hover:text-pink-500"
+            className="cut-sm h-11 px-2 font-display text-[9px] tracking-[0.18em] text-white/55 transition hover:text-pink-500"
           >
             REMOVE
           </button>

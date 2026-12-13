@@ -301,7 +301,7 @@ export function ConnectModal({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="text-white/35 transition hover:text-white"
+              className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>

@@ -193,10 +193,10 @@ export function IdentityForm({
                           ? `Your ID card holds ${MAX_PINNED_COMMS} — unpin one first`
                           : `Show ${comm.label} on your ID card`
                     }
-                    className={`cut-sm shrink-0 border p-1.5 transition ${
+                    className={`cut-sm flex h-11 w-11 shrink-0 items-center justify-center border transition ${
                       comm.pinned
                         ? 'border-banana-500/45 bg-banana-500/12 text-banana-500'
-                        : 'border-white/10 bg-black/30 text-white/30 enabled:hover:text-white/70 disabled:opacity-30'
+                        : 'border-white/10 bg-black/30 text-white/55 enabled:hover:text-white/70 disabled:opacity-30'
                     }`}
                   >
                     <Pin className="h-3 w-3" />
@@ -207,7 +207,7 @@ export function IdentityForm({
                     type="button"
                     onClick={() => removeComm(index)}
                     title={`Remove ${comm.label || 'this row'}`}
-                    className="shrink-0 p-1 text-white/30 transition hover:text-pink-500"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-pink-500"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

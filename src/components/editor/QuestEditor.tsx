@@ -258,7 +258,7 @@ export function QuestEditor({
                   onClick={() => move(index, -1)}
                   disabled={index === 0 || busy !== null}
                   aria-label="Move up"
-                  className="text-white/30 transition hover:text-white disabled:opacity-20"
+                  className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white disabled:opacity-20"
                 >
                   <ChevronUp className="h-3.5 w-3.5" />
                 </button>
@@ -267,7 +267,7 @@ export function QuestEditor({
                   onClick={() => move(index, 1)}
                   disabled={index === quests.length - 1 || busy !== null}
                   aria-label="Move down"
-                  className="text-white/30 transition hover:text-white disabled:opacity-20"
+                  className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white disabled:opacity-20"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
                 </button>
@@ -292,8 +292,8 @@ export function QuestEditor({
                 disabled={busy !== null}
                 title={quest.pinned ? 'Unpin from giftro' : 'Pin to giftro'}
                 aria-label={quest.pinned ? 'Unpin from giftro' : 'Pin to giftro'}
-                className={`shrink-0 p-1.5 transition ${
-                  quest.pinned ? 'text-aqua-500' : 'text-white/25 hover:text-white/60'
+                className={`flex h-11 w-11 shrink-0 items-center justify-center transition ${
+                  quest.pinned ? 'text-aqua-500' : 'text-white/55 hover:text-white/60'
                 }`}
               >
                 {quest.pinned ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5" />}
@@ -313,7 +313,7 @@ export function QuestEditor({
                     type="button"
                     onClick={() => setConfirmingDelete(null)}
                     aria-label="Keep quest"
-                    className="p-1.5 text-white/35 transition hover:text-white"
+                    className="flex h-11 w-11 items-center justify-center text-white/55 transition hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -324,7 +324,7 @@ export function QuestEditor({
                   onClick={() => remove(quest.id)}
                   disabled={busy !== null}
                   aria-label={`Delete ${quest.title}`}
-                  className="shrink-0 p-1.5 text-white/25 transition hover:text-pink-500"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-pink-500"
                 >
                   {busy === quest.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

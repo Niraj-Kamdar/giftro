@@ -15,13 +15,13 @@ export const METASQUARE_URL = 'https://metasquare.tech'
 export function SupportLinks({ className = '' }: { className?: string }) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-data text-[10px] tracking-[0.18em] text-white/25 ${className}`}
+      className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-data text-[10px] tracking-[0.18em] text-white/55 ${className}`}
     >
       <a
         href={GITHUB_URL}
         target="_blank"
         rel="noreferrer noopener"
-        className="flex items-center gap-1.5 transition hover:text-white/60"
+        className="flex min-h-11 items-center gap-1.5 transition hover:text-white/60"
       >
         <Github className="h-3 w-3" />
         STAR ON GITHUB
@@ -36,7 +36,7 @@ export function SupportLinks({ className = '' }: { className?: string }) {
           href={METASQUARE_URL}
           target="_blank"
           rel="noreferrer noopener"
-          className="text-white/40 transition hover:text-white/70"
+          className="inline-flex min-h-11 items-center text-white/55 transition hover:text-white/70"
         >
           METASQUARE LABS
         </a>

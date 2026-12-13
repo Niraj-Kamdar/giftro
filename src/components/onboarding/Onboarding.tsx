@@ -276,12 +276,12 @@ function OnboardingForm() {
       </div>
 
       <header className="relative z-10 border-b border-white/8">
-        <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3">
-          <a href="/">
+        <div className="mx-auto flex max-w-4xl items-center gap-4 px-3 py-2 sm:px-4">
+          <a href="/" className="flex min-h-11 items-center">
             <Wordmark />
           </a>
           <span className="hidden h-4 w-px bg-white/15 sm:block" />
-          <span className="hidden font-data text-[10px] tracking-[0.24em] text-white/40 sm:block">
+          <span className="hidden font-data text-[10px] tracking-[0.24em] text-white/55 sm:block">
             NEW GIFTRO
           </span>
         </div>

@@ -93,6 +93,22 @@
     inset 0 0 0 4px #04040a !important;
 }
 
+/*
+ * Touch targets: 44px is the floor for anything a thumb has to hit, and it is
+ * the box, not the glyph inside it. Height covers every control; icon-only
+ * buttons add the width themselves (`min-w-11`). Inline text links are left
+ * alone on purpose — growing every link in a paragraph would wreck the line
+ * and is not what the target-size rule is about.
+ */
+button,
+[role='button'],
+input:not([type='hidden']),
+select,
+textarea,
+summary {
+  min-height: 44px;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -135,9 +151,10 @@ body {
   }
 
   /* The entrance animation starts at opacity 0; removing it must not leave
-     the panel invisible. */
+     the panel invisible. `!important` because the rule it overrides is a
+     normal declaration in sheet.css, which loads after this file. */
   .rise {
-    opacity: 1;
+    opacity: 1 !important;
     animation: none !important;
   }
 }

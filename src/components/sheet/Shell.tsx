@@ -54,8 +54,8 @@ export function Shell({
       </div>
 
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05050b]/75 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3">
-          <a href="/" className="shrink-0">
+        <div className="mx-auto flex max-w-[1400px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
+          <a href="/" className="flex min-h-11 shrink-0 items-center">
             <Wordmark />
           </a>
           <span className="hidden h-4 w-px shrink-0 bg-white/15 md:block" />
@@ -83,7 +83,7 @@ export function Shell({
             {editHref && (
               <a
                 href={editHref}
-                className="cut-sm slab flex items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 hover:text-white"
+                className="cut-sm slab flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 hover:text-white"
               >
                 <Pencil className="h-3 w-3" />
                 <span className="hidden lg:inline">EDIT GIFTRO</span>
@@ -132,9 +132,9 @@ export function Shell({
         <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-12">{children}</div>
 
         <footer className="mt-6 flex flex-col items-center gap-3 pb-10">
-          <div className="flex items-center gap-2 font-data text-[10px] tracking-[0.24em] text-white/25">
+          <div className="flex items-center gap-2 font-data text-[10px] tracking-[0.24em] text-white/55">
             <Terminal className="h-3 w-3" />
-            <a href="/" className="transition hover:text-white/50">
+            <a href="/" className="inline-flex min-h-11 items-center transition hover:text-white/50">
               FORGED WITH GIFTRO
             </a>
           </div>

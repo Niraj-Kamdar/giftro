@@ -93,7 +93,7 @@ export function IdentityBlock({
             {joined && <Chip>SINCE {joined}</Chip>}
           </div>
 
-          <h1 className="glitch font-display text-4xl leading-none font-bold tracking-tight text-white md:text-6xl">
+          <h1 className="glitch font-display text-4xl leading-none font-bold tracking-tight break-words text-white md:text-6xl">
             <Scramble text={profile.displayName} />
           </h1>
 

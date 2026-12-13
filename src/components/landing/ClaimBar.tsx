@@ -45,7 +45,7 @@ export function ClaimBar() {
             placeholder="your-handle"
             maxLength={HANDLE_MAX_LENGTH}
             aria-label="Choose your handle"
-            className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white placeholder-white/25 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_#9b5de5]"
+            className="cut-sm w-full min-w-0 border border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_#9b5de5]"
           />
         </div>
         <button

@@ -68,11 +68,12 @@ function RouteTab({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1 font-display text-[10px] tracking-[0.2em] transition ${
+      className={`flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 py-1 font-display text-[10px] tracking-[0.2em] transition ${
         active
           ? 'bg-aqua-500/15 text-aqua-500'
-          : 'text-white/40 hover:bg-white/5 hover:text-white/70'
+          : 'text-white/55 hover:bg-white/5 hover:text-white/70'
       }`}
     >
       {icon}

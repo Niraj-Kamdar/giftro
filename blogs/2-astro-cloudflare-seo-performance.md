@@ -1,6 +1,9 @@
 ---
 title: How We Built a Profile Sheet That Runs on the Edge—and Actually Gets Indexed
 description: Why Astro's per-route rendering strategy and Cloudflare's colocated D1 made it possible to be fast, indexable, and correctly unfurled on Discord and X all at once.
+date: 2026-08-25
+author: Niraj Kamdar
+tags: [astro, cloudflare, seo, performance]
 ---
 
 # How We Built a Profile Sheet That Runs on the Edge—and Actually Gets Indexed

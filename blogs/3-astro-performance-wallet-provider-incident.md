@@ -1,6 +1,9 @@
 ---
 title: "The Bug That Looked Like Nothing Was Wrong: A 2.9MB Lesson in React.lazy"
 description: How a client:only page shipped a 2.9MB wallet stack with zero errors, zero warnings, and every chunk 200ing—and why React.lazy means unreachable, not deferred.
+date: 2026-08-25
+author: Niraj Kamdar
+tags: [astro, performance, react, bundling]
 ---
 
 # The Bug That Looked Like Nothing Was Wrong: A 2.9MB Lesson in React.lazy

@@ -1,6 +1,9 @@
 ---
 title: "I Built a GIF Generator That Renders 60 Frames Without a Single setTimeout — Here's How"
 description: A three-stage architecture that separates what an animation does from when it happens, so the pipeline is testable, previewable, and exportable without a timer in sight.
+date: 2026-08-25
+author: Niraj Kamdar
+tags: [animation, canvas, gif, architecture]
 ---
 
 # I Built a GIF Generator That Renders 60 Frames Without a Single setTimeout — Here's How

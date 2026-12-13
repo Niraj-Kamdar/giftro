@@ -1,6 +1,9 @@
 ---
 title: We Mint NFTs on Solana and Our Server Has Never Held a Private Key — Here's the Trick
 description: A quote-sign-verify-record flow where the user's own wallet signs the mint, the server never holds a key, and every soulbound claim is checked against the chain instead of trusted.
+date: 2026-08-25
+author: Niraj Kamdar
+tags: [solana, web3, minting, metaplex]
 ---
 
 # We Mint NFTs on Solana and Our Server Has Never Held a Private Key — Here's the Trick

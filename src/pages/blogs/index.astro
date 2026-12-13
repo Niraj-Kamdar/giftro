@@ -8,17 +8,35 @@ import { getCollection, type CollectionEntry } from 'astro:content'
 import Base from '../../layouts/Base.astro'
 import SiteHeader from '../../components/SiteHeader.astro'
 import { listBlogPostStates } from '../../lib/db/blogPost'
+import {
+  POSTS_PER_PAGE,
+  filterPublished,
+  formatPostDate,
+  paginate,
+  readingTimeMinutes,
+  sortPostsByDate,
+} from '../../lib/blog/posts'
 
 const states = await listBlogPostStates(env.DB)
-const publishedSlugs = new Set(states.filter((s) => s.published).map((s) => s.slug))
 
 const entries: CollectionEntry<'blog'>[] = await getCollection('blog')
-const posts = entries
-  .filter((post) => publishedSlugs.has(post.id))
-  .sort((a, b) => a.id.localeCompare(b.id))
+// Published first, then newest. D1 is the only source of truth for what is
+// public, and the dated sort is what stops `10-...` landing before `2-...`.
+const posts = sortPostsByDate(filterPublished(entries, states))
+
+const requestedPage = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10)
+const current = paginate(posts, Number.isNaN(requestedPage) ? 1 : requestedPage, POSTS_PER_PAGE)
+const pageHref = (page: number) => (page <= 1 ? '/blogs' : `/blogs?page=${page}`)
 ---
 
-<Base title="Blogs — Giftro" description="Notes on building Giftro: rendering, performance incidents, and how the minting flow works." canonical="/blogs">
+<Base
+  title="Blogs — Giftro"
+  description="Notes on building Giftro: rendering, performance incidents, and how the minting flow works."
+  canonical={current.page > 1 ? `/blogs?page=${current.page}` : '/blogs'}
+>
+  <link slot="head" rel="alternate" type="application/rss+xml" title="Giftro Blog RSS" href="/blogs/rss.xml" />
+  <link slot="head" rel="alternate" type="application/feed+json" title="Giftro Blog JSON Feed" href="/blogs/feed.json" />
+
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
     <div class="pointer-events-none fixed inset-0 z-0">
       <div class="deco-grid absolute inset-0"></div>
@@ -35,19 +53,50 @@ const posts = entries
       </span>
       <h1 class="mt-4 font-display text-3xl font-bold tracking-tight text-white md:text-4xl">Blogs</h1>
 
+      {posts.length === 0 && (
+        <p class="mt-10 text-sm text-white/45">No posts published yet.</p>
+      )}
+
       <ul class="mt-10 flex flex-col gap-4">
-        {posts.map((post) => (
+        {current.items.map((post) => (
           <li class="slab cut relative overflow-hidden p-5" style="--accent: #9b5de5">
             <div class="edge cut pointer-events-none absolute inset-0 -z-10 opacity-60"></div>
-            <a href={`/blogs/${post.id}`} class="group">
+            <a href={`/blogs/${post.id}`} class="group block">
               <h2 class="font-display text-lg font-semibold tracking-tight text-white group-hover:text-lavender-500">
                 {post.data.title}
               </h2>
               <p class="mt-2 text-sm leading-relaxed text-white/60">{post.data.description}</p>
+              <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-[9px] tracking-[0.18em] text-white/35">
+                <time datetime={post.data.date.toISOString()}>{formatPostDate(post.data.date)}</time>
+                <span aria-hidden="true">·</span>
+                <span>{readingTimeMinutes(post.body)} MIN READ</span>
+                {post.data.tags.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{post.data.tags.join(' / ')}</span>
+                  </>
+                )}
+              </div>
             </a>
           </li>
         ))}
       </ul>
+
+      {current.totalPages > 1 && (
+        <nav class="mt-10 flex items-center justify-between gap-4 font-display text-[10px] tracking-[0.2em]" aria-label="Blog pages">
+          {current.hasPrev ? (
+            <a href={pageHref(current.page - 1)} class="text-white/50 hover:text-aqua-500">&larr; NEWER</a>
+          ) : (
+            <span class="text-white/15">&larr; NEWER</span>
+          )}
+          <span class="text-white/35">PAGE {current.page} / {current.totalPages}</span>
+          {current.hasNext ? (
+            <a href={pageHref(current.page + 1)} class="text-white/50 hover:text-aqua-500">OLDER &rarr;</a>
+          ) : (
+            <span class="text-white/15">OLDER &rarr;</span>
+          )}
+        </nav>
+      )}
     </main>
   </div>
 </Base>

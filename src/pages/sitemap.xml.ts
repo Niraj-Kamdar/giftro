@@ -1,24 +1,26 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
+import { getCollection } from 'astro:content'
 import { listHandlesForSitemap } from '../lib/db/profile'
+import { listBlogPostStates } from '../lib/db/blogPost'
+import { filterPublished } from '../lib/blog/posts'
+import { buildSitemapUrls, type SitemapPost } from '../lib/blog/sitemap'
 
 export const prerender = false
 
-const escape = (value: string) =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
 export const GET: APIRoute = async () => {
-  const entries = await listHandlesForSitemap(env.DB)
+  const [entries, states, collection] = await Promise.all([
+    listHandlesForSitemap(env.DB),
+    listBlogPostStates(env.DB),
+    // `astro:content`'s fallback declarations hand plain modules `any`, so
+    // narrow once at the boundary.
+    getCollection('blog') as Promise<SitemapPost[]>,
+  ])
+  // Drafts are excluded here, not just hidden from the pages: a sitemap that
+  // lists an unpublished post advertises a 404.
+  const posts = filterPublished(collection, states)
 
-  const urls = [
-    '  <url><loc>https://giftro.fun/</loc></url>',
-    '  <url><loc>https://giftro.fun/orgs</loc></url>',
-    ...entries.map(
-      (entry) =>
-        `  <url><loc>https://giftro.fun/${escape(entry.handle)}</loc>` +
-        `<lastmod>${entry.updatedAt.slice(0, 10)}</lastmod></url>`,
-    ),
-  ].join('\n')
+  const urls = buildSitemapUrls(entries, posts).join('\n')
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`

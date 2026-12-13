@@ -8,7 +8,7 @@
 // import in a chunk of its own: it is only requested when the PROFILES tab
 // first renders, and Suspense covers the moment the chunk is in flight.
 
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BlogPosts } from './BlogPosts'
 import { OrgQueue } from './OrgQueue'
 import { StatsOverview } from './StatsOverview'
@@ -49,8 +49,58 @@ const TABS: readonly Tab[] = [
   'AUDIT',
 ]
 
+/**
+ * The tab's URL spelling. The hash, not a query parameter, because the admin
+ * page is behind Cloudflare Access: a fragment is never sent to the server, so
+ * it changes nothing about the request the gate inspects, and back/forward
+ * work for free through the browser's own hash history.
+ */
+const TAB_SLUGS: Record<Tab, string> = {
+  'ORG QUEUE': 'org-queue',
+  PROFILES: 'profiles',
+  OVERVIEW: 'overview',
+  BLOGS: 'blogs',
+  ORGS: 'orgs',
+  MODERATION: 'moderation',
+  TRUST: 'trust',
+  DISPUTES: 'disputes',
+  VOUCH: 'vouch',
+  AUDIT: 'audit',
+}
+
+/** `#overview` → OVERVIEW; unknown or empty → null (the default tab). */
+function tabFromHash(hash: string): Tab | null {
+  const slug = hash.replace(/^#/, '').toLowerCase()
+  return TABS.find((tab) => TAB_SLUGS[tab] === slug) ?? null
+}
+
+/** client:only, but keep the guard so a stray SSR render still returns the default. */
+function tabFromLocation(): Tab {
+  if (typeof window === 'undefined') return TABS[0]
+  return tabFromHash(window.location.hash) ?? TABS[0]
+}
+
 export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
-  const [tab, setTab] = useState<Tab>('ORG QUEUE')
+  const [tab, setTab] = useState<Tab>(tabFromLocation)
+
+  // Back/forward and a hand-edited hash both land here; the click handler sets
+  // the state first so the tab switches without waiting for the event.
+  // pushState entries fire popstate, a typed hash fires hashchange, so both.
+  useEffect(() => {
+    const sync = () => setTab(tabFromLocation())
+    window.addEventListener('hashchange', sync)
+    window.addEventListener('popstate', sync)
+    return () => {
+      window.removeEventListener('hashchange', sync)
+      window.removeEventListener('popstate', sync)
+    }
+  }, [])
+
+  const select = (option: Tab) => {
+    setTab(option)
+    const hash = `#${TAB_SLUGS[option]}`
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash)
+  }
 
   return (
     <div className="space-y-6">
@@ -59,7 +109,7 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
           <button
             key={option}
             type="button"
-            onClick={() => setTab(option)}
+            onClick={() => select(option)}
             aria-pressed={tab === option}
             className={`cut-sm border px-3 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
               tab === option

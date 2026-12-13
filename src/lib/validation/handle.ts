@@ -30,7 +30,7 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'giftro', "org", 'www', 'admin', 'root', 'support', 'help', 'status', 'docs',
   'blog', 'about', 'terms', 'privacy', 'security', 'legal', 'contact',
   'static', 'assets', 'public', '_astro', 'favicon', 'og', 'robots',
-  'sitemap', 'cdn', 'img', 'images',
+  'sitemap', 'cdn', 'img', 'images', 'methodology',
 ])
 
 export type HandleRejection =

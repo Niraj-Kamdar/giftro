@@ -27,8 +27,9 @@ bun run build          # production build
 ```
 
 Local development needs no Cloudflare account: D1 runs in miniflare, and
-`.env` / `.dev.vars` supply the rest. `bun run db:migrate` applies the
-migrations to the local database.
+`.env` / `.dev.vars` supply the rest (copy the variable names from
+`.env.example`). `bun run db:migrate` applies the migrations to the local
+database.
 
 ## Docs
 

@@ -55,6 +55,22 @@ export function BannerPanel({
           />
         </div>
 
+        {/* The live canvas above is a preview; this is the artifact that was
+            actually rendered and stored, so it is what a README will show. */}
+        {bannerUrl && (
+          <figure className="mx-auto mt-3 w-full" style={{ maxWidth: width + 16 }}>
+            <img
+              src={bannerUrl}
+              alt={`Saved banner for ${config.name || 'this profile'}`}
+              className="cut-sm w-full border border-white/10"
+              loading="lazy"
+            />
+            <figcaption className="mt-1 font-data text-[9px] tracking-[0.2em] text-white/55">
+              SAVED · GIF
+            </figcaption>
+          </figure>
+        )}
+
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <GhostButton onClick={isPlaying ? pause : play} accent={accent}>
             {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}

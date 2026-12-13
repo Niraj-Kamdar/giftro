@@ -162,8 +162,9 @@ export type AuraBreakdown = {
 
 /**
  * One list of every source, so the sheet panel and the methodology page cannot
- * disagree about what counts. Vouches are present and not live: the vouch
- * cycle is a later phase, and saying so is more honest than omitting the row.
+ * disagree about what counts. Vouches are the one source the caller may not
+ * have loaded: this breakdown marks the row not-live by default, and
+ * `AuraPanel` overrides it with the ledger sum when the sheet passes one.
  */
 export function auraBreakdown(input: {
   baseAura?: number

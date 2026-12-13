@@ -52,10 +52,12 @@ const badges = Object.entries(BADGE_AURA)
         <div class="section">
           <h2>The number</h2>
           <p>
-            Aura is the sum of three live sources: <strong>base</strong> from verified
-            linked accounts, <strong>quests</strong> you posted, and <strong>badges</strong>
-            orgs issued you. Vouches are designed but <strong>not live yet</strong>, so they
-            contribute nothing today.
+            Aura is the sum of four sources: <strong>base</strong> from verified
+            linked accounts, <strong>quests</strong> you posted, <strong>badges</strong>
+            orgs issued you, and <strong>vouches</strong> from resolved vouch cycles.
+            Vouching runs on a cycle cadence: an admin opens a cycle, profiles spend
+            VOTEs on each other, and the deltas are committed atomically. There is no
+            automatic schedule yet, and buying VOTEs is not wired to a payment.
           </p>
           <p>
             Levels are flat: every <strong>{XP_PER_LEVEL.toLocaleString()}</strong> Aura is
@@ -156,12 +158,18 @@ const badges = Object.entries(BADGE_AURA)
         </div>
 
         <div class="section">
-          <h2>Vouches · not live</h2>
+          <h2>Vouches</h2>
           <p>
-            The design (see the vouch cycle in the roadmap) lets profiles spend votes on
-            other profiles, with the outcome clipped per cycle. It is not implemented, so
-            the sheet shows the row as <strong>NOT LIVE</strong> rather than a zero that
-            would read as "you have no vouches".
+            Every cycle, a profile receives VOTEs worth roughly 10% of its Aura, spendable
+            only on other profiles. Net votes move the target's Aura, clipped tighter on
+            the way up than on the way down so one cycle cannot pump or wipe a sheet.
+            Voters are scored too: backing a target whose outcome moved the way you voted
+            helps you, and the reverse costs you.
+          </p>
+          <p>
+            Cycles are opened and resolved by an admin today, not on a timer. Aura from
+            purchases vests instead of applying instantly, and buying VOTEs is not wired
+            to a payment yet - the records and quotes exist, the payment does not.
           </p>
         </div>
 

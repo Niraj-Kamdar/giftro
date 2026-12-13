@@ -12,6 +12,7 @@ export const GET: APIRoute = async () => {
 
   const urls = [
     '  <url><loc>https://giftro.fun/</loc></url>',
+    '  <url><loc>https://giftro.fun/orgs</loc></url>',
     ...entries.map(
       (entry) =>
         `  <url><loc>https://giftro.fun/${escape(entry.handle)}</loc>` +

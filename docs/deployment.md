@@ -785,3 +785,100 @@ empty again: the `AFTER DELETE` trigger does its half of the sync.
    `cosmic-text` + `tiny-skia`, compare the output against today's PNG, and
    replace `/api/og/:handle.png` only if it looks right. Not urgent; headroom
    is 1067 of 3072 KiB.
+
+---
+
+## 8. Monitoring and uptime
+
+**Status: partial.** The repo now carries an external probe; it does not carry
+paging, error tracking or a status page.
+
+`.github/workflows/uptime.yml` runs every 15 minutes (and on demand) from
+GitHub's runners and probes the deployed surfaces:
+
+| Surface | Expected | A failure means |
+|---|---|---|
+| `/` | 200 | the site is not serving |
+| `/api/search?q=giftro` | 200 | D1 or the API is down |
+| `/api/auth/session` | **401** | 401 is the healthy answer: the API is up and the gate works |
+| `/api/mint/quote` | 200 | minting is unavailable (price feed or config) |
+
+A failed scheduled run shows up in GitHub's normal workflow notifications for
+the repository. That is the alerting: there is no pager, no on-call rotation
+and no status page. Two other limits are worth knowing: scheduled workflows
+only run from the default branch, and GitHub can delay a schedule under load,
+so 15 minutes is intent rather than a guarantee.
+
+What is **not** configured here:
+
+- **Workers observability.** `wrangler.jsonc` does not enable it today. It is
+  one block (and, per §1.3, a rebuild before deploying):
+
+  ```jsonc
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+  ```
+
+  That turns on Workers Logs in the dashboard; `wrangler tail` works without
+  it. Alerting on those metrics is a Cloudflare Notifications setting in the
+  dashboard, not something a file in this repo can provision.
+- **An external monitor with paging** (Cloudflare Health Checks, or any
+  hosted uptime service) pointed at `/` and `/api/search`, with a real alert
+  destination. Whoever provisions it should also add the check id to this
+  document.
+- **A status page** (F-113, X-170).
+
+## 9. Backup and restore
+
+Take a backup before any remote migration or manual write. The script is
+`scripts/backup-d1.mjs`:
+
+```bash
+bun scripts/backup-d1.mjs                  # remote giftro -> backups/<timestamp>.sql
+bun scripts/backup-d1.mjs --local          # this machine's miniflare D1
+bun scripts/backup-d1.mjs --out /tmp/x.sql
+bun scripts/backup-d1.mjs --full           # one plain wrangler export
+```
+
+It refuses to overwrite an existing file and prints the byte size and sha256,
+so a restore can prove it got the same file.
+
+**Why not just `wrangler d1 export`:** this database has FTS5 virtual tables
+(`profile_fts`, `quest_fts`, …), and the exporter refuses to dump a database
+containing them -- *"cannot export databases with Virtual Tables (fts5)"* --
+even with `--no-data`. So the default asks D1 for its real tables, skips the
+virtual ones and their shadow tables, and exports the rest data-only with
+`--no-schema --table …` in one call. The schema is not lost: it lives in
+`migrations/`, and the dump's header records the latest migration applied. The
+header also clears any table a migration seeds (today `blog_post`), because a
+restore applies migrations first and a plain INSERT would hit a UNIQUE
+constraint. `--full` keeps the plain export for a database without virtual
+tables.
+
+**Restore.** Destructive; read the whole command before running it.
+
+1. For a recent mistake, prefer Time Travel (remote only, 30 days):
+
+   ```bash
+   bunx wrangler d1 time-travel info giftro
+   bunx wrangler d1 time-travel restore giftro --timestamp <unix-seconds>
+   ```
+
+   A restore is itself a write: note the bookmark it prints.
+
+2. A full logical restore into a fresh or healthy database:
+
+   ```bash
+   bunx wrangler d1 migrations apply giftro --remote
+   bunx wrangler d1 execute giftro --remote --file=backups/<file>.sql --yes
+   # The FTS index is maintained by triggers on import; this proves it agrees:
+   bunx wrangler d1 execute giftro --remote \
+     --command "INSERT INTO profile_fts(profile_fts) VALUES('integrity-check')"
+   ```
+
+3. Verify before walking away: row counts against the source
+   (`SELECT count(*) FROM profile`), a known handle resolves, and the site
+   renders it. A backup that has never been restored is a hope.
+
+The same commands take `--local` for the dev database. Keep backups off the
+machine that holds the only copy of the database.
+

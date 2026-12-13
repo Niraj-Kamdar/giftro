@@ -38,8 +38,11 @@ export function extensionFor(mime: UploadMime): string {
   return EXTENSIONS[mime]
 }
 
-/** What an uploaded file is for. `og` is reserved for a pre-rendered share card. */
-export const UPLOAD_KINDS = ['banner', 'og'] as const
+/**
+ * What an uploaded file is for. `og` is reserved for a pre-rendered share card,
+ * `avatar` for the portrait on the sheet.
+ */
+export const UPLOAD_KINDS = ['banner', 'og', 'avatar'] as const
 export type UploadKind = (typeof UPLOAD_KINDS)[number]
 
 function startsWith(bytes: Uint8Array, signature: readonly number[]): boolean {

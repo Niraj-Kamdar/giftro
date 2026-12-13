@@ -2,25 +2,38 @@
 // disagree about what a profile is made of.
 
 import { useState } from 'react'
-import { MarkIcon, Pencil, Pin, Plus, X } from '../icons'
+import { ImagePlus, MarkIcon, Pencil, Pin, Plus, Trash2, X } from '../icons'
 import { COMMS, commMark } from '../../lib/comms'
 import { MAX_PINNED_COMMS } from '../../lib/validation/profile'
 import type { IdentityDraft } from './draft'
 import { Field, TextArea, TextInput } from './controls'
+import { Avatar } from '../sheet/avatar'
 
 const PRESET_LABELS = new Set(COMMS.map((spec) => spec.label))
+
+/** What the identity form needs to show and upload the portrait. */
+export type AvatarUpload = {
+  url: string | null
+  seed: number
+  /** The profile the bytes are stored under. Only an existing profile can upload. */
+  handle: string
+  onChange: (url: string | null) => void
+}
 
 export function IdentityForm({
   draft,
   onChange,
   errors,
   kindLabel,
+  avatar,
 }: {
   draft: IdentityDraft
   onChange: (draft: IdentityDraft) => void
   errors: Record<string, string>
   /** 'you' or 'this org' — the copy differs, the fields do not. */
   kindLabel: string
+  /** Omitted during onboarding: there is no profile to store the bytes against yet. */
+  avatar?: AvatarUpload
 }) {
   // The rows are the whole list by default — fill or skip. Custom mode is for
   // the two things that list cannot express: dropping a network you never want
@@ -56,6 +69,8 @@ export function IdentityForm({
 
   return (
     <div className="space-y-5">
+      {avatar && <AvatarField avatar={avatar} />}
+
       <Field label="DISPLAY NAME" error={errors.displayName}>
         <TextInput
           value={draft.displayName}
@@ -226,6 +241,106 @@ export function IdentityForm({
             <Plus className="h-3 w-3" /> ADD NETWORK
           </button>
         )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The portrait: a preview, an upload, and a way back to the seeded glyph.
+ *
+ * The bytes go through the same owner-gated upload endpoint the banner uses,
+ * with `kind=avatar`; this only decides which file and what to do with the URL
+ * it returns. Nothing is persisted here — the editor holds it in the appearance
+ * draft and its SAVE writes the column, so cancelling the tab leaves the old
+ * portrait alone.
+ */
+function AvatarField({ avatar }: { avatar: AvatarUpload }) {
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState('')
+
+  const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    // Cleared immediately so choosing the same file twice still fires.
+    event.target.value = ''
+    if (!file) return
+
+    setUploading(true)
+    setError('')
+
+    try {
+      const body = new FormData()
+      body.set('handle', avatar.handle)
+      body.set('kind', 'avatar')
+      body.set('file', file)
+
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body,
+        credentials: 'same-origin',
+      })
+      const payload = (await response.json().catch(() => null)) as {
+        url?: string
+        error?: { message?: string }
+      } | null
+
+      if (!response.ok || !payload?.url) {
+        throw new Error(payload?.error?.message ?? 'Upload failed. Try a smaller image.')
+      }
+      avatar.onChange(payload.url)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-3">
+      <Avatar seed={avatar.seed} level={0} pct={0} size="h-20 w-20" label={null} src={avatar.url} />
+
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 font-display text-[10px] tracking-[0.2em] text-white/55">
+          PORTRAIT
+          <span className="ml-2 font-data tracking-normal text-white/55">optional</span>
+        </div>
+        <p className="font-data text-[10px] leading-relaxed text-white/55">
+          PNG, JPG, GIF or WEBP up to 2 MB. Without one, the sheet draws a glyph from
+          your handle.
+        </p>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label
+            className={`cut-sm flex min-h-11 items-center gap-1.5 border px-3 font-display text-[9px] tracking-[0.18em] transition ${
+              uploading
+                ? 'cursor-wait border-white/10 bg-black/30 text-white/40'
+                : 'cursor-pointer border-lavender-500/35 bg-lavender-500/8 text-lavender-500 hover:bg-lavender-500/15'
+            }`}
+          >
+            <ImagePlus className="h-3 w-3" />
+            {uploading ? 'UPLOADING…' : avatar.url ? 'REPLACE' : 'UPLOAD'}
+            <input
+              type="file"
+              accept="image/gif,image/png,image/jpeg,image/webp"
+              onChange={upload}
+              disabled={uploading}
+              className="sr-only"
+            />
+          </label>
+
+          {avatar.url && (
+            <button
+              type="button"
+              onClick={() => avatar.onChange(null)}
+              disabled={uploading}
+              className="cut-sm flex min-h-11 items-center gap-1.5 border border-white/10 bg-black/30 px-3 font-display text-[9px] tracking-[0.18em] text-white/55 transition hover:text-pink-500 disabled:opacity-40"
+            >
+              <Trash2 className="h-3 w-3" /> REMOVE
+            </button>
+          )}
+        </div>
+
+        {error && <p className="mt-1.5 font-data text-[10px] text-pink-500">{error}</p>}
       </div>
     </div>
   )

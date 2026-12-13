@@ -14,7 +14,7 @@ import {
   WalletGateMismatch,
   WalletGateSignIn,
 } from '../auth/WalletGate'
-import { ArrowLeft, Check, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
+import { ArrowLeft, Check, ImagePlus, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
@@ -23,21 +23,36 @@ import { cardFromProfile } from '../../lib/card/render'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
+import { avatarSeed } from '../../lib/sheet/view'
+import {
+  appearanceForSave,
+  LAYOUTS,
+  resolveAppearance,
+  SHEET_THEMES,
+  sheetTheme,
+  TYPE_SCALES,
+  type Appearance,
+  type LayoutId,
+  type ThemeId,
+  type TypeScale,
+} from '../../lib/sheet/appearance'
 import { CardPreview } from '../sheet/CardExport'
+import { Sheet } from '../sheet/Sheet'
 import type { AnimationConfig } from '../../lib/types'
 import { BannerForm } from '../forms/BannerForm'
-import { FormError, PrimaryButton } from '../forms/controls'
+import { Choice, ColorField, Field, FormError, PrimaryButton } from '../forms/controls'
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
 import { MintCallout } from '../mint/MintLauncher'
 import { AnalyticsPanel } from './AnalyticsPanel'
 import { QuestEditor } from './QuestEditor'
 
-type Tab = 'identity' | 'banner' | 'quests' | 'analytics'
+type Tab = 'identity' | 'banner' | 'appearance' | 'quests' | 'analytics'
 
 const TABS: readonly { id: Tab; label: string; icon: typeof User }[] = [
   { id: 'identity', label: 'IDENTITY', icon: User },
   { id: 'banner', label: 'BANNER', icon: Sparkles },
+  { id: 'appearance', label: 'APPEARANCE', icon: ImagePlus },
   { id: 'quests', label: 'QUESTS', icon: ScrollText },
   { id: 'analytics', label: 'ANALYTICS', icon: TrendingUp },
 ]
@@ -75,6 +90,13 @@ function EditorForm({
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [profile, setProfile] = useState(initialProfile)
   const [quests, setQuests] = useState(initialQuests)
+
+  // One draft for the whole appearance blob: the identity tab writes the
+  // avatar into it, the appearance tab writes everything else, and either
+  // SAVE persists the lot.
+  const [appearance, setAppearance] = useState<Appearance>(() =>
+    resolveAppearance(initialProfile.appearance),
+  )
 
   const [identity, setIdentity] = useState<IdentityDraft>({
     displayName: profile.displayName,
@@ -269,12 +291,24 @@ function EditorForm({
                   onChange={updateIdentity}
                   errors={fieldErrors}
                   kindLabel={profile.kind === 'ORG' ? 'this org' : 'you'}
+                  avatar={{
+                    url: appearance.avatarUrl,
+                    seed: avatarSeed(profile),
+                    handle: profile.handle,
+                    onChange: (avatarUrl) =>
+                      setAppearance((current) => ({ ...current, avatarUrl })),
+                  }}
                 />
                 <SaveRow
                   saving={saving}
                   saved={saved}
                   error={error}
-                  onSave={() => saveProfile(identityForSave(identity))}
+                  onSave={() =>
+                    saveProfile({
+                      ...identityForSave(identity),
+                      appearance: appearanceForSave(appearance),
+                    })
+                  }
                 />
               </div>
 
@@ -308,6 +342,29 @@ function EditorForm({
                 />
               }
             />
+          </section>
+        )}
+
+        {tab === 'appearance' && (
+          <section>
+            <Heading>APPEARANCE</Heading>
+            <div className="grid gap-7 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
+              <div>
+                <AppearanceForm appearance={appearance} onChange={setAppearance} />
+                <SaveRow
+                  saving={saving}
+                  saved={saved}
+                  error={error}
+                  onSave={() => saveProfile({ appearance: appearanceForSave(appearance) })}
+                />
+              </div>
+
+              {/* The real Sheet, not a mock of it: same composition, same
+                  resolver, no site chrome. What you see here is the page. */}
+              <div className="lg:sticky lg:top-24">
+                <SheetPreview profile={profile} quests={quests} appearance={appearance} />
+              </div>
+            </div>
           </section>
         )}
 
@@ -378,6 +435,147 @@ function SaveRow({
             <Check className="h-3.5 w-3.5" /> saved
           </span>
         )}
+      </div>
+    </div>
+  )
+}
+
+/* ── Appearance tab ─────────────────────────────────────────────────────── */
+
+const ACCENT_PRESETS = [
+  { name: 'Aqua', value: '#00f5d4' },
+  { name: 'Sky', value: '#00bbf9' },
+  { name: 'Lavender', value: '#9b5de5' },
+  { name: 'Pink', value: '#f15bb5' },
+  { name: 'Banana', value: '#fee440' },
+  { name: 'Steel', value: '#8ea0c0' },
+] as const
+
+const LAYOUT_LABELS: Record<LayoutId, string> = {
+  standard: 'STANDARD',
+  compact: 'COMPACT',
+  showcase: 'SHOWCASE FIRST',
+}
+
+const TYPE_LABELS: Record<TypeScale, string> = {
+  compact: 'COMPACT',
+  normal: 'NORMAL',
+  large: 'LARGE',
+}
+
+function Legend({ children }: { children: string }) {
+  return (
+    <div className="mb-2 font-display text-[10px] tracking-[0.2em] text-white/55">{children}</div>
+  )
+}
+
+/**
+ * The four display knobs. Everything here is a closed set or a colour, so the
+ * stored blob stays something a reader can fully validate: no font names, no
+ * free-form CSS, no sizes beyond the three-step scale.
+ */
+function AppearanceForm({
+  appearance,
+  onChange,
+}: {
+  appearance: Appearance
+  onChange: (next: Appearance) => void
+}) {
+  const theme = sheetTheme(appearance.theme)
+
+  return (
+    <div className="space-y-6">
+      <fieldset>
+        <Legend>THEME</Legend>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {SHEET_THEMES.map((entry) => {
+            const active = entry.id === appearance.theme
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChange({ ...appearance, theme: entry.id as ThemeId })}
+                className={`cut-sm border p-2 text-left transition ${
+                  active
+                    ? 'border-aqua-500/45 bg-aqua-500/12'
+                    : 'border-white/10 bg-black/30 hover:border-white/25'
+                }`}
+              >
+                <span className="cut-sm flex h-6 overflow-hidden border border-white/10">
+                  {Object.values(entry.accents).map((color) => (
+                    <span key={color} className="flex-1" style={{ background: color }} />
+                  ))}
+                </span>
+                <span className="mt-1.5 block font-display text-[10px] tracking-[0.16em] text-white/80">
+                  {entry.label}
+                </span>
+                <span className="block font-data text-[9px] leading-tight text-white/55">
+                  {entry.blurb}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      <Field label="ACCENT" hint="the primary hue; the theme supplies the rest">
+        <ColorField
+          value={appearance.accent ?? theme.accents.aqua}
+          onChange={(accent) => onChange({ ...appearance, accent })}
+          presets={ACCENT_PRESETS}
+        />
+        <button
+          type="button"
+          onClick={() => onChange({ ...appearance, accent: null })}
+          disabled={appearance.accent === null}
+          className="mt-2 font-data text-[10px] text-white/55 transition enabled:hover:text-white disabled:opacity-40"
+        >
+          ↺ use the theme&rsquo;s accent
+        </button>
+      </Field>
+
+      <Field label="LAYOUT" hint="order and density">
+        <Choice
+          options={LAYOUTS.map((value) => ({ value, label: LAYOUT_LABELS[value] }))}
+          value={appearance.layout}
+          onChange={(layout) => onChange({ ...appearance, layout })}
+          columns={3}
+        />
+      </Field>
+
+      <Field label="TYPE SCALE" hint="applies to the whole sheet">
+        <Choice
+          options={TYPE_SCALES.map((value) => ({ value, label: TYPE_LABELS[value] }))}
+          value={appearance.typography}
+          onChange={(typography) => onChange({ ...appearance, typography })}
+          columns={3}
+        />
+      </Field>
+    </div>
+  )
+}
+
+/** The sheet itself at editor scale, inert so the preview cannot act. */
+function SheetPreview({
+  profile,
+  quests,
+  appearance,
+}: {
+  profile: Profile
+  quests: Quest[]
+  appearance: Appearance
+}) {
+  return (
+    <div className="cut overflow-hidden border border-white/10 bg-black/20">
+      <div className="thin-scroll max-h-[72vh] overflow-y-auto">
+        <div inert aria-hidden className="pointer-events-none select-none">
+          <Sheet
+            profile={{ ...profile, appearance: appearanceForSave(appearance) }}
+            quests={quests}
+            preview
+          />
+        </div>
       </div>
     </div>
   )

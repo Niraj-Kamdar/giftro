@@ -59,6 +59,14 @@ const title = profile ? `${profile.displayName} — Giftro` : `${handle} is uncl
 const description = profile
   ? (profile.bio ?? `${profile.displayName} on Giftro.`)
   : `Nobody has claimed giftro.fun/${handle} yet.`
+
+// oEmbed discovery (F-017): consumers find the widget endpoint from the page
+// itself rather than a hardcoded registry. Built from the request origin so it
+// points at localhost in dev and giftro.fun in production.
+const origin = Astro.url.origin
+const oembedHref = profile
+  ? `${origin}/api/oembed?url=${encodeURIComponent(`${origin}/${profile.handle}`)}`
+  : null
 ---
 
 {
@@ -70,6 +78,14 @@ const description = profile
       canonical={`/${profile.handle}`}
       ogType="profile"
     >
+      <Fragment slot="head">
+        <link
+          rel="alternate"
+          type="application/json+oembed"
+          href={oembedHref!}
+          title={`${profile.displayName} on Giftro`}
+        />
+      </Fragment>
       {/* The analytics beacon reads the handle from here (see the script at the
           bottom): a bundled <script> cannot interpolate server values, and
           `define:vars` would force it inline and un-bundleable. Owner-only

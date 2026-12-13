@@ -19,7 +19,13 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
   // redirects a page returns, so the security headers are applied once rather
   // than per route.
   const response = await handleRequest(request, url, next)
-  return applySecurityHeaders(response, { dev: import.meta.env.DEV, prod: import.meta.env.PROD })
+  return applySecurityHeaders(response, {
+    dev: import.meta.env.DEV,
+    prod: import.meta.env.PROD,
+    // The only per-route header decision is framing for /embed/*; passing the
+    // path keeps that decision here rather than in the embed page.
+    pathname: url.pathname,
+  })
 })
 
 async function handleRequest(

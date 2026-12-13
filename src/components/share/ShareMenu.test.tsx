@@ -57,6 +57,23 @@ describe('ShareMenu', () => {
     expect(await screen.findByText('COPIED FOR DISCORD')).toBeTruthy()
   })
 
+  it('copies an iframe snippet for embedding the sheet', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+
+    render(<ShareMenu url="giftro.fun/niraj" title="Niraj on Giftro" />)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /copy embed/i }))
+
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining('src="https://giftro.fun/embed/niraj"'),
+    )
+    expect(await screen.findByText('EMBED COPIED')).toBeTruthy()
+  })
+
   it('closes on Escape and returns focus to the trigger', () => {
     render(<ShareMenu url="giftro.fun/niraj" />)
     openMenu()

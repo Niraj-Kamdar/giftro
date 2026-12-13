@@ -77,12 +77,68 @@ describe('securityHeaders', () => {
   })
 })
 
+describe('framing for the embed widget', () => {
+  const embed = () => securityHeaders({ dev: false, prod: true, pathname: '/embed/niraj' })
+
+  it('allows framing on /embed/* and drops X-Frame-Options there', () => {
+    const headers = embed()
+    expect(directive(headers['content-security-policy'], 'frame-ancestors')).toBe(
+      'frame-ancestors *',
+    )
+    expect(headers['x-frame-options']).toBeUndefined()
+  })
+
+  it('keeps every other directive identical to the strict policy', () => {
+    const strict = prod()['content-security-policy']
+    const relaxed = embed()['content-security-policy']
+
+    // Only frame-ancestors may differ -- the relaxation must not leak into
+    // script-src, connect-src or anything else.
+    const withoutFraming = (csp: string) =>
+      csp
+        .split(';')
+        .map((part) => part.trim())
+        .filter((part) => !part.startsWith('frame-ancestors'))
+        .join('; ')
+
+    expect(withoutFraming(relaxed)).toBe(withoutFraming(strict))
+  })
+
+  it('never relaxes the sheet, the editor or a lookalike path', () => {
+    for (const pathname of ['/', '/niraj', '/niraj/edit', '/embedding', '/embeds']) {
+      const headers = securityHeaders({ dev: false, prod: true, pathname })
+      expect(directive(headers['content-security-policy'], 'frame-ancestors')).toBe(
+        "frame-ancestors 'none'",
+      )
+      expect(headers['x-frame-options']).toBe('DENY')
+    }
+  })
+})
+
 describe('applySecurityHeaders', () => {
   it('adds the headers to a plain response', () => {
     const response = applySecurityHeaders(new Response('ok'), { dev: false, prod: true })
     expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
     expect(response.headers.get('strict-transport-security')).toContain('max-age=')
+  })
+
+  it('uses the path to relax framing for the embed route only', () => {
+    const embed = applySecurityHeaders(new Response('ok'), {
+      dev: false,
+      prod: true,
+      pathname: '/embed/niraj',
+    })
+    expect(embed.headers.get('content-security-policy')).toContain('frame-ancestors *')
+    expect(embed.headers.get('x-frame-options')).toBeNull()
+
+    const sheet = applySecurityHeaders(new Response('ok'), {
+      dev: false,
+      prod: true,
+      pathname: '/niraj',
+    })
+    expect(sheet.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(sheet.headers.get('x-frame-options')).toBe('DENY')
   })
 
   it('does not overwrite a header the route set itself', () => {

@@ -13,9 +13,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, Copy, MarkIcon, Share2 } from '../icons'
 import { MARKS } from '../../lib/comms'
-import { absoluteUrl, discordSnippet, xIntentUrl } from '../../lib/share'
+import { absoluteUrl, discordSnippet, embedSnippet, xIntentUrl } from '../../lib/share'
 
-type CopyKind = 'link' | 'discord'
+type CopyKind = 'link' | 'discord' | 'embed'
 
 /**
  * Clipboard API with the old selection-based fallback. The fallback is not
@@ -108,7 +108,12 @@ export function ShareMenu({
   )
 
   const copy = async (kind: CopyKind) => {
-    const text = kind === 'link' ? link : discordSnippet(title, url)
+    const text =
+      kind === 'link'
+        ? link
+        : kind === 'discord'
+          ? discordSnippet(title, url)
+          : embedSnippet(url, title)
     if (!(await copyText(text))) return
 
     setCopied(kind)
@@ -204,6 +209,20 @@ export function ShareMenu({
               <Copy className="h-3.5 w-3.5 shrink-0" />
             )}
             {copied === 'discord' ? 'COPIED FOR DISCORD' : 'COPY FOR DISCORD'}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => void copy('embed')}
+            className={ITEM}
+          >
+            {copied === 'embed' ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 shrink-0" />
+            )}
+            {copied === 'embed' ? 'EMBED COPIED' : 'COPY EMBED'}
           </button>
         </div>
       )}

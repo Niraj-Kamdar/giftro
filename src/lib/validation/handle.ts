@@ -19,6 +19,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet',
   'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
   'app', 'random', 'search', 'blog', 'blogs',
+  // /embed/<handle> is the iframe widget (F-017), a real top-level route.
+  'embed',
   // The error pages are real routes too: /404 and /500 are served by
   // 404.astro and 500.astro, so a profile with either handle would never
   // render. Numeric handles are legal otherwise, which is exactly why this

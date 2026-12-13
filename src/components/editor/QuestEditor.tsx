@@ -17,6 +17,7 @@ import { api } from '../../lib/api/client'
 import type { Quest } from '../../lib/db/quest'
 import { questXp, statusLabel } from '../../lib/sheet/view'
 import {
+  MAX_QUEST_TAGS,
   MAX_STACK_ITEMS,
   QUEST_STATUSES,
   QUEST_TYPES,
@@ -40,6 +41,7 @@ type Draft = {
   title: string
   blurb: string
   stack: string
+  tags: string
   link: string
   datedOn: string
   pinned: boolean
@@ -57,6 +59,7 @@ function toDraft(quest: Quest): Draft {
     // Stack is a JSON array in the column but a comma list is what people
     // actually want to type.
     stack: quest.stack.join(', '),
+    tags: (quest.tags ?? []).join(', '),
     link: quest.link ?? '',
     datedOn: quest.datedOn ?? '',
     pinned: quest.pinned,
@@ -70,6 +73,7 @@ function emptyDraft(): Draft {
     title: '',
     blurb: '',
     stack: '',
+    tags: '',
     link: '',
     datedOn: '',
     pinned: true,
@@ -87,6 +91,11 @@ function toBody(draft: Draft) {
       .map((item) => item.trim())
       .filter(Boolean)
       .slice(0, MAX_STACK_ITEMS),
+    tags: draft.tags
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, MAX_QUEST_TAGS),
     link: draft.link.trim() || null,
     datedOn: draft.datedOn || null,
     pinned: draft.pinned,
@@ -409,6 +418,14 @@ function QuestForm({
           value={draft.stack}
           onChange={(value) => set('stack', value)}
           placeholder="React, Canvas, gif.js"
+        />
+      </Field>
+
+      <Field label="TAGS" hint={`skills this touched · max ${MAX_QUEST_TAGS}`}>
+        <TextInput
+          value={draft.tags}
+          onChange={(value) => set('tags', value)}
+          placeholder="Solana, DevRel"
         />
       </Field>
 

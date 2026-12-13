@@ -110,6 +110,7 @@ function OnboardingForm() {
     bio: '',
     joinedOn: new Date().toISOString().slice(0, 10),
     comms: commRows([]),
+    skills: [],
   })
 
   const [banner, setBanner] = useState<AnimationConfig | null>(null)

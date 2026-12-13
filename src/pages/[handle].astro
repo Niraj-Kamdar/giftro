@@ -13,6 +13,8 @@ import { listQuestsByProfileId } from '../lib/db/quest'
 import { listBadgesByProfileId } from '../lib/db/badge'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
 import { ledgerAuraByProfile } from '../lib/db/auraLedger'
+import { findSimilarProfiles } from '../lib/db/discovery'
+import DiscoveryList from '../components/discovery/DiscoveryList.astro'
 import { baseAuraFromAccounts } from '../lib/aura/score'
 import { listLedger } from '../lib/aura/vouchStore'
 import { profileEtag } from '../lib/sheet/view'
@@ -73,6 +75,8 @@ const [quests, badges, linkedAccounts, ledgerAura, ledgerHistory] = profile
 
 const baseAura = baseAuraFromAccounts(linkedAccounts)
 const vouchAura = profile ? (ledgerAura.get(profile.id) ?? 0) : 0
+// F-042: people like this one, with recent profiles as the floor.
+const similar = profile ? await findSimilarProfiles(env.DB, profile.id, 6) : []
 
 // Lookups normalise but do not validate: an unclaimable handle is a 404, not a
 // 400, so the response never reveals which handles are reserved.
@@ -130,6 +134,23 @@ const oembedHref = profile
         auraHistory={ledgerHistory}
         client:load
       />
+
+      {similar.length > 0 && (
+        <section class="relative bg-[#04040a] px-4 pb-16 text-white md:px-6">
+          <div class="mx-auto max-w-3xl">
+            <DiscoveryList
+              title="SIMILAR GIFTROS"
+              blurb="Ranked by shared skills, badges and kind"
+              accent="lavender"
+              entries={similar.map((entry) => ({
+                ...entry,
+                meta: entry.reason === 'recent' ? 'recently active' : entry.reason,
+              }))}
+              empty="Nobody else here yet."
+            />
+          </div>
+        </section>
+      )}
     </Base>
   ) : (
     <Base title={title} description={description} noindex>

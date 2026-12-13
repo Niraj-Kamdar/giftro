@@ -25,6 +25,109 @@ const MAX_BANNER_CONFIG_BYTES = 8_192
 /** Theme, accent, layout, type scale and avatar URL. Far smaller than a banner. */
 const MAX_APPEARANCE_BYTES = 4_096
 
+/* ── Skills (F-036) ────────────────────────────────────────────────────── */
+
+/** More than a dozen reads as a keyword dump, and the sheet has one line. */
+export const MAX_SKILLS = 12
+export const MAX_SKILL_LENGTH = 24
+
+/**
+ * A curated starter taxonomy, grouped only to make the picker scannable. It is
+ * a suggestion list, not a closed set: anything a person types is accepted and
+ * stored as typed, because a taxonomy that refuses "ZK" or "Anchor" the week
+ * before they matter is worse than none.
+ */
+export const SKILL_GROUPS = [
+  {
+    label: 'ENGINEERING',
+    skills: [
+      'TypeScript',
+      'JavaScript',
+      'React',
+      'Node.js',
+      'Python',
+      'Rust',
+      'Go',
+      'Solidity',
+      'SQL',
+      'DevOps',
+    ],
+  },
+  {
+    label: 'SOLANA',
+    skills: ['Solana', 'Anchor', 'Metaplex', 'Wallet Adapter', 'DeFi', 'NFTs', 'ZK'],
+  },
+  {
+    label: 'PRODUCT & DESIGN',
+    skills: ['Product', 'Design', 'UI/UX', 'Figma', 'Motion'],
+  },
+  {
+    label: 'AI',
+    skills: ['AI', 'LLMs', 'Agents', 'Prompting'],
+  },
+  {
+    label: 'GROWTH & COMMUNITY',
+    skills: ['DevRel', 'Community', 'Events', 'Content', 'Marketing', 'BD'],
+  },
+] as const
+
+/** Flat form of the taxonomy, for lookups that do not care about grouping. */
+export const SKILL_TAXONOMY: readonly string[] = SKILL_GROUPS.flatMap((group) => [
+  ...group.skills,
+])
+
+/**
+ * Canonical spelling of one skill: trimmed, inner whitespace collapsed, and
+ * capped. Case is kept for display ("UI/UX", "Node.js"), while storage and
+ * comparison are case-insensitive.
+ *
+ * Returns null for anything that would be an empty or purely punctuation tag.
+ */
+export function normalizeSkill(raw: string): string | null {
+  const skill = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_SKILL_LENGTH).trim()
+  if (skill.length === 0) return null
+  // A tag of only punctuation cannot be searched for and renders as noise.
+  if (!/[\p{L}\p{N}]/u.test(skill)) return null
+  return skill
+}
+
+/**
+ * Dedupes case-insensitively, keeping the first spelling and the order given,
+ * and stops at the cap. Invalid entries are dropped rather than rejecting the
+ * whole list: a chip typed as "###" should not lose the other eleven.
+ */
+export function normalizeSkills(raw: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const skills: string[] = []
+
+  for (const entry of raw) {
+    const skill = normalizeSkill(entry)
+    if (!skill) continue
+    const key = skill.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    skills.push(skill)
+    if (skills.length >= MAX_SKILLS) break
+  }
+
+  return skills
+}
+
+/** URL segment for a skill landing page. `Node.js` and `nodejs` differ, so the
+ *  page resolves a slug back through the stored spellings rather than parsing
+ *  it. */
+export function skillSlug(skill: string): string {
+  return skill
+    .toLowerCase()
+    .normalize('NFKD')
+    // Spoken forms, so C, C++ and C# do not all collapse to `c`.
+    .replace(/\+\+/g, '-plus-plus')
+    .replace(/\+/g, '-plus')
+    .replace(/#/g, '-sharp')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
 /** Every writable field. Create requires a subset; PATCH takes any subset. */
 export type ProfileFields = {
   handle: string
@@ -40,6 +143,12 @@ export type ProfileFields = {
   ogUrl: string | null
   /** Opaque JSON; `lib/sheet/appearance.ts` owns the shape. */
   appearance: Record<string, unknown> | null
+  /**
+   * Not a column: rows in `profile_skill`. Carried on the same patch so a form
+   * saves identity and skills in one request, and split out by the API handler
+   * before the profile UPDATE.
+   */
+  skills: string[]
 }
 
 export type ProfilePatch = Partial<ProfileFields>
@@ -111,6 +220,11 @@ export function parseProfilePatch(body: unknown): Validated<ProfilePatch> {
   assign(patch, 'bannerUrl', reader.nullableText('bannerUrl', 512))
   assign(patch, 'ogUrl', reader.nullableText('ogUrl', 512))
   assign(patch, 'appearance', reader.jsonObject('appearance', MAX_APPEARANCE_BYTES))
+
+  // Read twice the cap so a list padded with duplicates or blanks still yields
+  // a full set after normalisation, while the raw list stays bounded.
+  const rawSkills = reader.stringArray('skills', MAX_SKILLS * 2, MAX_SKILL_LENGTH * 2)
+  if (rawSkills !== undefined) patch.skills = normalizeSkills(rawSkills)
 
   if (!reader.ok) return { ok: false, errors: reader.errors }
   return { ok: true, value: patch }

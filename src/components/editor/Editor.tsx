@@ -71,9 +71,11 @@ function tabFromHash(): Tab {
 function EditorForm({
   profile: initialProfile,
   quests: initialQuests,
+  skills: initialSkills,
 }: {
   profile: Profile
   quests: Quest[]
+  skills: string[]
 }) {
   const {
     ready,
@@ -104,6 +106,7 @@ function EditorForm({
     bio: profile.bio ?? '',
     joinedOn: profile.joinedOn,
     comms: commRows(profile.comms),
+    skills: initialSkills,
   })
 
   // The banner's role line and socials are identity, so they are re-derived
@@ -388,7 +391,7 @@ function EditorForm({
   )
 }
 
-export function Editor(props: { profile: Profile; quests: Quest[] }) {
+export function Editor(props: { profile: Profile; quests: Quest[]; skills: string[] }) {
   return (
     <WalletProvider>
       <EditorForm {...props} />

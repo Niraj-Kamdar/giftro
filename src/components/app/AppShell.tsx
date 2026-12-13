@@ -27,6 +27,8 @@ import { Dices } from '../icons'
 import { AppHeader } from './AppHeader'
 import { MyProfileCard } from './MyProfileCard'
 import { SearchBox } from '../search/SearchBox'
+import { SavedSearches } from '../search/SavedSearches'
+import { CommandPalette } from '../palette/CommandPalette'
 
 /** A quiet line under the search box. Never a box — the box is the search box. */
 function Aside({ children }: { children: React.ReactNode }) {
@@ -57,6 +59,8 @@ export function AppShell() {
 
       <AppHeader />
 
+      <CommandPalette />
+
       <main className="relative z-10 mx-auto flex min-h-[calc(100dvh-57px)] max-w-2xl flex-col justify-center px-4 py-12 md:px-6">
         <div className="text-center">
           <span className="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500">
@@ -73,13 +77,27 @@ export function AppShell() {
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-data text-[11px] text-white/55">
           <span>no wallet needed to look</span>
+          <span className="hidden items-center gap-1 sm:inline-flex">
+            <kbd className="cut-sm border border-white/10 px-1 py-0.5 font-data text-[9px] text-white/45">
+              ⌘K
+            </kbd>
+            jumps anywhere
+          </span>
           <a
             href="/random"
             className="inline-flex min-h-11 items-center gap-1.5 text-white/55 transition hover:text-lavender-500"
           >
             <Dices className="h-3.5 w-3.5" /> surprise me
           </a>
+          <a
+            href="/discover"
+            className="inline-flex min-h-11 items-center gap-1.5 text-white/55 transition hover:text-aqua-500"
+          >
+            trending &amp; skills →
+          </a>
         </div>
+
+        <SavedSearches />
 
         <div className="mt-12">
           <Mine checked={checked} address={address} profile={profile} />

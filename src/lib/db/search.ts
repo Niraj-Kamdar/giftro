@@ -64,6 +64,12 @@ export const MAX_SEARCH_PAGE = 1000
 export type SearchOptions = {
   kind?: SearchKind
   sort?: SearchSort
+  /**
+   * Narrows to profiles that list this skill (F-036). Skills are also in the
+   * FTS index, so this is the exact-match half: a query for "rust" finds
+   * anything indexed with it, while the filter is one canonical skill.
+   */
+  skill?: string
   /** 1-based. */
   page?: number
   pageSize?: number
@@ -193,6 +199,14 @@ export async function searchProfiles(
   if (kind !== 'ALL') {
     conditions.push('p.kind = ?')
     filterParams.push(kind)
+  }
+
+  if (options.skill) {
+    // NOCASE is the column's collation, so this agrees with the PK.
+    conditions.push(
+      'EXISTS (SELECT 1 FROM profile_skill s WHERE s.profile_id = p.id AND s.skill = ?)',
+    )
+    filterParams.push(options.skill)
   }
 
   if (options.excludeBlockedFor) {

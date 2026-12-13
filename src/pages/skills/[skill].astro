@@ -1,0 +1,112 @@
+---
+// F-050: one skill, one indexable page. The slug is resolved against stored
+// spellings and the curated taxonomy rather than parsed back into a name,
+// because slugs are lossy (Node.js and Nodejs both become node-js).
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../../layouts/Base.astro'
+import SiteHeader from '../../components/SiteHeader.astro'
+import DiscoveryList from '../../components/discovery/DiscoveryList.astro'
+import { listProfilesBySkill, listStoredSkills, findSkillBySlug } from '../../lib/db/skills'
+import { skillSlug } from '../../lib/validation/profile'
+import { skillLandingPath } from '../../lib/discovery/urls'
+
+const PAGE_SIZE = 24
+
+const slug = (Astro.params.skill ?? '').toLowerCase()
+const skill = findSkillBySlug(slug, await listStoredSkills(env.DB))
+
+// One URL per skill: a slug that resolves to a differently-spelled canonical
+// slug is a duplicate, and redirects instead of serving two pages.
+if (skill && skillSlug(skill) !== slug) {
+  return Astro.redirect(skillLandingPath(skillSlug(skill)), 301)
+}
+
+const requested = Math.trunc(Number(Astro.url.searchParams.get('page') ?? '1'))
+const page = Number.isFinite(requested) && requested > 1 ? requested : 1
+
+const { profiles, total } = skill
+  ? await listProfilesBySkill(env.DB, skill, { page: page - 1, pageSize: PAGE_SIZE })
+  : { profiles: [], total: 0 }
+
+const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+const pageHref = (target: number) =>
+  target <= 1 ? skillLandingPath(slug) : `${skillLandingPath(slug)}?page=${target}`
+
+if (!skill) Astro.response.status = 404
+
+const title = skill ? `${skill} people on Giftro` : 'Unknown skill on Giftro'
+const description = skill
+  ? `Giftro profiles that know ${skill}: builders, designers and communities on Solana.`
+  : 'No such skill on Giftro.'
+---
+
+<Base title={title} description={description} canonical={skill ? skillLandingPath(slug) : undefined} noindex={!skill}>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,245,212,0.10),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <a
+        href="/skills"
+        class="inline-flex min-h-11 items-center font-display text-[9px] tracking-[0.18em] text-white/45 transition hover:text-white"
+      >
+        ← ALL SKILLS
+      </a>
+
+      {
+        skill ? (
+          <>
+            <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-4xl">
+              <span class="text-aqua-500">{skill}</span> people
+            </h1>
+            <p class="mt-2 max-w-xl text-[14px] leading-relaxed text-white/55">
+              {total} Giftro{total === 1 ? '' : 's'} list{total === 1 ? 's' : ''} {skill}. Open a
+              sheet to see the work behind it.
+            </p>
+
+            <DiscoveryList
+              title="WHO KNOWS IT"
+              entries={profiles}
+              empty="Nobody lists this skill yet."
+              accent="aqua"
+            />
+
+            <nav
+              class="mt-10 flex items-center justify-between gap-3 font-data text-[11px]"
+              aria-label="Skill pages"
+            >
+              <span class="text-white/45">PAGE {page} / {pageCount}</span>
+              <div class="flex items-center gap-3">
+                {page > 1 && (
+                  <a href={pageHref(page - 1)} class="text-aqua-500 hover:text-white">
+                    ← prev
+                  </a>
+                )}
+                {page < pageCount && (
+                  <a href={pageHref(page + 1)} class="text-aqua-500 hover:text-white">
+                    next →
+                  </a>
+                )}
+              </div>
+            </nav>
+          </>
+        ) : (
+          <div class="cut-sm mt-8 border border-white/10 bg-black/25 px-4 py-10 text-center">
+            <p class="font-display text-sm tracking-[0.16em] text-white/55">NO SUCH SKILL</p>
+            <p class="mt-2 font-data text-[11px] text-white/40">
+              <a href="/skills" class="text-aqua-500 hover:text-white">Browse the skills that exist</a>.
+            </p>
+          </div>
+        )
+      }
+    </main>
+  </div>
+</Base>

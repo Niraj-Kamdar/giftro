@@ -11,7 +11,7 @@
 // so the filters narrow the count rather than the rows already on screen.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, Loader2, Search, Sparkles } from '../icons'
+import { ArrowRight, Loader2, Search, Sparkles, X } from '../icons'
 import { Avatar } from '../sheet/avatar'
 import { api } from '../../lib/api/client'
 import { useHandleCheck, type HandleCheckState } from '../../hooks/useHandleCheck'
@@ -102,12 +102,37 @@ export function SearchBox({
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
+  // F-045: the inline "keep this search" row. The name is asked for only once
+  // the query exists, and the API is what decides whether there is a wallet.
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [saveName, setSaveName] = useState('')
+  const [saveBusy, setSaveBusy] = useState(false)
+  const [saveNote, setSaveNote] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   // The key of the request the panel currently represents. A response for an
   // older query (or an older kind/sort) is dropped rather than painted.
   const requestKeyRef = useRef('')
   const id = useId()
   const [check] = useHandleCheck(query)
+
+  // A saved search opens as /app?q=…&kind=…&sort=…, so the box adopts those on
+  // mount. In an effect rather than the initial state: this component also
+  // renders on the server, where there is no window.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const q = params.get('q')
+    if (!q) return
+
+    // Deferred rather than set synchronously: an effect that sets state on
+    // every run is a render loop waiting to happen.
+    void Promise.resolve().then(() => {
+      setQuery(q.slice(0, MAX_QUERY_LENGTH))
+      const k = params.get('kind')
+      if (KIND_OPTIONS.includes(k as KindOption)) setKind(k as KindOption)
+      const s = params.get('sort')
+      if (SORT_OPTIONS.some((option) => option.value === s)) setSort(s as SortOption)
+    })
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -188,6 +213,36 @@ export function SearchBox({
         pageCount: result.value.pageCount,
       })
     })()
+  }
+
+  const save = async () => {
+    const name = saveName.trim()
+    if (!name || !query.trim()) return
+
+    setSaveBusy(true)
+    setSaveNote('')
+    const result = await api.post<{ id: string }>('/api/saved-searches', {
+      name,
+      query: query.trim(),
+      kind,
+      sort,
+    })
+    setSaveBusy(false)
+
+    if (!result.ok) {
+      setSaveNote(
+        result.error.status === 401
+          ? 'sign in to save'
+          : result.error.status === 409
+            ? 'that name is taken'
+            : result.error.message,
+      )
+      return
+    }
+
+    setSaveOpen(false)
+    setSaveName('')
+    setSaveNote('saved')
   }
 
   const open = (handle: string) => {
@@ -301,6 +356,18 @@ export function SearchBox({
               </button>
             ))}
             <span className="flex-1" />
+            {query.trim().length > 0 && !saveOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSaveOpen(true)
+                  setSaveNote('')
+                }}
+                className={chipClass(false)}
+              >
+                SAVE
+              </button>
+            )}
             <label className="flex items-center gap-1 font-data text-[10px] text-white/55">
               <span className="sr-only">Sort results</span>
               <select
@@ -319,6 +386,52 @@ export function SearchBox({
               </select>
             </label>
           </div>
+
+          {(saveOpen || saveNote) && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-2 py-1.5">
+              {saveOpen ? (
+                <>
+                  <input
+                    autoFocus
+                    value={saveName}
+                    onChange={(event) => setSaveName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        void save()
+                      }
+                      if (event.key === 'Escape') {
+                        event.stopPropagation()
+                        setSaveOpen(false)
+                      }
+                    }}
+                    placeholder="name this search"
+                    maxLength={40}
+                    aria-label="Saved search name"
+                    className="cut-sm min-h-9 min-w-0 flex-1 border border-white/12 bg-black/40 px-2 font-data text-[10px] text-white transition placeholder:text-white/55 focus:border-aqua-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void save()}
+                    disabled={saveBusy || saveName.trim().length === 0}
+                    className="cut-sm inline-flex min-h-9 items-center border border-aqua-500/40 bg-aqua-500/10 px-2 font-display text-[9px] tracking-[0.16em] text-aqua-500 transition enabled:hover:bg-aqua-500/20 disabled:opacity-30"
+                  >
+                    {saveBusy ? 'SAVING' : 'SAVE'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSaveOpen(false)}
+                    aria-label="Cancel saving"
+                    className="flex h-9 w-9 items-center justify-center text-white/45 transition hover:text-white"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </>
+              ) : (
+                <span className="font-data text-[10px] text-white/45">{saveNote}</span>
+              )}
+            </div>
+          )}
 
           {hits === null ? (
             <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/55">

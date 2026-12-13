@@ -1,0 +1,105 @@
+---
+// One list of people for every discovery surface: trending, new, similar,
+// a skill landing page, the digest. Server-rendered, so it is links in the
+// HTML rather than a client fetch a crawler would never see.
+
+import { Avatar } from '../sheet/avatar'
+import type { DiscoveryHit } from '../../lib/db/discovery'
+
+export type DiscoveryEntry = DiscoveryHit & {
+  /** A short right-hand line: "3 quests", "shared skills", a badge name. */
+  meta?: string
+}
+
+interface Props {
+  title: string
+  blurb?: string
+  entries: DiscoveryEntry[]
+  empty: string
+  accent?: 'aqua' | 'lavender' | 'banana' | 'pink'
+  /** Optional link out, e.g. the full digest. */
+  more?: { href: string; label: string }
+  /** Compact drops the blurb row, for the strip under a sheet. */
+  compact?: boolean
+}
+
+const { title, blurb, entries, empty, accent = 'aqua', more, compact = false } = Astro.props
+
+const ACCENT: Record<NonNullable<Props['accent']>, { text: string; border: string; bg: string }> = {
+  aqua: { text: 'text-aqua-500', border: 'border-aqua-500/35', bg: 'bg-aqua-500/8' },
+  lavender: { text: 'text-lavender-500', border: 'border-lavender-500/35', bg: 'bg-lavender-500/8' },
+  banana: { text: 'text-banana-500', border: 'border-banana-500/35', bg: 'bg-banana-500/8' },
+  pink: { text: 'text-pink-500', border: 'border-pink-500/35', bg: 'bg-pink-500/8' },
+}
+
+const tone = ACCENT[accent]
+---
+
+<section class="mt-10" aria-labelledby={`discovery-${title.toLowerCase().replace(/\W+/g, '-')}`}>
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <div class="flex items-baseline gap-2">
+      <h2
+        id={`discovery-${title.toLowerCase().replace(/\W+/g, '-')}`}
+        class="font-display text-sm font-semibold tracking-[0.18em] text-white"
+      >
+        {title}
+      </h2>
+      <span class={`cut-sm inline-flex items-center border px-1.5 py-0.5 font-data text-[9px] ${tone.border} ${tone.bg} ${tone.text}`}>
+        {entries.length}
+      </span>
+    </div>
+    {
+      more && (
+        <a
+          href={more.href}
+          class="inline-flex min-h-11 items-center font-display text-[9px] tracking-[0.18em] text-white/55 transition hover:text-white"
+        >
+          {more.label} →
+        </a>
+      )
+    }
+  </div>
+
+  {blurb && !compact && <p class="mt-1 font-data text-[10px] text-white/45">{blurb}</p>}
+
+  {
+    entries.length === 0 ? (
+      <p class="cut-sm mt-3 border border-white/10 bg-black/25 px-3 py-4 font-data text-[10px] text-white/45">
+        {empty}
+      </p>
+    ) : (
+      <ul class="mt-3 grid gap-1.5 sm:grid-cols-2">
+        {entries.map((entry) => (
+          <li>
+            <a
+              href={`/${entry.handle}`}
+              class="cut-sm group flex items-center gap-2.5 border border-white/10 bg-black/25 px-2.5 py-2 transition hover:border-white/25 hover:bg-white/5"
+            >
+              <Avatar seed={entry.seed ?? 0} level={1} pct={0} size="h-9 w-9" label={null} />
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-1.5">
+                  <span class="truncate font-display text-[11px] font-semibold text-white group-hover:text-aqua-500">
+                    {entry.displayName}
+                  </span>
+                  <span
+                    class={`inline-flex shrink-0 items-center border px-1 py-0.5 font-display text-[7px] tracking-[0.16em] ${
+                      entry.kind === 'ORG'
+                        ? 'border-lavender-500/40 text-lavender-500'
+                        : 'border-aqua-500/40 text-aqua-500'
+                    }`}
+                  >
+                    {entry.kind}
+                  </span>
+                </span>
+                <span class="block truncate font-data text-[9px] text-white/45">
+                  giftro.fun/{entry.handle}
+                  {entry.meta && <span class="text-white/35"> · {entry.meta}</span>}
+                </span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</section>

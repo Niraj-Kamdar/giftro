@@ -5,7 +5,7 @@
 // the panel chrome. This file only needs the procedural glyph, so a search row
 // or an account menu pays for the portrait and nothing else.
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { GlyphArt } from './glyph'
 
 export function Avatar({
@@ -15,6 +15,7 @@ export function Avatar({
   size = 'h-36 w-36 md:h-44 md:w-44',
   label,
   overlay,
+  src,
 }: {
   seed: number
   level: number
@@ -23,7 +24,20 @@ export function Avatar({
   /** `null` drops the plate — at small sizes it is wider than the portrait. */
   label?: string | null
   overlay?: ReactNode
+  /**
+   * An uploaded portrait. Falls back to the seeded glyph when absent *or*
+   * when it fails to load: the URL is stored in an opaque JSON column, so a
+   * dead link is reachable without a bug, and a broken image icon inside the
+   * hex would be worse than the portrait it replaced.
+   */
+  src?: string | null
 }) {
+  // Which URL failed, rather than a boolean: replacing a dead portrait with a
+  // new upload has to give the new one a chance. Starts null on both server and
+  // client, so hydration matches; only an onError after mount can set it.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showImage = Boolean(src) && failedSrc !== src
+
   const r = 54
   const c = 2 * Math.PI * r
 
@@ -55,15 +69,25 @@ export function Avatar({
         </g>
         <defs>
           <linearGradient id="lvl" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#00f5d4" />
-            <stop offset="55%" stopColor="#00bbf9" />
-            <stop offset="100%" stopColor="#9b5de5" />
+            <stop offset="0%" stopColor="var(--color-aqua-500, #00f5d4)" />
+            <stop offset="55%" stopColor="var(--color-sky-500, #00bbf9)" />
+            <stop offset="100%" stopColor="var(--color-lavender-500, #9b5de5)" />
           </linearGradient>
         </defs>
       </svg>
 
       <div className="hex absolute inset-[19%] overflow-hidden bg-black">
-        <GlyphArt seed={seed} className="h-full w-full" shapes={9} />
+        {showImage ? (
+          <img
+            src={src!}
+            alt=""
+            className="h-full w-full object-cover"
+            loading="lazy"
+            onError={() => setFailedSrc(src ?? null)}
+          />
+        ) : (
+          <GlyphArt seed={seed} className="h-full w-full" shapes={9} />
+        )}
         {overlay}
       </div>
 

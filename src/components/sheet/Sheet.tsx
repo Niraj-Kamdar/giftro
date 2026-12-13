@@ -1,13 +1,18 @@
 // The whole sheet, composed from a profile and its quests. This is what the
 // `/[handle]` route renders and the only thing that knows the panel order.
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import type { BadgeOnSheet } from '../../lib/db/badge'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { cardFromProfile } from '../../lib/card/render'
 import { useIsOwner } from '../../hooks/useIsOwner'
 import { resolveBannerConfig, syncBannerToIdentity } from '../../lib/sheet/banner'
+import {
+  panelOrder,
+  resolveAppearance,
+  type SheetPanel,
+} from '../../lib/sheet/appearance'
 import { deriveProgression, pinnedQuests, profileUrl, questAuraTotal } from '../../lib/sheet/view'
 import { badgeAuraTotal } from '../../lib/validation/badge'
 import { MintCallout } from '../mint/MintLauncher'
@@ -22,6 +27,7 @@ export function Sheet({
   badges = [],
   baseAura = 0,
   nav,
+  preview = false,
 }: {
   profile: Profile
   quests: Quest[]
@@ -34,6 +40,13 @@ export function Sheet({
   baseAura?: number
   /** Extra top-bar controls. Only /preview uses this, for its sheet switcher. */
   nav?: ReactNode
+  /**
+   * Renders the sheet without site chrome or owner actions, for the editor's
+   * live appearance preview. The panel composition is the same code either
+   * way, which is the point: a preview that had its own ordering would stop
+   * being a preview of anything.
+   */
+  preview?: boolean
 }) {
   // A completed mint replaces the served profile in place, so the callout goes
   // and the badge appears without a reload. Matched on id rather than held
@@ -43,6 +56,7 @@ export function Sheet({
   const profile = minted?.id === served.id ? minted : served
 
   const isOwner = useIsOwner(profile)
+  const appearance = useMemo(() => resolveAppearance(profile.appearance), [profile.appearance])
   const badgeAura = useMemo(() => badgeAuraTotal(badges), [badges])
   const questAura = useMemo(() => questAuraTotal(quests), [quests])
   const progression = useMemo(
@@ -76,6 +90,43 @@ export function Sheet({
   const tabHref = (tab: string) => (editHref ? `${editHref}#${tab}` : undefined)
   const isOrg = profile.kind === 'ORG'
 
+  // Every panel is built once, then placed by the layout. Reordering the array
+  // is the whole of a layout variant: no panel has a second version, so a
+  // theme or layout can never drift from what the standard sheet shows.
+  const panels: Record<SheetPanel, ReactNode> = {
+    identity: <IdentityBlock profile={profile} progression={progression} url={url} />,
+    banner: (
+      <BannerPanel
+        config={banner}
+        accent={isOrg ? 'aqua' : 'lavender'}
+        editHref={tabHref('banner')}
+        bannerUrl={profile.bannerUrl}
+      />
+    ),
+    progression: (
+      <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAura} />
+    ),
+    aura: <AuraPanel baseAura={baseAura} questAura={questAura} badgeAura={badgeAura} />,
+    quests: (
+      <QuestLog
+        pinned={pinned}
+        total={quests.length}
+        totalXp={progression.totalXp}
+        editHref={tabHref('quests')}
+      />
+    ),
+    badges: <BadgeWall badges={badges} />,
+    share: (
+      <ShareStrip
+        url={url}
+        card={card}
+        profile={profile}
+        isOwner={isOwner}
+        onMinted={setMinted}
+      />
+    ),
+  }
+
   return (
     <Shell
       url={url}
@@ -83,29 +134,19 @@ export function Sheet({
       railText={`${isOrg ? 'ORG' : 'SHEET'} · ${profile.handle.toUpperCase()}`}
       editHref={editHref}
       nav={nav}
+      appearance={appearance}
+      chrome={!preview}
     >
       {/* Owner-only, and only while unminted. A visitor is never shown it —
           they cannot mint this sheet, and being asked to would read as a
           paywall on a page that is free. */}
-      {isOwner && !profile.mint && <MintCallout profile={profile} onMinted={setMinted} />}
+      {!preview && isOwner && !profile.mint && (
+        <MintCallout profile={profile} onMinted={setMinted} />
+      )}
 
-      <IdentityBlock profile={profile} progression={progression} url={url} />
-      <BannerPanel
-        config={banner}
-        accent={isOrg ? 'aqua' : 'lavender'}
-        editHref={tabHref('banner')}
-        bannerUrl={profile.bannerUrl}
-      />
-      <ProgressionStrip progression={progression} badgeCount={badges.length} badgeAura={badgeAura} />
-      <AuraPanel baseAura={baseAura} questAura={questAura} badgeAura={badgeAura} />
-      <QuestLog
-        pinned={pinned}
-        total={quests.length}
-        totalXp={progression.totalXp}
-        editHref={tabHref('quests')}
-      />
-      <BadgeWall badges={badges} />
-      <ShareStrip url={url} card={card} profile={profile} isOwner={isOwner} onMinted={setMinted} />
+      {panelOrder(appearance.layout).map((id) => (
+        <Fragment key={id}>{panels[id]}</Fragment>
+      ))}
     </Shell>
   )
 }

@@ -27,6 +27,7 @@ import {
   statusLabel,
   type Progression,
 } from '../../lib/sheet/view'
+import { resolveAppearance } from '../../lib/sheet/appearance'
 import {
   ACCENT,
   Chip,
@@ -71,6 +72,9 @@ export function IdentityBlock({
   url: string
 }) {
   const joined = formatMonth(profile.joinedOn)
+  // The portrait is the one appearance field a panel owns: theme and layout
+  // are the Shell's, but an avatar sits inside the identity block.
+  const appearance = resolveAppearance(profile.appearance)
 
   return (
     <Panel
@@ -87,7 +91,12 @@ export function IdentityBlock({
         the plate in the DOM in both.
       */}
       <div className="relative grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-5 p-5 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-6 md:p-6">
-        <Avatar seed={avatarSeed(profile)} level={progression.level} pct={progression.fraction} />
+        <Avatar
+          seed={avatarSeed(profile)}
+          level={progression.level}
+          pct={progression.fraction}
+          src={appearance.avatarUrl}
+        />
 
         <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1">
           <div className="mb-3 flex flex-wrap items-center gap-2">

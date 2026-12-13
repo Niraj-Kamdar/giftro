@@ -1,0 +1,160 @@
+---
+// F-042/F-043/F-047: the discovery surface. SSR because every list is D1
+// state, and server-rendered links because the point is being found.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import DiscoveryList, { type DiscoveryEntry } from '../components/discovery/DiscoveryList.astro'
+import { Dices } from '../components/icons'
+import {
+  listNewProfiles,
+  listRecentBadges,
+  listTrendingProfiles,
+  windowStart,
+} from '../lib/db/discovery'
+import { listSkillCounts } from '../lib/db/skills'
+import { SKILL_TAXONOMY, skillSlug } from '../lib/validation/profile'
+
+const now = new Date()
+const since = windowStart(now)
+
+const [trending, fresh, skillCounts, badges] = await Promise.all([
+  listTrendingProfiles(env.DB, since, 8),
+  listNewProfiles(env.DB, since, 8),
+  listSkillCounts(env.DB),
+  listRecentBadges(env.DB, since, 6),
+])
+
+const trendingEntries: DiscoveryEntry[] = trending.map((entry) => {
+  const parts = [
+    entry.signals.quests > 0 ? `${entry.signals.quests} quest${entry.signals.quests === 1 ? '' : 's'}` : null,
+    entry.signals.claimedBadges > 0
+      ? `${entry.signals.claimedBadges} badge${entry.signals.claimedBadges === 1 ? '' : 's'}`
+      : null,
+    entry.signals.issuedBadges > 0 ? `${entry.signals.issuedBadges} issued` : null,
+    entry.signals.created ? 'new' : null,
+  ].filter((part): part is string => part !== null)
+  return { ...entry, meta: parts.join(' · ') || `score ${entry.score}` }
+})
+
+const countBySkill = new Map(skillCounts.map((entry) => [entry.skill.toLowerCase(), entry.count]))
+const known = new Set(SKILL_TAXONOMY.map((skill) => skill.toLowerCase()))
+const skillChips = [
+  ...SKILL_TAXONOMY.map((skill) => ({ skill, count: countBySkill.get(skill.toLowerCase()) ?? 0 })),
+  ...skillCounts
+    .filter((entry) => !known.has(entry.skill.toLowerCase()))
+    .map((entry) => ({ skill: entry.skill, count: entry.count })),
+]
+
+const weekLabel = new Intl.DateTimeFormat('en', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+}).format(new Date(since))
+---
+
+<Base
+  title="Discover — Giftro"
+  description="Who is building on Solana this week: trending Giftros, new sheets, and people to find by skill."
+  canonical="/discover"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,245,212,0.12),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <span class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500">
+        THE DIRECTORY, MOVING
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-5xl">
+        DISCOVER
+      </h1>
+      <p class="mt-2 max-w-xl text-[14px] leading-relaxed text-white/55">
+        Who shipped, who got recognised, who just arrived. No view counts, no tracking:
+        this is what the product itself recorded.
+      </p>
+
+      <div class="mt-6 flex flex-wrap items-center gap-2">
+        <a
+          href="/random"
+          class="cut-sm inline-flex min-h-11 items-center gap-2 border border-lavender-500/40 bg-lavender-500/10 px-3 font-display text-[10px] tracking-[0.18em] text-lavender-500 transition hover:bg-lavender-500/20"
+        >
+          <Dices className="h-4 w-4" /> DISCOVER SOMEONE
+        </a>
+        <a
+          href="/digest"
+          class="cut-sm inline-flex min-h-11 items-center gap-2 border border-white/10 bg-black/30 px-3 font-display text-[10px] tracking-[0.18em] text-white/55 transition hover:text-white"
+        >
+          WEEKLY DIGEST →
+        </a>
+      </div>
+
+      <DiscoveryList
+        title="TRENDING THIS WEEK"
+        blurb={`Since ${weekLabel} UTC · quests, badge claims and org issuance, weighted`}
+        entries={trendingEntries}
+        empty="Nothing moved yet this week."
+        accent="aqua"
+      />
+
+      <DiscoveryList
+        title="NEW THIS WEEK"
+        entries={fresh}
+        empty="No new Giftros this week."
+        accent="lavender"
+      />
+
+      <section class="mt-10" aria-labelledby="discover-skills">
+        <h2 id="discover-skills" class="font-display text-sm font-semibold tracking-[0.18em] text-white">
+          BROWSE BY SKILL
+        </h2>
+        <p class="mt-1 font-data text-[10px] text-white/45">
+          Every skill is a landing page: who knows it, and who is looking for them.
+        </p>
+        <div class="mt-3 flex flex-wrap gap-1.5">
+          {
+            skillChips.map(({ skill, count }) => (
+              <a
+                href={`/skills/${skillSlug(skill)}`}
+                class="cut-sm inline-flex min-h-9 items-center gap-1.5 border border-white/10 bg-black/25 px-2 font-data text-[10px] text-white/60 transition hover:border-aqua-500/40 hover:text-aqua-500"
+              >
+                {skill}
+                {count > 0 && <span class="text-white/35">{count}</span>}
+              </a>
+            ))
+          }
+        </div>
+      </section>
+
+      {
+        badges.length > 0 && (
+          <section class="mt-10" aria-labelledby="discover-badges">
+            <h2 id="discover-badges" class="font-display text-sm font-semibold tracking-[0.18em] text-white">
+              RECENT BADGES
+            </h2>
+            <ul class="mt-3 grid gap-1.5 sm:grid-cols-2">
+              {badges.map((badge) => (
+                <li class="cut-sm border border-banana-500/25 bg-banana-500/5 px-2.5 py-2">
+                  <span class="block truncate font-display text-[11px] text-banana-500">
+                    {badge.name}
+                  </span>
+                  <span class="block truncate font-data text-[9px] text-white/45">
+                    @{badge.issuerHandle} → {badge.recipientHandle ? `@${badge.recipientHandle}` : 'a wallet'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+    </main>
+  </div>
+</Base>

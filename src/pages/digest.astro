@@ -1,0 +1,148 @@
+---
+// F-049: the weekly digest as a public page. The newsletter that would send
+// it is out of scope; this is the readable issue, and the same queries would
+// feed an email later.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import DiscoveryList, { type DiscoveryEntry } from '../components/discovery/DiscoveryList.astro'
+import {
+  listNewProfiles,
+  listRecentBadges,
+  listTrendingProfiles,
+  windowStart,
+} from '../lib/db/discovery'
+
+const now = new Date()
+const since = windowStart(now)
+
+const [trending, fresh, badges] = await Promise.all([
+  listTrendingProfiles(env.DB, since, 10),
+  listNewProfiles(env.DB, since, 10),
+  listRecentBadges(env.DB, since, 12),
+])
+
+const day = (value: string) =>
+  new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+    new Date(value),
+  )
+
+const range = `${day(since)} – ${day(now.toISOString())}`
+const issue = `${now.getUTCFullYear()}-W${String(
+  Math.ceil(
+    ((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+      Date.UTC(now.getUTCFullYear(), 0, 1)) /
+      86400000 +
+      1) /
+      7,
+  ),
+).padStart(2, '0')}`
+
+const trendingEntries: DiscoveryEntry[] = trending.map((entry) => ({
+  ...entry,
+  meta: [
+    entry.signals.quests > 0 ? `${entry.signals.quests} quests` : null,
+    entry.signals.claimedBadges > 0 ? `${entry.signals.claimedBadges} badges` : null,
+    entry.signals.issuedBadges > 0 ? `${entry.signals.issuedBadges} issued` : null,
+  ]
+    .filter(Boolean)
+    .join(' · '),
+}))
+---
+
+<Base
+  title={`The Giftro digest · ${range}`}
+  description="What moved on Giftro this week: new sheets, trending builders and the badges communities handed out."
+  canonical="/digest"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(241,91,181,0.10),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span class="cut-sm inline-flex items-center border border-pink-500/35 bg-pink-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-pink-500">
+          WEEKLY DIGEST
+        </span>
+        <span class="font-data text-[10px] text-white/45">{range} · issue {issue}</span>
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-4xl">
+        This week on Giftro
+      </h1>
+      <p class="mt-2 max-w-xl text-[14px] leading-relaxed text-white/55">
+        Everything below is derived from what people did, not from what was clicked:
+        new sheets, quests shipped, and badges claimed or issued. Read it any time at
+        giftro.fun/digest.
+      </p>
+
+      <div class="mt-6 grid grid-cols-3 gap-2">
+        {[
+          { label: 'NEW SHEETS', value: fresh.length },
+          { label: 'MOVING', value: trending.length },
+          { label: 'BADGES', value: badges.length },
+        ].map((stat) => (
+          <div class="cut-sm border border-white/10 bg-black/25 px-3 py-3">
+            <div class="font-display text-2xl font-bold text-white">{stat.value}</div>
+            <div class="font-data text-[9px] tracking-[0.16em] text-white/45">{stat.label}</div>
+          </div>
+        ))}
+      </div>
+
+      <DiscoveryList
+        title="NEW SHEETS"
+        entries={fresh}
+        empty="Nobody new this week."
+        accent="lavender"
+      />
+
+      <DiscoveryList
+        title="TRENDING"
+        blurb="Weighted activity: quests, claimed badges, issuance"
+        entries={trendingEntries}
+        empty="Nothing moved this week."
+        accent="aqua"
+      />
+
+      <section class="mt-10" aria-labelledby="digest-badges">
+        <h2 id="digest-badges" class="font-display text-sm font-semibold tracking-[0.18em] text-white">
+          BADGES CLAIMED
+        </h2>
+        <p class="mt-1 font-data text-[10px] text-white/45">
+          Third-party proof: an org said it, not the person.
+        </p>
+        {badges.length === 0 ? (
+          <p class="cut-sm mt-3 border border-white/10 bg-black/25 px-3 py-4 font-data text-[10px] text-white/45">
+            No badges landed this week.
+          </p>
+        ) : (
+          <ul class="mt-3 grid gap-1.5 sm:grid-cols-2">
+            {badges.map((badge) => (
+              <li class="cut-sm border border-banana-500/25 bg-banana-500/5 px-2.5 py-2">
+                <span class="block truncate font-display text-[11px] text-banana-500">
+                  {badge.name}
+                </span>
+                <span class="block truncate font-data text-[9px] text-white/45">
+                  @{badge.issuerHandle} → {badge.recipientHandle ? `@${badge.recipientHandle}` : 'a wallet'} · {day(badge.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <p class="mt-12 font-data text-[10px] text-white/35">
+        Next issue in a week. <a href="/discover" class="text-aqua-500 hover:text-white">Discover</a>
+        is the same data without the wait.
+      </p>
+    </main>
+  </div>
+</Base>

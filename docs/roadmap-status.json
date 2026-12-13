@@ -26,6 +26,10 @@
     "F-066",
     "F-069",
     "F-073",
+    "F-076",
+    "F-078",
+    "F-088",
+    "F-089",
     "F-120",
     "F-126",
     "F-127",
@@ -112,6 +116,7 @@
     "X-108": "Editor and Onboarding are now covered (plus controls, sheet panels, BlogPosts, OrgQueue); Sheet and AdminDashboard still are not.",
     "X-064": "The sitemap now lists /blogs and published posts; /privacy, /terms and other static pages are still missing.",
     "F-074": "The org console shows template, claimed, pending and member counts; claims/views/attendance analytics are not built.",
-    "F-146": "Preferences and a durable email outbox exist; nothing sends email because no provider is bound."
+    "F-146": "Preferences and a durable email outbox exist; nothing sends email because no provider is bound.",
+    "F-077": "X linking is an explicit UNSUPPORTED stub: there is no trustworthy data source yet."
   }
 }

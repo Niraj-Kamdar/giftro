@@ -19,6 +19,10 @@ declare global {
        * and the Vite build's own asset output. Injected automatically by
        * `@astrojs/cloudflare` at build time, so it never appears in
        * `wrangler.jsonc` and `wrangler types` cannot see it either.
+       *
+       * This is why uploaded media lives under a different binding name: R2 is
+       * `MEDIA` (see `wrangler.jsonc`). Two bindings cannot share the name
+       * `ASSETS`, and this one is what the adapter's entrypoint fetches.
        */
       ASSETS: Fetcher
     }

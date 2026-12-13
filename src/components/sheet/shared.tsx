@@ -2,16 +2,7 @@
 
 import { useState } from 'react'
 import { Copy, MarkIcon, Pause, Pencil, Play, QrCode, Signal, Sparkles } from '../icons'
-import {
-  ACCENT,
-  Brackets,
-  FancyQR,
-  GhostButton,
-  GlyphArt,
-  Panel,
-  PanelHead,
-  type AccentName,
-} from './ui'
+import { ACCENT, Brackets, FancyQR, GhostButton, Panel, PanelHead, type AccentName } from './ui'
 import { useBannerCanvas } from '../../hooks/useBannerCanvas'
 import type { AnimationConfig } from '../../lib/types'
 import { commHref, commMark } from '../../lib/comms'
@@ -226,79 +217,6 @@ export function CommsRail({ items }: { items: readonly Comm[] }) {
           </span>
         )
       })}
-    </div>
-  )
-}
-
-/* ── Avatar ─────────────────────────────────────────────────────────────── */
-
-/** Hex portrait in a level ring. Same object for a person or an org. */
-export function Avatar({
-  seed,
-  level,
-  pct,
-  size = 'h-36 w-36 md:h-44 md:w-44',
-  label,
-  overlay,
-}: {
-  seed: number
-  level: number
-  pct: number
-  size?: string
-  /** `null` drops the plate — at small sizes it is wider than the portrait. */
-  label?: string | null
-  overlay?: React.ReactNode
-}) {
-  const r = 54
-  const c = 2 * Math.PI * r
-
-  return (
-    <div className={`group relative shrink-0 ${size}`}>
-      <svg viewBox="0 0 128 128" className="absolute inset-0 h-full w-full">
-        <circle cx="64" cy="64" r={r} fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="3" />
-        <circle
-          cx="64"
-          cy="64"
-          r={r}
-          fill="none"
-          stroke="url(#lvl)"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={`${c * pct} ${c}`}
-          transform="rotate(-90 64 64)"
-        />
-        <g className="spin-slow">
-          <circle
-            cx="64"
-            cy="64"
-            r="61"
-            fill="none"
-            stroke="rgba(255,255,255,0.14)"
-            strokeWidth="1"
-            strokeDasharray="2 8"
-          />
-        </g>
-        <defs>
-          <linearGradient id="lvl" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#00f5d4" />
-            <stop offset="55%" stopColor="#00bbf9" />
-            <stop offset="100%" stopColor="#9b5de5" />
-          </linearGradient>
-        </defs>
-      </svg>
-
-      <div className="hex absolute inset-[19%] overflow-hidden bg-black">
-        <GlyphArt seed={seed} className="h-full w-full" shapes={9} />
-        {overlay}
-      </div>
-
-      {label !== null && (
-        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2">
-          <div className="cut-sm border border-white/25 bg-[#06060d] px-2.5 py-0.5 font-display text-[11px] font-bold tracking-widest text-white">
-            {label ?? `LVL ${level}`}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

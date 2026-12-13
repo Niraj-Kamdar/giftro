@@ -35,13 +35,14 @@ import {
   ACCENT,
   Chip,
   GhostButton,
-  GlyphArt,
   Meter,
   Panel,
   PanelHead,
   Scramble,
 } from '../components/sheet/ui'
-import { Avatar, CommsRail, QrPlate } from '../components/sheet/shared'
+import { Avatar } from '../components/sheet/avatar'
+import { GlyphArt } from '../components/sheet/glyph'
+import { CommsRail, QrPlate } from '../components/sheet/shared'
 import { QuestCard } from '../components/sheet/panels'
 
 /* ── 01 · IDENTITY ──────────────────────────────────────────────────────── */

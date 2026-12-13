@@ -12,7 +12,7 @@
 
 import { commMark } from '../../lib/comms'
 import { BadgeCheck, Icon, MarkIcon, Sparkles } from '../icons'
-import { Avatar } from '../sheet/shared'
+import { Avatar } from '../sheet/avatar'
 import { ACCENT, Chip, Meter, Panel, type AccentName } from '../sheet/ui'
 import { BannerDemo } from './BannerDemo'
 

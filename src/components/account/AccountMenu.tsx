@@ -18,7 +18,7 @@ import {
   Wallet,
   X,
 } from '../icons'
-import { Avatar } from '../sheet/shared'
+import { Avatar } from '../sheet/avatar'
 import { Portal } from '../Portal'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
 import { avatarSeed } from '../../lib/sheet/view'

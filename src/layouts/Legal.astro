@@ -1,0 +1,88 @@
+---
+// Shared chrome for the legal pages. The draft banner is not decoration: both
+// pages are honest drafts, not reviewed terms, and the page should say so
+// before anyone reads them as a contract.
+import Base from './Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { SupportLinks } from '../components/SupportLinks'
+
+interface Props {
+  title: string
+  description: string
+}
+
+const { title, description } = Astro.props
+---
+
+<Base title={`${title} — Giftro`} description={description}>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
+      <div
+        class="cut-sm border border-banana-500/40 bg-banana-500/8 p-4 font-data text-[11px] leading-relaxed text-banana-500"
+      >
+        DRAFT · This page is written in good faith but has not been reviewed by a
+        lawyer. It must be reviewed before Giftro is launched as a commercial
+        service.
+      </div>
+
+      <h1 class="mt-8 font-display text-3xl font-bold tracking-tight md:text-4xl">{title}</h1>
+      <p class="mt-2 font-data text-[11px] tracking-[0.14em] text-white/35">
+        LAST UPDATED 13 DECEMBER 2026
+      </p>
+
+      <div class="legal-prose mt-10 space-y-4 text-[15px] leading-relaxed text-white/60">
+        <slot />
+      </div>
+
+      <div class="mt-14 border-t border-white/8 pt-6">
+        <SupportLinks />
+      </div>
+    </main>
+  </div>
+</Base>
+
+<style>
+  .legal-prose :global(h2) {
+    margin-bottom: 0.4rem;
+    color: rgb(255 255 255 / 0.85);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .legal-prose :global(.section + .section) {
+    margin-top: 2.25rem;
+  }
+
+  .legal-prose :global(ul) {
+    margin-top: 0.5rem;
+    padding-left: 1.15rem;
+    list-style: disc;
+  }
+
+  .legal-prose :global(li) {
+    margin-top: 0.3rem;
+  }
+
+  .legal-prose :global(a) {
+    color: rgb(0 245 212 / 0.85);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .legal-prose :global(strong) {
+    color: rgb(255 255 255 / 0.8);
+    font-weight: 600;
+  }
+</style>

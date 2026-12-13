@@ -1,0 +1,116 @@
+---
+// Describes what the code actually stores today, not an aspirational policy.
+// Every claim here is checkable against migrations/, src/lib/auth/session.ts
+// and wrangler.jsonc. Draft until a lawyer reviews it (X-079).
+import Legal from '../layouts/Legal.astro'
+
+const GITHUB = 'https://github.com/Niraj-Kamdar/giftro'
+---
+
+<Legal
+  title="Privacy"
+  description="What Giftro stores, where it lives, which cookies it sets, and what is public by design."
+>
+  <div class="section">
+    <h2>What we store</h2>
+    <ul>
+      <li>
+        <strong>Your profile:</strong> the wallet address that owns it, handle,
+        display name, title, bio, join date, comms links and banner settings.
+      </li>
+      <li><strong>Your quests:</strong> titles, blurbs, links, tags and status.</li>
+      <li>
+        <strong>Org requests:</strong> the contact and note you provide, plus the
+        draft profile you ask for. Only admins can read these.
+      </li>
+      <li>
+        <strong>Mint records:</strong> the asset id, transaction signature and
+        the donation you reported. The asset itself is public on Solana.
+      </li>
+      <li>Nothing else. There is no ad tracker and no email capture on a profile.</li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <h2>Where it lives</h2>
+    <p>
+      On Cloudflare: Workers for the app, D1 for the data, and KV for session and
+      short-lived counters. Cloudflare processes requests on our behalf, and
+      standard request logs are kept by the platform per its own retention.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Cookies</h2>
+    <ul>
+      <li>
+        <strong>giftro-session</strong> keeps you signed in for up to 30 days. It
+        is essential, host-only (not shared across subdomains), HttpOnly,
+        SameSite=Lax, and Secure over HTTPS.
+      </li>
+      <li>
+        <strong>giftro-nonce</strong> guards a single sign-in attempt and expires
+        in 5 minutes.
+      </li>
+      <li>No analytics or advertising cookies.</li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <h2>Who else sees what</h2>
+    <ul>
+      <li>
+        <strong>Public by design:</strong> your profile, quests, and the share image
+        at <em>/api/og/&lt;handle&gt;.png</em>. Anyone can read them, including
+        search engines and link unfurlers.
+      </li>
+      <li>
+        <strong>Solana:</strong> if you mint, the asset and the transaction are
+        public on-chain forever. We verify mints through a Solana RPC provider.
+      </li>
+      <li>
+        <strong>Price feeds:</strong> Pyth and CoinGecko are queried server-side
+        for the SOL price; your browser does not contact them.
+      </li>
+      <li>
+        <strong>Privy:</strong> only if you choose the email / embedded-wallet path
+        instead of an external wallet.
+      </li>
+      <li>
+        <strong>Google Fonts:</strong> the site loads display fonts from Google,
+        so your browser does make that request and shares your IP with Google.
+      </li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <h2>How long</h2>
+    <p>
+      Profile data stays until you delete it. Sign-in nonces and rate-limit
+      counters expire within minutes. On-chain mints cannot be deleted, by us
+      either.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Your choices</h2>
+    <p>
+      You can edit or delete your profile from the editor at any time. To ask a
+      question or request deletion of anything else, <a href={GITHUB}>open an
+      issue on GitHub</a>. We may need proof the wallet is yours before acting on
+      an account.
+    </p>
+    <p>
+      Giftro is not directed at children under 13, and we do not knowingly store
+      their data.
+    </p>
+  </div>
+
+  <div class="section">
+    <h2>Changes and contact</h2>
+    <p>
+      If this policy changes, the date above changes with it. See also the
+      <a href="/terms">terms</a>.
+    </p>
+  </div>
+</Legal>

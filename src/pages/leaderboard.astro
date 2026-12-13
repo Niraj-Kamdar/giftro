@@ -1,0 +1,174 @@
+---
+// F-044: the public board. Minted profiles only, ranked by derived Aura.
+// SSR from D1 -- no wallet, no session, no client JavaScript beyond none at
+// all: every row is in the HTML.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { GlyphArt } from '../components/sheet/glyph'
+import { LEADERBOARD_PAGE_SIZE, listLeaderboardPage } from '../lib/db/leaderboard'
+import { avatarSeed } from '../lib/sheet/view'
+
+const requested = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10)
+const board = await listLeaderboardPage(env.DB, {
+  page: Number.isNaN(requested) ? 1 : requested,
+  pageSize: LEADERBOARD_PAGE_SIZE,
+})
+
+const pageHref = (page: number) => (page <= 1 ? '/leaderboard' : `/leaderboard?page=${page}`)
+
+// The board is public and changes at human speed; the edge may hold it for a
+// minute and revalidate in the background, exactly like a sheet.
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300',
+)
+
+const SOURCE_TONE = {
+  base: 'text-sky-500',
+  quests: 'text-aqua-500',
+  badges: 'text-banana-500',
+  vouches: 'text-lavender-500',
+} as const
+
+const sources = (entry: (typeof board.entries)[number]) =>
+  [
+    ['BASE', entry.sources.base, SOURCE_TONE.base],
+    ['QUESTS', entry.sources.quests, SOURCE_TONE.quests],
+    ['BADGES', entry.sources.badges, SOURCE_TONE.badges],
+    ['VOUCHES', entry.sources.vouches, SOURCE_TONE.vouches],
+  ] as const
+---
+
+<Base
+  title="Leaderboard — Giftro"
+  description="Minted Giftro profiles, ranked by Aura: the credibility score built from linked accounts, quests, badges and vouches."
+  canonical={board.page > 1 ? `/leaderboard?page=${board.page}` : '/leaderboard'}
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,245,212,0.10),transparent_60%)]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"></div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
+      <span class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500">
+        MINTED PROFILES ONLY
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight text-white md:text-4xl">
+        Leaderboard
+      </h1>
+      <p class="mt-2 font-data text-[11px] tracking-[0.14em] text-white/35">
+        RANKED BY DERIVED AURA · NOTHING IS STORED
+      </p>
+
+      {
+        board.entries.length === 0 ? (
+          <div class="slab cut mt-10 flex flex-col items-start gap-3 p-6" style="--accent: #9b5de5">
+            <p class="text-sm text-white/60">
+              No minted profiles yet. The board only ranks sheets that have been minted as a
+              soulbound asset on Solana.
+            </p>
+            <div class="flex flex-wrap gap-3 font-display text-[10px] tracking-[0.2em]">
+              <a href="/app" class="text-aqua-500 hover:text-white">
+                OPEN THE APP &rarr;
+              </a>
+              <a href="/new" class="text-white/50 hover:text-white">
+                CLAIM A HANDLE &rarr;
+              </a>
+            </div>
+          </div>
+        ) : (
+          <ol class="mt-8 flex flex-col gap-2" aria-label="Leaderboard">
+            {board.entries.map((entry) => (
+              <li>
+                <a
+                  href={`/${entry.handle}`}
+                  class="slab cut group relative flex items-center gap-3 overflow-hidden p-3 pl-4 sm:gap-4"
+                  style="--accent: #00f5d4"
+                  aria-label={`Rank ${entry.rank}: ${entry.displayName}, level ${entry.level}, ${entry.aura.toLocaleString()} Aura`}
+                  title={`BASE ${entry.sources.base} · QUESTS ${entry.sources.quests} · BADGES ${entry.sources.badges} · VOUCHES ${entry.sources.vouches}`}
+                >
+                  <span class="tick absolute inset-y-0 left-0 w-[2px]"></span>
+
+                  <span class="w-9 shrink-0 text-center font-display text-lg font-bold text-white/35 group-hover:text-aqua-500 sm:w-11">
+                    {entry.rank}
+                  </span>
+
+                  <span class="relative h-11 w-11 shrink-0 sm:h-12 sm:w-12">
+                    <span class="hex absolute inset-0 overflow-hidden border border-white/15 bg-black">
+                      <GlyphArt
+                        seed={avatarSeed({ seed: entry.seed, handle: entry.handle })}
+                        shapes={9}
+                        className="h-full w-full"
+                      />
+                    </span>
+                  </span>
+
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-display text-sm font-semibold tracking-[0.08em] text-white group-hover:text-aqua-500">
+                      {entry.displayName}
+                    </span>
+                    <span class="block font-data text-[10px] tracking-widest text-white/45">
+                      @{entry.handle} · LVL {entry.level}
+                      {entry.kind === 'ORG' && ' · ORG'}
+                    </span>
+                    <span class="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 font-data text-[9px] text-white/35">
+                      {sources(entry).map(([label, value, tone]) => (
+                        <span class={tone}>
+                          {label} {value.toLocaleString()}
+                        </span>
+                      ))}
+                    </span>
+                  </span>
+
+                  <span class="shrink-0 text-right">
+                    <span class="block font-display text-xl font-bold text-white sm:text-2xl">
+                      {entry.aura.toLocaleString()}
+                    </span>
+                    <span class="block font-data text-[9px] tracking-[0.2em] text-white/35">
+                      AURA
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+
+      {
+        board.totalPages > 1 && (
+          <nav
+            class="mt-10 flex items-center justify-between gap-4 font-display text-[10px] tracking-[0.2em]"
+            aria-label="Leaderboard pages"
+          >
+            {board.hasPrev ? (
+              <a href={pageHref(board.page - 1)} class="text-white/50 hover:text-aqua-500">
+                &larr; PREV
+              </a>
+            ) : (
+              <span class="text-white/15">&larr; PREV</span>
+            )}
+            <span class="text-white/35">
+              PAGE {board.page} / {board.totalPages} · {board.total} MINTED
+            </span>
+            {board.hasNext ? (
+              <a href={pageHref(board.page + 1)} class="text-white/50 hover:text-aqua-500">
+                NEXT &rarr;
+              </a>
+            ) : (
+              <span class="text-white/15">NEXT &rarr;</span>
+            )}
+          </nav>
+        )
+      }
+    </main>
+  </div>
+</Base>

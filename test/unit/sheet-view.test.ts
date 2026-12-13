@@ -17,6 +17,9 @@ import {
   questHref,
   questXp,
   questAuraTotal,
+  sheetCacheHeaders,
+  SHEET_CACHE_CONTROL,
+  SHEET_CDN_CACHE_CONTROL,
   statusLabel,
   XP_PER_LEVEL,
   type AuraLedgerMovement,
@@ -428,5 +431,21 @@ describe('profileEtag', () => {
     expect(profileEtag({ handle: 'niraj', rev: 1 })).not.toBe(
       profileEtag({ handle: 'ploy', rev: 1 }),
     )
+  })
+})
+
+describe('sheetCacheHeaders', () => {
+  const headers = () => sheetCacheHeaders(profileEtag({ handle: 'niraj', rev: 7 }))
+
+  it('carries the rev-derived ETag, so a 200 can become a 304', () => {
+    expect(headers().get('etag')).toBe('W/"niraj-7"')
+  })
+
+  it('makes the browser revalidate while the edge holds it briefly', () => {
+    expect(headers().get('cache-control')).toBe(SHEET_CACHE_CONTROL)
+    expect(headers().get('cache-control')).toContain('max-age=0')
+    expect(headers().get('cache-control')).toContain('must-revalidate')
+    expect(headers().get('cloudflare-cdn-cache-control')).toBe(SHEET_CDN_CACHE_CONTROL)
+    expect(headers().get('cloudflare-cdn-cache-control')).toContain('stale-while-revalidate=600')
   })
 })

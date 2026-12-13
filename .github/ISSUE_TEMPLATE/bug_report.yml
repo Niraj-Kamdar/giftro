@@ -1,0 +1,67 @@
+name: Bug report
+description: Something is broken, throwing, or not doing what it says.
+title: 'bug: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The more specific it is, the faster it gets fixed.
+        Please do not open a public issue for a security problem.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: The actual behaviour, including the error text if there is one.
+      placeholder: Visiting /niraj 500s with "The file does not exist at node_modules/.vite/deps_ssr/..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Sheet / profile
+        - Editor / onboarding
+        - Auth / wallet
+        - Minting / Solana
+        - API
+        - Admin
+        - Blog / docs
+        - Build / CI / tooling
+        - Other
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser and OS for UI bugs; commit and runtime for everything else.
+      placeholder: 'Safari 18 on iOS 18 / local dev / giftro.fun @ abc1234'
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots or a recording
+      description: Paste console or server output, or drop images in.
+      render: shell

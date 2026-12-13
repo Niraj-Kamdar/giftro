@@ -1,20 +1,35 @@
 {
   "name": "giftro",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": ">=1.4.5",
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
     "check": "wrangler types && astro check",
     "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
     "cf-typegen": "wrangler types",
     "db:migrate": "wrangler d1 migrations apply giftro --local",
     "db:migrate:remote": "wrangler d1 migrations apply giftro --remote",
-    "db:shell": "wrangler d1 execute giftro --local --command"
+    "db:shell": "wrangler d1 execute giftro --local --command",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,jsonc,md,yml,yaml,css}": "prettier --write"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.2.1",
@@ -61,7 +76,10 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "husky": "^9.1.7",
     "jsdom": "^27.4.0",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
     "vitest": "^4.1.0",

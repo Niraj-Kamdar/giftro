@@ -1,0 +1,51 @@
+name: Feature request
+description: A new capability, or a change to how something already works.
+title: 'feat: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check `docs/roadmap.md` first: it may already be planned, and quoting
+        its ID is the fastest way to get this triaged.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is hard or impossible today, and for whom?
+      placeholder: As an org issuing badges, I cannot ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Including "change nothing" if that is reasonable.
+
+  - type: input
+    id: roadmap
+    attributes:
+      label: Roadmap ID
+      description: If this is already in docs/roadmap.md, quote the F- or X- ID.
+      placeholder: F-057
+
+  - type: dropdown
+    id: audience
+    attributes:
+      label: Who is it for?
+      options:
+        - Builder (person with a sheet)
+        - Org / community
+        - Organiser / recruiter
+        - Minter
+        - Developer / API consumer
+        - Internal / admin

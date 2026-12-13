@@ -1,0 +1,147 @@
+---
+// The public org directory: every ORG profile, one page at a time.
+//
+// SSR rather than static because the list is D1's, not the build's. `/orgs` is
+// in RESERVED_HANDLES, so the /<handle> catch-all can never shadow it and an
+// org can never be named after it.
+export const prerender = false
+
+import { env } from 'cloudflare:workers'
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { Avatar } from '../components/sheet/avatar'
+import { listProfilesPage } from '../lib/db/profile'
+
+const PAGE_SIZE = 24
+
+// Same tolerance as the API: junk and out-of-range pages clamp rather than
+// 400, because this is a browsable surface and a bad link should still land.
+const requested = Math.trunc(Number(Astro.url.searchParams.get('page') ?? '1'))
+const page = Number.isFinite(requested) && requested > 0 ? requested : 1
+
+// listProfilesPage is 0-based (it predates this page and serves the admin grid).
+const { profiles, total } = await listProfilesPage(env.DB, {
+  page: page - 1,
+  pageSize: PAGE_SIZE,
+  kind: 'ORG',
+})
+
+const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+const pageHref = (target: number) => (target <= 1 ? '/orgs' : `/orgs?page=${target}`)
+---
+
+<Base
+  title="Orgs — Giftro"
+  description="The organisations on Giftro: open an org's sheet to see its quests, links and people."
+  canonical="/orgs"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(155,93,229,0.12),transparent_60%)]"
+      >
+      </div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-16 md:px-6 md:py-24">
+      <span
+        class="cut-sm inline-flex items-center gap-1.5 border border-lavender-500/35 bg-lavender-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-lavender-500"
+      >
+        COMMUNITIES ON GIFTRO
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight text-white md:text-4xl">
+        Orgs
+      </h1>
+      <p class="mt-2 max-w-lg text-[15px] leading-relaxed text-white/55">
+        Teams, communities and everything else that shows up as an organisation rather than a
+        person. Each one has a sheet like anybody else.
+      </p>
+
+      {
+        profiles.length === 0 ? (
+          <div class="slab cut mt-10 p-6 text-center">
+            <p class="font-display text-sm tracking-[0.16em] text-white/55">
+              {page > 1 ? 'NOTHING ON THIS PAGE' : 'NO ORGS YET'}
+            </p>
+            <p class="mt-2 font-data text-[11px] text-white/40">
+              {page > 1 ? (
+                <a href="/orgs" class="text-aqua-500 hover:text-white">
+                  back to the first page
+                </a>
+              ) : (
+                'An organisation claims a handle through the org request flow at /new.'
+              )}
+            </p>
+          </div>
+        ) : (
+          <ul class="mt-10 grid gap-3 sm:grid-cols-2">
+            {profiles.map((profile) => (
+              <li class="slab cut relative overflow-hidden p-4" style="--accent: #9b5de5">
+                <a href={`/${profile.handle}`} class="group flex items-center gap-3">
+                  <Avatar seed={profile.seed ?? 0} level={1} pct={0} size="h-14 w-14" label={null} />
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-2">
+                      <span class="truncate font-display text-[15px] font-semibold text-white group-hover:text-lavender-500">
+                        {profile.displayName}
+                      </span>
+                      <span class="inline-flex shrink-0 items-center border border-lavender-500/40 px-1.5 py-0.5 font-display text-[8px] tracking-[0.18em] text-lavender-500">
+                        ORG
+                      </span>
+                    </span>
+                    <span class="mt-0.5 block truncate font-data text-[11px] text-white/55">
+                      giftro.fun/{profile.handle}
+                    </span>
+                    {profile.title && (
+                      <span class="mt-0.5 block truncate font-data text-[10px] text-white/40">
+                        {profile.title}
+                      </span>
+                    )}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+
+      <nav
+        class="mt-10 flex items-center justify-between gap-3 font-data text-[11px]"
+        aria-label="Org directory pages"
+      >
+        <span class="text-white/55">
+          PAGE {page} / {pageCount} · {total} ORG{total === 1 ? '' : 'S'}
+        </span>
+        <span class="flex gap-2">
+          {
+            page > 1 && (
+              <a
+                href={pageHref(page - 1)}
+                class="cut-sm inline-flex min-h-11 items-center border border-white/10 bg-black/30 px-3 text-white/55 transition hover:border-white/20 hover:text-white"
+              >
+                ← PREV
+              </a>
+            )
+          }
+          {
+            page < pageCount && (
+              <a
+                href={pageHref(page + 1)}
+                class="cut-sm inline-flex min-h-11 items-center border border-white/10 bg-black/30 px-3 text-white/55 transition hover:border-white/20 hover:text-white"
+              >
+                NEXT →
+              </a>
+            )
+          }
+        </span>
+      </nav>
+    </main>
+  </div>
+</Base>

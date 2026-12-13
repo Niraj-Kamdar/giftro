@@ -90,6 +90,10 @@ const ISSUED_XP = [
           </p>
 
           <div class="mt-8 max-w-lg">
+            {/* client:load, not idle: this is the hero's primary control, and a
+                controlled input hydrated late can swallow what was typed before
+                React attached. The two islands below are decoration and a
+                footer form, so they wait for visibility instead. */}
             <SearchBox client:load size="lg" />
             <p class="mt-2 font-data text-[11px] text-white/30">
               Searching needs no wallet. You only connect one to make your own.

@@ -53,6 +53,8 @@ import {
 } from '../validation/badge'
 import { normalizeHandle } from '../validation/handle'
 import { notifyBadgeClaimed, notifyBadgeIssued } from '../notification/notify'
+import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
+import { enqueueBadgeIssued } from '../webhook/store'
 import {
   apiError,
   invalidBody,
@@ -262,6 +264,18 @@ async function issueOne(
   // issuance, and a failure to record it must not undo one.
   await notifyBadgeIssued(db, { issuer, templateName: template.name, badge })
 
+  // Same rule for the webhook outbox. The payload is projected in the store,
+  // never the Badge object, which carries the recipient's claim code.
+  try {
+    await enqueueBadgeIssued(db, {
+      issuer,
+      badge,
+      template: { id: template.id, kind: template.kind, name: template.name },
+    })
+  } catch {
+    console.warn('[webhook] could not enqueue badge.issued')
+  }
+
   return { ok: true, badge }
 }
 
@@ -356,6 +370,7 @@ export async function handleIssueBadge(
   handle: string,
   request: Request,
   config: SessionConfig,
+  delivery?: WebhookDeliveryOptions,
 ): Promise<Response> {
   const access = await requireOrgAccess(db, handle, request, config, 'ISSUE')
   if (!access.ok) return access.response
@@ -376,6 +391,7 @@ export async function handleIssueBadge(
   )
   if (!outcome.ok) return outcomeError(outcome)
 
+  await drainWebhookOutbox(db, delivery)
   return json(outcome.badge, 201, { location: `/api/badge/${outcome.badge.id}` })
 }
 
@@ -391,6 +407,7 @@ export async function handleBatchIssueBadges(
   handle: string,
   request: Request,
   config: SessionConfig,
+  delivery?: WebhookDeliveryOptions,
 ): Promise<Response> {
   const access = await requireOrgAccess(db, handle, request, config, 'ISSUE')
   if (!access.ok) return access.response
@@ -431,6 +448,7 @@ export async function handleBatchIssueBadges(
       action: 'BADGE_BATCH_ISSUED',
       detail: JSON.stringify({ issued: issued.length, failed: failed.length }),
     })
+    await drainWebhookOutbox(db, delivery)
   }
 
   return json({ issued, failed })

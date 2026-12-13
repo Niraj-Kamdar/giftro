@@ -15,6 +15,8 @@ import {
   PROFILE_KINDS,
   type ProfileKind,
 } from '../validation/profile'
+import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
+import { enqueueProfileUpdated } from '../webhook/store'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from './http'
 
 /**
@@ -92,6 +94,7 @@ export async function handlePatchProfile(
   handle: string,
   request: Request,
   config: SessionConfig,
+  delivery?: WebhookDeliveryOptions,
 ): Promise<Response> {
   const existing = await findProfileByHandle(db, normalizeHandle(handle))
   if (!existing) return notFound('profile')
@@ -106,6 +109,16 @@ export async function handlePatchProfile(
   if (!parsed.ok) return invalidBody(parsed.errors)
 
   const profile = await updateProfileByHandle(db, owned.profile.handle, parsed.value)
+  if (profile && Object.keys(parsed.value).length > 0) {
+    // An empty patch changed nothing, and the rev contract says it must not
+    // look like an update to subscribers either.
+    try {
+      await enqueueProfileUpdated(db, profile)
+    } catch {
+      console.warn('[webhook] could not enqueue profile.updated')
+    }
+    await drainWebhookOutbox(db, delivery)
+  }
   return profile ? json(profile) : notFound('profile')
 }
 

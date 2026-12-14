@@ -35,6 +35,7 @@ const PUBLIC_ROUTES = [
   '/changelog',
   '/supporters',
   '/waitlist',
+  '/partners',
   '/status',
 ] as const
 

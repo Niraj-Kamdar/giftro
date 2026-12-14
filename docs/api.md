@@ -460,6 +460,28 @@ No rate limiter is attached to this route.
 
 ---
 
+## Partner programme
+
+### `POST /api/partner-request`
+
+Public and anonymous; no wallet or session. The application from `/partners`.
+
+| Field     | Required | Type           | Notes                                            |
+| --------- | -------- | -------------- | ------------------------------------------------ |
+| `name`    | yes      | string         | ≤ 80; the community or org.                      |
+| `contact` | yes      | string         | ≤ 200; an email, a handle, or both.               |
+| `link`    | no       | string \| null | ≤ 300; must be an absolute `http(s)` URL.         |
+| `about`   | yes      | string         | ≤ 1000; who you are and what you would issue.     |
+
+`201 { "id": "…" }`. The row stores only those fields plus a `PENDING` status and
+the time -- no IP, wallet or session. Nothing is created automatically and no
+email is sent; an admin reads it in the dashboard.
+
+Errors: `400 INVALID_JSON`, `413 PAYLOAD_TOO_LARGE`, `422 VALIDATION_FAILED`,
+`429 RATE_LIMITED` (3 per hour per client).
+
+---
+
 ## Minting
 
 ### `GET /api/mint/quote`

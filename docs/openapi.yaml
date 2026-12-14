@@ -33,6 +33,8 @@ tags:
     description: Soulbound mint quoting and recording.
   - name: Orgs
     description: Organisation handle requests.
+  - name: Partners
+    description: The public partner programme application.
   - name: Account
     description: The signed-in wallet's own settings.
   - name: Analytics
@@ -558,6 +560,41 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+
+  /api/partner-request:
+    post:
+      tags: [Partners]
+      summary: Apply to the partner programme
+      description: |
+        Public and anonymous: no wallet is needed to ask to work with us. The
+        application is stored for an admin to read; nothing is created
+        automatically and no email is sent. Rate-limited per client.
+      operationId: createPartnerRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartnerRequestCreate'
+      responses:
+        '201':
+          description: The stored application's id.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/account/email:
     patch:
@@ -2280,6 +2317,27 @@ components:
           type: [string, 'null']
         revokedAt:
           type: [string, 'null']
+
+    PartnerRequestCreate:
+      type: object
+      required: [name, contact, about]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          description: The community or organisation.
+        contact:
+          type: string
+          maxLength: 200
+          description: An email, a handle, or both -- whatever reaches you.
+        link:
+          type: [string, 'null']
+          maxLength: 300
+          description: An optional absolute http(s) URL.
+        about:
+          type: string
+          maxLength: 1000
+          description: Who the community is and what it would issue.
 
     BadgeIssueRequest:
       type: object

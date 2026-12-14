@@ -417,3 +417,75 @@ describe('badge disputes', () => {
     await expectStatus(response, 422)
   })
 })
+
+describe('badge mint conversion events (F-097)', () => {
+  const stages = async () => {
+    const { results } = await db()
+      .prepare('SELECT stage, COUNT(*) AS n FROM mint_event GROUP BY stage')
+      .all<{ stage: string; n: number }>()
+    return Object.fromEntries(results.map((row) => [row.stage, row.n]))
+  }
+
+  // The asset address is the dedupe key and every test reuses ASSET, so rows
+  // from an earlier test would silently swallow this one's events.
+  beforeEach(async () => {
+    await db().prepare('DELETE FROM mint_event').run()
+  })
+
+  it('records quote, signed, verified and success for one badge mint', async () => {
+    const badge = await issueToRecipient()
+
+    await expectStatus(
+      await handleGetBadgeMintTarget(
+        db(),
+        'superteam-th',
+        badge.id,
+        post({}, await headersFor(ORG_WALLET)),
+        session.config,
+        CONFIG,
+      ),
+      200,
+    )
+    await mint(badge, ORG_WALLET)
+
+    expect(await stages()).toEqual({ QUOTE: 1, SIGNED: 1, VERIFIED: 1, SUCCESS: 1 })
+  })
+
+  it('records a verification failure with its fixed reason', async () => {
+    const badge = await issueToRecipient()
+    await mint(badge, ORG_WALLET, dasOk(badge.id, { ownership: { owner: ORG_WALLET } }))
+
+    expect(await stages()).toEqual({ SIGNED: 1, FAILURE: 1 })
+    const row = await db()
+      .prepare("SELECT reason, profile_id FROM mint_event WHERE stage = 'FAILURE'")
+      .first<{ reason: string; profile_id: string }>()
+    expect(row?.reason).toBe('WRONG_OWNER')
+    // The org that paid, never the recipient wallet and never an address.
+    expect(row?.profile_id).toBeTruthy()
+  })
+
+  it('does not double-count a replay of the same POST', async () => {
+    const badge = await issueToRecipient()
+    await mint(badge, ORG_WALLET)
+    // The second POST returns the already-minted badge before any chain work.
+    await mint(badge, ORG_WALLET)
+
+    expect(await stages()).toEqual({ SIGNED: 1, VERIFIED: 1, SUCCESS: 1 })
+  })
+
+  it('records nothing for an unauthenticated attempt', async () => {
+    const badge = await issueToRecipient()
+    const response = await handlePostBadgeMint(
+      db(),
+      'superteam-th',
+      badge.id,
+      post({ asset: ASSET, signature: SIGNATURE }),
+      session.config,
+      CONFIG,
+      stubRpc(dasOk(badge.id)),
+    )
+    await expectStatus(response, 401)
+
+    expect(await stages()).toEqual({})
+  })
+})

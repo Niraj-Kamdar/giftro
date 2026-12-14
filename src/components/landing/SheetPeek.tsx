@@ -104,7 +104,7 @@ export function SheetPeek() {
         <div className="mb-1.5 flex items-baseline justify-between">
           <span className="font-display text-lg leading-none font-bold text-white">
             2,300
-            <span className="ml-1 font-data text-[10px] font-normal text-white/55">AURA</span>
+            <span className="ms-1 font-data text-[10px] font-normal text-white/55">AURA</span>
           </span>
           <span className="font-data text-[10px] text-aqua-500">30%</span>
         </div>
@@ -115,10 +115,10 @@ export function SheetPeek() {
         {QUESTS.map((quest) => (
           <div
             key={quest.title}
-            className="slab cut-sm relative overflow-hidden p-2.5 pl-3"
+            className="slab cut-sm relative overflow-hidden p-2.5 ps-3"
             style={{ '--accent': ACCENT[quest.accent] } as React.CSSProperties}
           >
-            <span className="tick absolute inset-y-0 left-0 w-[2px]" />
+            <span className="tick absolute inset-y-0 start-0 w-[2px]" />
             <div className="flex items-center gap-2">
               <Icon
                 name={quest.icon}
@@ -129,7 +129,7 @@ export function SheetPeek() {
                 {quest.title}
               </span>
               <span
-                className="ml-auto font-data text-[10px]"
+                className="ms-auto font-data text-[10px]"
                 style={{ color: ACCENT[quest.accent] }}
               >
                 {quest.xp}
@@ -144,7 +144,7 @@ export function SheetPeek() {
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/8 px-3 py-2.5">
         <BadgeCheck className="h-3 w-3 text-banana-500" />
-        <span className="mr-auto font-display text-[9px] tracking-[0.2em] text-white/50">
+        <span className="me-auto font-display text-[9px] tracking-[0.2em] text-white/50">
           BADGES
         </span>
         {BADGES.map((badge) => (

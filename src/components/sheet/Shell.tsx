@@ -95,7 +95,7 @@ export function Shell({
             </div>
             <span className="flex-1 md:hidden" />
 
-            {/* Everything actionable sits together on the right. */}
+            {/* Everything actionable sits together at the inline end. */}
             <div className="flex shrink-0 items-center gap-2">
               {nav}
 
@@ -134,7 +134,7 @@ export function Shell({
           }}
         />
 
-        <div className="pointer-events-none absolute left-0 top-24 hidden xl:block">
+        <div className="pointer-events-none absolute start-0 top-24 hidden xl:block">
           <div className="flex flex-col items-center gap-3">
             <span className="h-16 w-px bg-gradient-to-b from-transparent to-aqua-500/50" />
             <span

@@ -196,7 +196,7 @@ export function CommsRail({ items }: { items: readonly Comm[] }) {
 
   return (
     <div className="relative flex flex-wrap items-center gap-2 border-t border-white/10 px-5 py-3 md:px-6">
-      <span className="mr-1 flex items-center gap-1.5 font-display text-[9px] tracking-[0.28em] text-white/55">
+      <span className="me-1 flex items-center gap-1.5 font-display text-[9px] tracking-[0.28em] text-white/55">
         <Signal className="h-3 w-3" />
         COMMS
       </span>

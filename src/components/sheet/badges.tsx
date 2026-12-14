@@ -34,7 +34,7 @@ export function BadgeWall({ badges = [] }: { badges?: readonly BadgeOnSheet[] })
       />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-white/8 px-4 py-2.5">
-        <span className="mr-auto font-data text-[10px] text-white/55">
+        <span className="me-auto font-data text-[10px] text-white/55">
           Organisations issue these. You claim them and choose which to wear.
         </span>
         {KINDS.map((kind) => {
@@ -84,9 +84,9 @@ function BadgeCard({ badge }: { badge: BadgeOnSheet }) {
     <a
       href={`/badge/${badge.id}`}
       style={{ '--accent': ACCENT[style.accent] } as React.CSSProperties}
-      className="slab cut-sm group relative flex items-center gap-2.5 overflow-hidden p-3 pl-4"
+      className="slab cut-sm group relative flex items-center gap-2.5 overflow-hidden p-3 ps-4"
     >
-      <span className="tick absolute inset-y-0 left-0 w-[2px]" />
+      <span className="tick absolute inset-y-0 start-0 w-[2px]" />
 
       <span
         className="cut-sm flex h-9 w-9 shrink-0 items-center justify-center border"

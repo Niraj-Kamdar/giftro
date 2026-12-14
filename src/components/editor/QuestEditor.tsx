@@ -404,7 +404,7 @@ export function QuestEditor({
                 onClick={() => setOpenId(openId === quest.id ? null : quest.id)}
                 aria-expanded={openId === quest.id}
                 aria-controls={`quest-form-${quest.id}`}
-                className="min-w-0 flex-1 text-left"
+                className="min-w-0 flex-1 text-start"
               >
                 <span className="block truncate font-display text-[13px] tracking-[0.1em] text-white">
                   {quest.title}

@@ -111,7 +111,7 @@ function Empty({ children }: { children: string }) {
                     style={{ width: `${Math.max(4, (row.views / maxViews) * 100)}%` }}
                   />
                 </span>
-                <span className="w-8 shrink-0 text-right font-data text-[11px] text-white/80">
+                <span className="w-8 shrink-0 text-end font-data text-[11px] text-white/80">
                   {row.views}
                 </span>
               </li>

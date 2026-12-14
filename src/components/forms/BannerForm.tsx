@@ -104,7 +104,7 @@ export function BannerForm({
                 key={preset.id}
                 type="button"
                 onClick={() => onChange(applyBannerPreset(config, preset))}
-                className="cut-sm group flex min-h-11 items-center gap-2 border border-white/10 bg-black/30 px-2 py-1.5 text-left transition hover:border-white/25"
+                className="cut-sm group flex min-h-11 items-center gap-2 border border-white/10 bg-black/30 px-2 py-1.5 text-start transition hover:border-white/25"
               >
                 <span
                   className="cut-sm relative h-7 w-7 shrink-0 overflow-hidden border border-white/10"
@@ -290,7 +290,7 @@ export function BannerForm({
                     type="button"
                     onClick={() => toggleSocial(social.type)}
                     aria-pressed={social.enabled}
-                    className={`cut-sm flex w-full items-center gap-2 border px-2.5 py-2 text-left transition ${
+                    className={`cut-sm flex w-full items-center gap-2 border px-2.5 py-2 text-start transition ${
                       social.enabled
                         ? 'border-aqua-500/30 bg-aqua-500/5'
                         : 'border-white/10 bg-black/30 opacity-55'

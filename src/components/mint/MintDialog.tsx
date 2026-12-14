@@ -309,7 +309,7 @@ function TierRow({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`cut-sm flex w-full items-center gap-3 border px-3 py-2.5 text-left transition ${
+      className={`cut-sm flex w-full items-center gap-3 border px-3 py-2.5 text-start transition ${
         selected
           ? 'border-aqua-500/60 bg-aqua-500/10'
           : 'border-white/10 bg-black/30 hover:border-white/25'

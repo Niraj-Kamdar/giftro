@@ -288,7 +288,7 @@ export function Slider({
         style={{ accentColor: ACCENT[accent] }}
         className="h-1 flex-1 cursor-pointer appearance-none bg-white/12"
       />
-      <span className="w-12 shrink-0 text-right font-data text-[11px] text-white/60">
+      <span className="w-12 shrink-0 text-end font-data text-[11px] text-white/60">
         {value}
         {suffix}
       </span>

@@ -80,7 +80,7 @@ const viewerStatus = event && viewer ? await findRsvp(env.DB, event.id, viewer.i
                     <a href={`/${event.orgHandle}`} class="hover:text-aqua-500">
                       @{event.orgHandle}
                     </a>
-                    {event.orgVerified && <span class="ml-1.5 text-aqua-500">✓ verified</span>}
+                    {event.orgVerified && <span class="ms-1.5 text-aqua-500">✓ verified</span>}
                   </dd>
                 </div>
                 {event.location && (
@@ -98,7 +98,7 @@ const viewerStatus = event && viewer ? await findRsvp(env.DB, event.id, viewer.i
               </dl>
 
               {event.description && (
-                <p class="mt-5 whitespace-pre-line border-l-2 border-aqua-500/50 pl-3 font-data text-[11px] leading-relaxed text-white/55">
+                <p class="mt-5 whitespace-pre-line border-s-2 border-aqua-500/50 ps-3 font-data text-[11px] leading-relaxed text-white/55">
                   {event.description}
                 </p>
               )}

@@ -78,9 +78,9 @@ const MAX_QUERY_LENGTH = 64
 const PAGE_SIZE = 8
 
 const SIZES = {
-  md: { input: 'py-2.5 pr-3 pl-9 text-[13px]', icon: 'left-3 h-3.5 w-3.5' },
-  lg: { input: 'py-3.5 pr-4 pl-11 text-[15px]', icon: 'left-4 h-4 w-4' },
-  xl: { input: 'py-5 pr-4 pl-14 text-[17px]', icon: 'left-5 h-5 w-5' },
+  md: { input: 'py-2.5 pe-3 ps-9 text-[13px]', icon: 'start-3 h-3.5 w-3.5' },
+  lg: { input: 'py-3.5 pe-4 ps-11 text-[15px]', icon: 'start-4 h-4 w-4' },
+  xl: { input: 'py-5 pe-4 ps-14 text-[17px]', icon: 'start-5 h-5 w-5' },
 } as const
 
 // The box sits on a near-black page, so a translucent field disappeared into
@@ -464,7 +464,7 @@ export function SearchBox({
           id={`${id}-panel`}
           role="region"
           aria-label="Search results"
-          className="cut-sm absolute inset-x-0 top-full z-20 mt-2 max-h-[70vh] overflow-y-auto border border-white/18 bg-[#0a0a14] text-left shadow-[0_18px_50px_-20px_#000]"
+          className="cut-sm absolute inset-x-0 top-full z-20 mt-2 max-h-[70vh] overflow-y-auto border border-white/18 bg-[#0a0a14] text-start shadow-[0_18px_50px_-20px_#000]"
         >
           <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-2 py-2">
             {KIND_OPTIONS.map((option) => (
@@ -561,7 +561,7 @@ export function SearchBox({
                 className={chipClass(true)}
               >
                 BADGE: {badgeName || badgeFilter.slice(0, 8)}
-                <X className="ml-1 h-2.5 w-2.5" />
+                <X className="ms-1 h-2.5 w-2.5" />
               </button>
             )}
 
@@ -573,7 +573,7 @@ export function SearchBox({
                 className={chipClass(true)}
               >
                 AT: {locationFilter}
-                <X className="ml-1 h-2.5 w-2.5" />
+                <X className="ms-1 h-2.5 w-2.5" />
               </button>
             )}
           </div>
@@ -681,7 +681,7 @@ export function SearchBox({
                       VIEW
                     </span>
                     <ArrowRight
-                      className={`h-3.5 w-3.5 shrink-0 transition ${
+                      className={`h-3.5 w-3.5 shrink-0 transition rtl:rotate-180 ${
                         isActive(index) ? 'text-white/60' : 'text-white/55'
                       }`}
                     />
@@ -694,7 +694,7 @@ export function SearchBox({
                     onClick={() => claim(row.handle)}
                     onMouseEnter={() => setActive(index)}
                     onFocus={() => setActive(index)}
-                    className={`flex w-full items-center gap-3 border-t border-aqua-500/20 px-3 py-2.5 text-left transition first:border-t-0 ${
+                    className={`flex w-full items-center gap-3 border-t border-aqua-500/20 px-3 py-2.5 text-start transition first:border-t-0 ${
                       isActive(index) ? 'bg-aqua-500/12' : 'bg-aqua-500/5'
                     }`}
                   >
@@ -707,7 +707,7 @@ export function SearchBox({
                         nobody has this one
                       </span>
                     </span>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-aqua-500" />
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-aqua-500 rtl:rotate-180" />
                   </button>
                 ),
               )}

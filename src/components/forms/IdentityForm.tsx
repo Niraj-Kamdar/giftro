@@ -394,7 +394,7 @@ function SkillField({
           {skills.map((skill) => (
             <span
               key={skill}
-              className="cut-sm inline-flex items-center gap-1 border border-aqua-500/40 bg-aqua-500/10 py-1 pr-1 pl-2 font-data text-[10px] text-aqua-500"
+              className="cut-sm inline-flex items-center gap-1 border border-aqua-500/40 bg-aqua-500/10 py-1 pe-1 ps-2 font-data text-[10px] text-aqua-500"
             >
               {skill}
               <button
@@ -527,7 +527,7 @@ function AvatarField({ avatar }: { avatar: AvatarUpload }) {
       <div className="min-w-0 flex-1">
         <div className="mb-1 font-display text-[10px] tracking-[0.2em] text-white/55">
           PORTRAIT
-          <span className="ml-2 font-data tracking-normal text-white/55">optional</span>
+          <span className="ms-2 font-data tracking-normal text-white/55">optional</span>
         </div>
         <p className="font-data text-[10px] leading-relaxed text-white/55">
           PNG, JPG, GIF or WEBP up to 2 MB. Without one, the sheet draws a glyph from

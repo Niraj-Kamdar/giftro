@@ -206,9 +206,9 @@ body {
  * mirrors from that alone: flex rows and text alignment follow the inline
  * direction, and components use logical utilities (ms/me, ps/pe, start/end,
  * border-s) instead of left/right. There is no per-locale layout to re-map
- * here. The one physical property left in shared chrome is the fixed dock in
- * UtilityDock.tsx (`right-3`, outside this change's ownership) and it is
- * reported rather than silently mirrored.
+ * here. The fixed dock in UtilityDock.tsx uses `end-3`, so it moves to the
+ * other corner with everything else; `test/unit/rtl-guard.test.ts` keeps new
+ * physical utilities out of the audited surfaces.
  *
  * Arabic is a joined script, and the wide display tracking on the Latin
  * wordmark and small-caps labels is not a typographic choice for it.

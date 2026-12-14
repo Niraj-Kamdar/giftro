@@ -39,7 +39,7 @@ export function ClaimBar() {
     <form onSubmit={submit} className="w-full max-w-lg">
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="flex flex-1 items-center">
-          <span className="cut-sm shrink-0 border border-r-0 border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white/55">
+          <span className="cut-sm shrink-0 border border-e-0 border-white/12 bg-black/40 px-3 py-3 font-data text-[14px] text-white/55">
             giftro.fun/
           </span>
           <input
@@ -57,7 +57,7 @@ export function ClaimBar() {
           type="submit"
           className="cut-sm flex shrink-0 items-center justify-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-3 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
         >
-          CLAIM IT <ArrowRight className="h-3.5 w-3.5" />
+          CLAIM IT <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
         </button>
       </div>
       <p className={`mt-2 font-data text-[11px] ${fieldError ? 'text-pink-500' : 'text-white/55'}`}>

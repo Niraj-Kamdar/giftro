@@ -14,7 +14,7 @@ import {
   WalletGateMismatch,
   WalletGateSignIn,
 } from '../auth/WalletGate'
-import { ArrowLeft, Check, Eye, ImagePlus, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
+import { ArrowLeft, Check, Eye, Loader2, Save } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { useSubmitGuard } from '../../hooks/useSubmitGuard'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
@@ -59,19 +59,10 @@ import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { ToastProvider } from '../feedback/Toast'
 import { useToast } from '../feedback/toast-context'
 import { AnalyticsPanel } from './AnalyticsPanel'
+import { EditorTabs } from './EditorTabs'
+import { TABS, type Tab } from './tabs'
 import { QuestEditor } from './QuestEditor'
 import { SectionsEditor } from './SectionsEditor'
-
-type Tab = 'identity' | 'banner' | 'appearance' | 'quests' | 'sections' | 'analytics'
-
-const TABS: readonly { id: Tab; label: string; icon: typeof User }[] = [
-  { id: 'identity', label: 'IDENTITY', icon: User },
-  { id: 'banner', label: 'BANNER', icon: Sparkles },
-  { id: 'appearance', label: 'APPEARANCE', icon: ImagePlus },
-  { id: 'quests', label: 'QUESTS', icon: ScrollText },
-  { id: 'sections', label: 'SECTIONS', icon: ScrollText },
-  { id: 'analytics', label: 'ANALYTICS', icon: TrendingUp },
-]
 
 /**
  * The sheet's edit affordances point at the thing they sit next to — the
@@ -434,7 +425,7 @@ function EditorForm({
             href={`/${profile.handle}`}
             className="cut-sm slab flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 font-display text-[10px] tracking-[0.2em] text-white/65 transition hover:text-white"
           >
-            <ArrowLeft className="h-3 w-3" />
+            <ArrowLeft className="h-3 w-3 rtl:rotate-180" />
             <span className="hidden lg:inline">VIEW GIFTRO</span>
           </a>
           {/* F-012: the same sheet the visitor gets, with owner affordances
@@ -462,31 +453,12 @@ function EditorForm({
 
         <CompletenessStrip completeness={completeness} onGo={openTab} />
 
-        <nav aria-label="Editor sections" className="mb-7 flex flex-wrap gap-1.5">
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => openTab(id)}
-              aria-current={tab === id ? 'page' : undefined}
-              className={`cut-sm flex items-center gap-1.5 border px-3 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
-                tab === id
-                  ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
-                  : 'border-white/10 bg-black/30 text-white/55 hover:text-white/75'
-              } ${
-                tourStep?.tab === id
-                  ? 'ring-2 ring-aqua-500 ring-offset-2 ring-offset-[#04040a]'
-                  : ''
-              }`}
-            >
-              <Icon className="h-3 w-3" />
-              {label}
-              {id === 'quests' && (
-                <span className="font-data text-white/55">{quests.length}</span>
-              )}
-            </button>
-          ))}
-        </nav>
+        <EditorTabs
+          tab={tab}
+          questCount={quests.length}
+          highlightTab={tourStep?.tab ?? null}
+          onSelect={openTab}
+        />
 
         <Tour onStep={handleTourStep} onDone={() => setTourStep(null)} />
 
@@ -791,9 +763,10 @@ function CompletenessStrip({
         <button
           type="button"
           onClick={() => onGo(next.tab as Tab)}
-          className="cut-sm shrink-0 border border-aqua-500/35 bg-aqua-500/8 px-3 py-1.5 text-left font-display text-[9px] tracking-[0.16em] text-aqua-500 transition hover:bg-aqua-500/15"
+          className="cut-sm shrink-0 border border-aqua-500/35 bg-aqua-500/8 px-3 py-1.5 text-start font-display text-[9px] tracking-[0.16em] text-aqua-500 transition hover:bg-aqua-500/15"
         >
-          NEXT · {next.label.toUpperCase()} →
+          NEXT · {next.label.toUpperCase()}{' '}
+          <span aria-hidden className="inline-block rtl:-scale-x-100">→</span>
         </button>
       ) : (
         <span className="shrink-0 font-display text-[9px] tracking-[0.16em] text-aqua-500">

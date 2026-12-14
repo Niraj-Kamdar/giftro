@@ -17,6 +17,7 @@ import {
 import { ArrowLeft, Check, Eye, ImagePlus, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { useSubmitGuard } from '../../hooks/useSubmitGuard'
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
@@ -54,6 +55,9 @@ import { IdentityForm } from '../forms/IdentityForm'
 import { MintCallout } from '../mint/MintLauncher'
 import { Tour } from '../Tour'
 import type { TourStep } from '../../lib/tour'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { ToastProvider } from '../feedback/Toast'
+import { useToast } from '../feedback/toast-context'
 import { AnalyticsPanel } from './AnalyticsPanel'
 import { QuestEditor } from './QuestEditor'
 import { SectionsEditor } from './SectionsEditor'
@@ -80,6 +84,39 @@ function tabFromHash(): Tab {
   return TABS.some((entry) => entry.id === hash) ? (hash as Tab) : 'identity'
 }
 
+/**
+ * The identity draft a saved profile starts as. Shared with the unsaved guard's
+ * baseline, so "what was saved" and "what the form opened with" cannot drift.
+ */
+function identityFromProfile(profile: Profile, skills: string[]): IdentityDraft {
+  return {
+    displayName: profile.displayName,
+    title: profile.title ?? '',
+    bio: profile.bio ?? '',
+    joinedOn: profile.joinedOn,
+    comms: commRows(profile.comms),
+    skills,
+    pronouns: profile.pronouns ?? '',
+    location: profile.location ?? '',
+    timezone: profile.timezone ?? '',
+    availability: profile.availability ?? '',
+  }
+}
+
+/** Which PATCH keys count as "the identity draft was saved". */
+const IDENTITY_KEYS = [
+  'displayName',
+  'title',
+  'bio',
+  'joinedOn',
+  'comms',
+  'skills',
+  'pronouns',
+  'location',
+  'timezone',
+  'availability',
+] as const
+
 function EditorForm({
   profile: initialProfile,
   quests: initialQuests,
@@ -100,6 +137,7 @@ function EditorForm({
     signIn,
     switchWallet,
   } = useWalletSession()
+  const toast = useToast()
 
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [profile, setProfile] = useState(initialProfile)
@@ -118,18 +156,9 @@ function EditorForm({
   // available before the server has answered.
   const [themeCatalog, setThemeCatalog] = useState<ThemeOption[]>(() => themeOptions([]))
 
-  const [identity, setIdentity] = useState<IdentityDraft>({
-    displayName: profile.displayName,
-    title: profile.title ?? '',
-    bio: profile.bio ?? '',
-    joinedOn: profile.joinedOn,
-    comms: commRows(profile.comms),
-    skills: initialSkills,
-    pronouns: profile.pronouns ?? '',
-    location: profile.location ?? '',
-    timezone: profile.timezone ?? '',
-    availability: profile.availability ?? '',
-  })
+  const [identity, setIdentity] = useState<IdentityDraft>(() =>
+    identityFromProfile(profile, initialSkills),
+  )
 
   // F-007: the section list is its own draft, saved by the sections tab. It is
   // kept here rather than in that tab so the visitor preview and the
@@ -153,6 +182,28 @@ function EditorForm({
     setIdentity(next)
     setBanner((current) => syncBannerToIdentity(current, next))
   }
+
+  // ── Unsaved-changes guard (X-143) ────────────────────────────────────────
+  // One baseline per saved part, not one for the whole page: saving the
+  // identity tab must not mark an unsaved appearance edit as clean.
+  const [baseline, setBaseline] = useState(() => ({
+    identity: JSON.stringify(identityForSave(identity)),
+    appearance: JSON.stringify(appearanceForSave(appearance)),
+    sections: JSON.stringify(sections),
+    banner: JSON.stringify(banner),
+  }))
+
+  const dirty = useMemo(
+    () =>
+      baseline.identity !== JSON.stringify(identityForSave(identity)) ||
+      baseline.appearance !== JSON.stringify(appearanceForSave(appearance)) ||
+      baseline.sections !== JSON.stringify(sections) ||
+      baseline.banner !== JSON.stringify(banner),
+    [baseline, identity, appearance, sections, banner],
+  )
+
+  // Reloads, closed tabs, and links out of the editor all ask first.
+  useUnsavedChanges(dirty)
 
   // Built from the draft rather than the saved profile, so the preview shows
   // the edit you are making and not the one you last pressed SAVE on.
@@ -260,6 +311,16 @@ function EditorForm({
   const saveProfile = async (
     patch: Record<string, unknown>,
   ): Promise<{ ok: boolean; error?: string }> => {
+    // What the drafts looked like when SAVE was pressed. The response may land
+    // after more typing, and a baseline taken then would call those keystrokes
+    // saved -- so the snapshots are taken now, not in the callback.
+    const snapshot = {
+      identity: JSON.stringify(identityForSave(identity)),
+      appearance: JSON.stringify(appearanceForSave(appearance)),
+      sections: JSON.stringify(sections),
+      banner: JSON.stringify(banner),
+    }
+
     const outcome = await guardSave(async () => {
       setSaving(true)
       setSaved(false)
@@ -281,6 +342,17 @@ function EditorForm({
       setProfile(result.value)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
+      toast('Saved', 'success')
+
+      // Only the parts this patch actually persisted stop being dirty.
+      setBaseline((current) => ({
+        identity: IDENTITY_KEYS.some((key) => key in patch)
+          ? snapshot.identity
+          : current.identity,
+        appearance: 'appearance' in patch ? snapshot.appearance : current.appearance,
+        sections: 'sections' in patch ? snapshot.sections : current.sections,
+        banner: 'bannerConfig' in patch ? snapshot.banner : current.banner,
+      }))
       return { ok: true }
     })
 
@@ -346,6 +418,15 @@ function EditorForm({
           <span className="hidden shrink-0 font-data text-[10px] tracking-[0.24em] text-white/55 md:block">
             EDITING giftro.fun/{profile.handle}
           </span>
+          {dirty && (
+            <span
+              className="cut-sm flex shrink-0 items-center gap-1 border border-banana-500/35 bg-banana-500/8 px-1.5 py-0.5 font-display text-[9px] tracking-[0.16em] text-banana-500"
+              title="Changes on this page have not been saved"
+            >
+              <span aria-hidden className="h-1.5 w-1.5 bg-banana-500" />
+              UNSAVED
+            </span>
+          )}
 
           <span className="flex-1" />
 
@@ -381,11 +462,13 @@ function EditorForm({
 
         <CompletenessStrip completeness={completeness} onGo={openTab} />
 
-        <nav className="mb-7 flex flex-wrap gap-1.5">          {TABS.map(({ id, label, icon: Icon }) => (
+        <nav aria-label="Editor sections" className="mb-7 flex flex-wrap gap-1.5">
+          {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => openTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
               className={`cut-sm flex items-center gap-1.5 border px-3 py-1.5 font-display text-[10px] tracking-[0.18em] transition ${
                 tab === id
                   ? 'border-aqua-500/45 bg-aqua-500/12 text-aqua-500'
@@ -439,6 +522,11 @@ function EditorForm({
                     saveProfile({
                       ...identityForSave(identity),
                       appearance: appearanceForSave(appearance),
+                      // The banner's role line and socials are derived from
+                      // identity, so saving the identity saves what it just
+                      // rewrote -- otherwise the banner tab would stay dirty
+                      // for an edit the person never made there.
+                      bannerConfig: banner,
                     })
                   }
                 />
@@ -605,7 +693,15 @@ function EditorForm({
 export function Editor(props: { profile: Profile; quests: Quest[]; skills: string[] }) {
   return (
     <WalletProvider>
-      <EditorForm {...props} />
+      {/* The boundary catches a render error in any tab; the toast provider is
+          what SAVE and the mint report through. Both stay inside the wallet
+          provider so a failure in the wallet stack itself is not caught here
+          pretending to be a page error. */}
+      <ErrorBoundary label="editor">
+        <ToastProvider>
+          <EditorForm {...props} />
+        </ToastProvider>
+      </ErrorBoundary>
     </WalletProvider>
   )
 }
@@ -675,7 +771,7 @@ function CompletenessStrip({
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
           <span className="font-display text-[10px] tracking-[0.2em] text-white/65">
-            SHEET COMPLETENESS
+            GIFTRO COMPLETENESS
           </span>
           <span className="font-data text-[11px] text-aqua-500">{completeness.percent}%</span>
         </div>
@@ -685,7 +781,7 @@ function CompletenessStrip({
           aria-valuenow={completeness.percent}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Sheet completeness"
+          aria-label="Giftro completeness"
         >
           <div className="h-full bg-aqua-500 transition-all" style={{ width: `${completeness.percent}%` }} />
         </div>

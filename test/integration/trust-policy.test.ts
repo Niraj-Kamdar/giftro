@@ -246,9 +246,10 @@ describe('handle reclaim', () => {
 describe('impersonation review', () => {
   const openReport = async (reason: 'IMPERSONATION' | 'SPAM' = 'IMPERSONATION', suffix = '') => {
     // Handles are a single namespace, so a test opening two reports needs two
-    // pairs of profiles.
-    const reporter = await seed(`alice${suffix}`, { ownerId: WALLET })
-    const subject = await seed(`bob${suffix}`, { ownerId: OTHER_WALLET })
+    // pairs of profiles. The second pair is ownerless: one wallet may own only
+    // one profile (0029), and an owner is irrelevant to filing a report.
+    const reporter = await seed(`alice${suffix}`, { ownerId: suffix ? null : WALLET })
+    const subject = await seed(`bob${suffix}`, { ownerId: suffix ? null : OTHER_WALLET })
     const result = await insertReport(db(), {
       subjectProfileId: subject.id,
       reporterProfileId: reporter.id,

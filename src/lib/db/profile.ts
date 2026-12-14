@@ -341,16 +341,24 @@ export async function claimProfileOwner(
   ownerId: string,
   now = new Date().toISOString(),
 ): Promise<Profile | null> {
-  const row = await db
-    .prepare(
-      `UPDATE profile SET owner_id = ?, updated_at = ?
-        WHERE id = ? AND owner_id IS NULL
-        RETURNING *`,
-    )
-    .bind(ownerId, now, id)
-    .first<ProfileRow>()
+  try {
+    const row = await db
+      .prepare(
+        `UPDATE profile SET owner_id = ?, updated_at = ?
+          WHERE id = ? AND owner_id IS NULL
+          RETURNING *`,
+      )
+      .bind(ownerId, now, id)
+      .first<ProfileRow>()
 
-  return row ? toProfile(row) : null
+    return row ? toProfile(row) : null
+  } catch (error) {
+    // The unique owner index refused a second profile for one wallet. The
+    // caller's pre-check usually catches it; this is the race it cannot see,
+    // and a 403 is a better answer than a 500.
+    if (isUniqueViolation(error)) return null
+    throw error
+  }
 }
 
 export type InsertProfileResult =
@@ -423,6 +431,12 @@ export async function insertProfile(
     return { ok: true, profile: toProfile(row!) }
   } catch (error) {
     const message = String((error as Error)?.message ?? '')
+    // The owner unique index (0029) is what makes "one profile per wallet" true
+    // under a race; report it as the wallet conflict it is, not as a taken
+    // handle. Checked before the generic UNIQUE case because both are UNIQUE.
+    if (/UNIQUE constraint failed: profile\.owner_id/i.test(message)) {
+      return { ok: false, reason: 'WALLET_TAKEN' }
+    }
     // A renamed profile's old handle is an alias, and migration 0021 refuses to
     // let a new profile take it. Same answer as any other taken handle.
     if (isUniqueViolation(error) || /handle is an alias/i.test(message)) {

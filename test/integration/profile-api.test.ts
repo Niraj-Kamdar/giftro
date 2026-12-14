@@ -8,7 +8,11 @@ import {
   handlePatchProfile,
 } from '../../src/lib/api/profile'
 import { issueSession } from '../../src/lib/auth/session'
-import type { Profile } from '../../src/lib/db/profile'
+import {
+  claimProfileOwner,
+  insertProfile,
+  type Profile,
+} from '../../src/lib/db/profile'
 import { del, expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
 import { memoryKv } from '../helpers/kv'
 import { authHeaders, createSessionFixture } from '../helpers/session'
@@ -17,7 +21,7 @@ const db = () => env.DB
 
 const NIRAJ = {
   handle: 'niraj',
-  kind: 'USER',
+  kind: 'USER' as const,
   displayName: 'NIRAJ KAMDAR',
   joinedOn: '2021-03-01',
 }
@@ -68,6 +72,36 @@ describe('POST /api/profile', () => {
     const conflict = await create({ ...NIRAJ, handle: 'someone-else' })
     const body = await expectStatus<ApiErrorBody>(conflict, 409)
     expect(body.error.code).toBe('ALREADY_HAS_PROFILE')
+  })
+
+  // The handler's pre-check is not the guarantee -- two requests can pass it
+  // together -- so the schema itself is held to the rule here, one layer below
+  // the API. Migration 0029's unique owner index is what this fails without.
+  it('refuses a second owned row at the database, not only in the handler', async () => {
+    expect((await insertProfile(db(), NIRAJ, WALLET)).ok).toBe(true)
+
+    const raced = await insertProfile(db(), { ...NIRAJ, handle: 'someone-else' }, WALLET)
+    expect(raced).toEqual({ ok: false, reason: 'WALLET_TAKEN' })
+
+    // The first row is untouched; the loser wrote nothing.
+    const { results } = await db()
+      .prepare('SELECT handle FROM profile WHERE owner_id = ?')
+      .bind(WALLET)
+      .all<{ handle: string }>()
+    expect(results.map((row) => row.handle)).toEqual(['niraj'])
+  })
+
+  it('claims an ownerless profile at most once per wallet', async () => {
+    const first = await insertProfile(db(), { ...NIRAJ, handle: 'first' }, null)
+    const second = await insertProfile(db(), { ...NIRAJ, handle: 'second' }, null)
+    if (!first.ok || !second.ok) throw new Error('seed failed')
+
+    expect(await claimProfileOwner(db(), first.profile.id, OTHER_WALLET)).not.toBeNull()
+    // A second claim by the same wallet is refused by the index, not thrown.
+    expect(await claimProfileOwner(db(), second.profile.id, OTHER_WALLET)).toBeNull()
+
+    // The loser is still claimable by somebody else.
+    expect(await claimProfileOwner(db(), second.profile.id, WALLET)).not.toBeNull()
   })
 
   // The schema stores handles case-sensitively on purpose; this is the seam

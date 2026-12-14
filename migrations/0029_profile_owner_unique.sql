@@ -1,0 +1,18 @@
+-- X-035: one profile per wallet, enforced by the database rather than only by
+-- the pre-check in `handleCreateProfile`.
+--
+-- 0004_wallet_ownership.sql indexed `owner_id` but left it non-unique, so two
+-- creates racing each other -- or an org approval racing a claim -- could both
+-- pass their SELECT and both insert. `linked_wallet.address` is already
+-- UNIQUE, and 0021's triggers keep the two tables from overlapping; this closes
+-- the remaining hole inside `profile` itself.
+--
+-- Partial because SQLite's UNIQUE treats NULLs as distinct: every pre-auth row
+-- is ownerless, and any number of those may exist. Only a real owner has to be
+-- unique.
+--
+-- The old non-unique index is deliberately kept. It is the one the planner
+-- demonstrably uses for `WHERE owner_id = ?`; a partial index is only usable
+-- when the query's WHERE implies the index's, and paying a second index's
+-- write cost is cheaper than betting the sign-in lookup on that inference.
+CREATE UNIQUE INDEX profile_owner_unique ON profile (owner_id) WHERE owner_id IS NOT NULL;

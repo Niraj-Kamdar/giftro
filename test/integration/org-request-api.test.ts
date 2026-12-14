@@ -41,7 +41,7 @@ const decide = (id: string, body: unknown) => handleDecideOrgRequest(db(), id, p
 // Each call defaults to its own fresh wallet — these exist to set up an
 // incumbent profile to test against, not to test ownership themselves, and a
 // test that claims two different handles needs two different wallets anyway.
-const claim = async (handle: string, displayName = 'SOMEONE', wallet = crypto.randomUUID()) =>
+const claim = async (handle: string, displayName = 'SOMEONE', wallet: string = crypto.randomUUID()) =>
   handleCreateProfile(
     db(),
     post({ handle, kind: 'USER', displayName, joinedOn: '2021-03-01' }, await headersFor(wallet)),
@@ -229,6 +229,47 @@ describe('POST /api/admin/org-request/:id', () => {
       409,
     )
     expect(body.error.code).toBe('ALREADY_DECIDED')
+  })
+
+  // A POST is retried by clients after a timeout, by admins after a double
+  // click, and by two tabs at once. The approval already happened, so the
+  // honest answer is the org it produced -- not a 409 that reads like failure.
+  it('replays an approval idempotently', async () => {
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+
+    const first = await expectStatus<{ request: OrgRequest; profile: Profile }>(
+      await decide(request.id, { decision: 'APPROVE' }),
+      200,
+    )
+    const replay = await expectStatus<{ request: OrgRequest; profile: Profile }>(
+      await decide(request.id, { decision: 'APPROVE' }),
+      200,
+    )
+
+    expect(replay.profile.id).toBe(first.profile.id)
+    expect(replay.request.status).toBe('APPROVED')
+    expect(replay.request.profileId).toBe(first.profile.id)
+
+    // Still one org, not two: the replay returned the existing row.
+    const sheet = await expectStatus<Profile>(await handleGetProfile(db(), 'superteam-th'), 200)
+    expect(sheet.id).toBe(first.profile.id)
+  })
+
+  // One wallet, one profile is a schema rule, not a check the handler happens
+  // to remember -- so the org's owner wallet having a sheet already has to be
+  // refused by the database even when the request reaches the insert.
+  it('refuses to give a wallet a second profile', async () => {
+    await expectStatus(await claim('filer-personal', 'THE FILER', ORG_FILER_WALLET), 201)
+    const request = await expectStatus<OrgRequest>(await file(), 201)
+
+    const body = await expectStatus<ApiErrorBody>(
+      await decide(request.id, { decision: 'APPROVE' }),
+      409,
+    )
+    expect(body.error.code).toBe('FORBIDDEN')
+
+    const pending = await expectStatus<{ requests: OrgRequest[] }>(await list('?status=PENDING'), 200)
+    expect(pending.requests.map((entry) => entry.id)).toEqual([request.id])
   })
 
   it('404s for a request that never existed', async () => {

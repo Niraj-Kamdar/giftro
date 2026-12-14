@@ -76,7 +76,11 @@ export async function handleDecideOrgRequest(
       : await rejectOrgRequest(db, id, note)
 
   if (result.ok) {
-    await notifyOrgRequestDecision(db, { request: result.request, createdProfile: result.profile })
+    // A replayed approval already notified the first time; doing it again would
+    // put a second copy in the org's inbox for one decision.
+    if (!result.replayed) {
+      await notifyOrgRequestDecision(db, { request: result.request, createdProfile: result.profile })
+    }
     return json(result)
   }
 

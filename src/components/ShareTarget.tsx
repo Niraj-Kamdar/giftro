@@ -100,7 +100,7 @@ export function ShareTarget() {
         </div>
 
         <p className="mt-8 font-data text-[10px] leading-relaxed text-white/35">
-          Sharing a link to a Giftro sheet opens that sheet. Anything else is searchable, and a
+          Sharing a link to a Giftro opens it. Anything else is searchable, and a
           single handle offers to claim it.
         </p>
       </main>

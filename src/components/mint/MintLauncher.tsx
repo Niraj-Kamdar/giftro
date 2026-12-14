@@ -250,7 +250,7 @@ export function MintButton({
         ) : (
           <Sparkles className="h-3.5 w-3.5" />
         )}
-        MINT CHARACTER
+        MINT GIFTRO
       </button>
 
       {dialog.render(profile)}

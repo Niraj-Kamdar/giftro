@@ -54,6 +54,7 @@ import {
 } from '../validation/badge'
 import { normalizeHandle } from '../validation/handle'
 import { readOrgAnalytics } from '../db/org'
+import type { Cluster } from '../mint/config'
 import { notifyBadgeClaimed, notifyBadgeIssued } from '../notification/notify'
 import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
 import { enqueueBadgeIssued } from '../webhook/store'
@@ -300,6 +301,7 @@ export async function handleGetOrgAccess(
   handle: string,
   request: Request,
   config: SessionConfig,
+  cluster: Cluster | null = null,
 ): Promise<Response> {
   const access = await requireOrgAccess(db, handle, request, config, 'READ')
   if (!access.ok) return access.response
@@ -309,6 +311,9 @@ export async function handleGetOrgAccess(
     displayName: access.profile.displayName,
     role: access.role,
     verified: await isProfileVerified(db, access.profile.id),
+    // F-095: the console shows which cluster its mint buttons act on, and a
+    // devnet warning before anything is signed. Null when minting is off.
+    cluster,
   })
 }
 

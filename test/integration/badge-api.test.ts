@@ -11,6 +11,7 @@ import {
   handleClaimBadgeByCode,
   handleCreateBadgeTemplate,
   handleGetBadge,
+  handleGetOrgAccess,
   handleInviteOrgMember,
   handleIssueBadge,
   handleListBadgeAudit,
@@ -157,6 +158,29 @@ describe('POST /api/org/:handle/badges/templates', () => {
     )
     const body = await expectStatus<{ templates: BadgeTemplate[] }>(response, 200)
     expect(body.templates).toHaveLength(1)
+  })
+})
+
+describe('GET /api/org/:handle/access (F-095)', () => {
+  it('tells the console which cluster its mint buttons act on', async () => {
+    // The console reads this from the access payload it already fetches, so
+    // the devnet warning does not need a second request.
+    const response = await handleGetOrgAccess(
+      db(),
+      'superteam-th',
+      post({}, await headersFor(ORG_WALLET)),
+      session.config,
+      'devnet',
+    )
+    expect((await expectStatus<{ cluster: string | null }>(response, 200)).cluster).toBe('devnet')
+
+    const off = await handleGetOrgAccess(
+      db(),
+      'superteam-th',
+      post({}, await headersFor(ORG_WALLET)),
+      session.config,
+    )
+    expect((await expectStatus<{ cluster: string | null }>(off, 200)).cluster).toBeNull()
   })
 })
 

@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildSitemapUrls } from '../../src/lib/blog/sitemap'
+import { buildHelpSitemapUrls, buildSitemapUrls } from '../../src/lib/blog/sitemap'
 import { buildDiscoverySitemapUrls } from '../../src/lib/discovery/sitemap'
 
 const ORIGIN = 'https://giftro.fun'
@@ -32,6 +32,10 @@ const PUBLIC_ROUTES = [
   '/methodology',
   '/privacy',
   '/terms',
+  '/changelog',
+  '/supporters',
+  '/waitlist',
+  '/status',
 ] as const
 
 const xml = () =>
@@ -41,6 +45,7 @@ const xml = () =>
       [{ id: '1-live', data: { date: new Date('2026-08-25') } }],
     ),
     ...buildDiscoverySitemapUrls({ skills: ['rust'], orgs: ['superteam-th'] }),
+    ...buildHelpSitemapUrls(['minting']),
   ].join('\n')
 
 describe('sitemap covers the public route list', () => {
@@ -49,7 +54,7 @@ describe('sitemap covers the public route list', () => {
   })
 
   it('lists the dynamic public pages', () => {
-    for (const path of ['/niraj', '/blogs/1-live', '/orgs/superteam-th', '/skills/rust']) {
+    for (const path of ['/niraj', '/blogs/1-live', '/orgs/superteam-th', '/skills/rust', '/help/minting']) {
       expect(xml()).toContain(`<loc>${ORIGIN}${path}</loc>`)
     }
   })

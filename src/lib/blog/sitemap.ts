@@ -28,6 +28,10 @@ export function buildSitemapUrls(
     `  <url><loc>${base}/methodology</loc></url>`,
     `  <url><loc>${base}/privacy</loc></url>`,
     `  <url><loc>${base}/terms</loc></url>`,
+    `  <url><loc>${base}/changelog</loc></url>`,
+    `  <url><loc>${base}/supporters</loc></url>`,
+    `  <url><loc>${base}/waitlist</loc></url>`,
+    `  <url><loc>${base}/status</loc></url>`,
     ...posts.map(
       (post) =>
         `  <url><loc>${base}/blogs/${escape(post.id)}</loc>` +
@@ -39,4 +43,16 @@ export function buildSitemapUrls(
         `<lastmod>${entry.updatedAt.slice(0, 10)}</lastmod></url>`,
     ),
   ]
+}
+
+/**
+ * Help topics are a fixed corpus (`lib/help/topics`) with one canonical page
+ * each, so they belong in the sitemap even though no database lists them.
+ */
+export function buildHelpSitemapUrls(
+  slugs: readonly string[],
+  origin = 'https://giftro.fun',
+): string[] {
+  const base = origin.replace(/\/+$/, '')
+  return slugs.map((slug) => `  <url><loc>${base}/help/${escape(slug)}</loc></url>`)
 }

@@ -4,11 +4,12 @@ import { getCollection } from 'astro:content'
 import { listHandlesForSitemap } from '../lib/db/profile'
 import { listBlogPostStates } from '../lib/db/blogPost'
 import { filterPublished } from '../lib/blog/posts'
-import { buildSitemapUrls, type SitemapPost } from '../lib/blog/sitemap'
+import { buildSitemapUrls, buildHelpSitemapUrls, type SitemapPost } from '../lib/blog/sitemap'
 import { buildDiscoverySitemapUrls } from '../lib/discovery/sitemap'
 import { listOrgHandles } from '../lib/db/discovery'
 import { listStoredSkills } from '../lib/db/skills'
 import { SKILL_TAXONOMY, skillSlug } from '../lib/validation/profile'
+import { HELP_TOPICS } from '../lib/help/topics'
 
 export const prerender = false
 
@@ -33,6 +34,7 @@ export const GET: APIRoute = async () => {
   const urls = [
     ...buildSitemapUrls(entries, posts),
     ...buildDiscoverySitemapUrls({ skills: skillSlugs, orgs }),
+    ...buildHelpSitemapUrls(HELP_TOPICS.map((topic) => topic.slug)),
   ].join('\n')
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n` +

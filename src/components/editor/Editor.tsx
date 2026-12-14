@@ -16,6 +16,7 @@ import {
 } from '../auth/WalletGate'
 import { ArrowLeft, Check, Eye, ImagePlus, Loader2, Save, ScrollText, Sparkles, TrendingUp, User } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
+import { useSubmitGuard } from '../../hooks/useSubmitGuard'
 import { WalletProvider } from '../providers/WalletProvider'
 import { Wordmark } from '../Wordmark'
 import { api } from '../../lib/api/client'
@@ -243,6 +244,8 @@ function EditorForm({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // The button's disabled state is one render behind the click; this is not.
+  const guardSave = useSubmitGuard()
 
   // F-142: the tour names a tab per step, so it both highlights and opens it.
   const [tourStep, setTourStep] = useState<TourStep | null>(null)
@@ -257,27 +260,32 @@ function EditorForm({
   const saveProfile = async (
     patch: Record<string, unknown>,
   ): Promise<{ ok: boolean; error?: string }> => {
-    setSaving(true)
-    setSaved(false)
-    setError('')
-    setFieldErrors({})
+    const outcome = await guardSave(async () => {
+      setSaving(true)
+      setSaved(false)
+      setError('')
+      setFieldErrors({})
 
-    const result = await api.patch<Profile>(
-      `/api/profile/${encodeURIComponent(profile.handle)}`,
-      patch,
-    )
+      const result = await api.patch<Profile>(
+        `/api/profile/${encodeURIComponent(profile.handle)}`,
+        patch,
+      )
 
-    setSaving(false)
-    if (!result.ok) {
-      setError(result.error.message)
-      setFieldErrors(result.error.fields)
-      return { ok: false, error: result.error.message }
-    }
+      setSaving(false)
+      if (!result.ok) {
+        setError(result.error.message)
+        setFieldErrors(result.error.fields)
+        return { ok: false, error: result.error.message }
+      }
 
-    setProfile(result.value)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
-    return { ok: true }
+      setProfile(result.value)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+      return { ok: true }
+    })
+
+    // Undefined means the guard swallowed this click: a save is already out.
+    return outcome ?? { ok: false, error: 'A save is already in progress.' }
   }
 
   if (!ready) return <WalletGateLoading />

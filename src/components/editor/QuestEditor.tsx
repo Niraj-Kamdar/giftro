@@ -2,6 +2,7 @@
 // button would mean a typo in quest six loses the edit to quest one.
 
 import { useState } from 'react'
+import { useSubmitGuard } from '../../hooks/useSubmitGuard'
 import {
   ChevronDown,
   ChevronUp,
@@ -248,12 +249,13 @@ export function QuestEditor({
    * assigning every position keeps it stable even if the old values collided
    * (they all default to 0).
    *
-   * Optimistic: the order is already correct locally, and a failed PATCH only
-   * means the next load reverts it. Shared by the keyboard buttons (the
-   * accessible fallback) and drag-and-drop, so the two cannot persist
-   * differently.
+   * Optimistic, with a rollback: the order is already correct locally, but a
+   * failed PATCH must not leave the screen showing a save that did not happen.
+   * The previous list is restored on the first failure; a later reload is still
+   * the authority, since the rows before the failure did persist.
    */
   const persistOrder = async (reordered: Quest[], movedId: string) => {
+    const previous = quests
     const changed = reordered
       .map((quest, position) => ({ quest, position }))
       .filter(({ quest, position }) => quest.sort !== position)
@@ -266,6 +268,7 @@ export function QuestEditor({
       const result = await api.patch<Quest>(`/api/quest/${quest.id}`, { sort: position })
       if (!result.ok) {
         setError(result.error.message)
+        onQuestsChange(previous)
         break
       }
     }
@@ -484,6 +487,8 @@ function QuestForm({
   const [draft, setDraft] = useState<Draft>(initial)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  // A double click can arrive before `busy` re-renders the button as disabled.
+  const guardSubmit = useSubmitGuard()
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }))
 
@@ -714,7 +719,7 @@ function QuestForm({
 
       <div className="flex flex-wrap items-center gap-2">
         <PrimaryButton
-          onClick={() => void onSubmit(draft)}
+          onClick={() => void guardSubmit(() => onSubmit(draft))}
           disabled={busy || draft.title.trim().length === 0}
         >
           {busy ? (

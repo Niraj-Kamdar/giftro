@@ -51,6 +51,11 @@ jobs:
       - name: Dependency audit
         run: bun scripts/dependency-audit.mjs
 
+      # Fails if a var or secret was added without a .env.example entry, if a
+      # value was committed there, or if docs/inventory.md is stale.
+      - name: Inventory check
+        run: bun run inventory:check
+
       - name: Lint
         run: bun run lint
 

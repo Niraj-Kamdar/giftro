@@ -17,6 +17,7 @@
 
 import { ImageResponse } from 'workers-og'
 import { findProfileByHandle, type Profile } from '../db/profile'
+import { listBadgesByProfileId } from '../db/badge'
 import { listPublicQuestsByProfileId } from '../db/quest'
 import { ogCard, OG_HEIGHT, OG_WIDTH } from '../sheet/ogCard'
 import { notFound } from './http'
@@ -111,11 +112,17 @@ export async function handleGetOgImage(
   const notModified = ogNotModified(request, etag)
   if (notModified) return notModified
 
-  const quests = await listPublicQuestsByProfileId(db, profile.id)
+  // Both reads happen only after the ETag short-circuit above, so a 304 costs
+  // no queries. The badge summary is bounded in ogCard, not here: this passes
+  // the wall and the card decides how little of it fits.
+  const [quests, badges] = await Promise.all([
+    listPublicQuestsByProfileId(db, profile.id),
+    listBadgesByProfileId(db, profile.id),
+  ])
   const origin = new URL(request.url).origin
   const fonts = await loadFonts(origin, fetchAsset)
 
-  return new ImageResponse(ogCard(profile, quests) as never, {
+  return new ImageResponse(ogCard(profile, quests, badges) as never, {
     width: OG_WIDTH,
     height: OG_HEIGHT,
     fonts,

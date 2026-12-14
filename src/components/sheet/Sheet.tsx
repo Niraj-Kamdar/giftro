@@ -3,6 +3,7 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import type { BadgeOnSheet } from '../../lib/db/badge'
+import type { EndorsementOnSheet } from '../../lib/db/endorsement'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { cardFromProfile } from '../../lib/card/render'
@@ -24,6 +25,7 @@ import { badgeAuraTotal } from '../../lib/validation/badge'
 import { MintCallout } from '../mint/MintLauncher'
 import { AuraPanel, IdentityBlock, ProgressionStrip, QuestLog, SectionsBlock, ShareStrip } from './panels'
 import { BadgeWall } from './badges'
+import { EndorsementsBlock } from './endorsements'
 import { BannerPanel } from './shared'
 import { Shell } from './Shell'
 
@@ -31,6 +33,7 @@ export function Sheet({
   profile: served,
   quests,
   badges = [],
+  endorsements = [],
   baseAura = 0,
   vouchAura = 0,
   auraHistory = [],
@@ -42,6 +45,8 @@ export function Sheet({
   quests: Quest[]
   /** Issued claims, already filtered to claimed and unrevoked. */
   badges?: BadgeOnSheet[]
+  /** Other people's written endorsements, visible ones only. */
+  endorsements?: EndorsementOnSheet[]
   /**
    * The linked-account half of Aura, derived from stored GitHub signals by
    * `lib/aura` on the server. A number here, never a stored Aura.
@@ -183,6 +188,16 @@ export function Sheet({
       {panelOrder(appearance.layout).map((id) => (
         <Fragment key={id}>{panels[id]}</Fragment>
       ))}
+
+      {/* Outside the layout's panel list on purpose: adding a `SheetPanel` id
+          would change every layout and its snapshot for one optional block.
+          It sits last, spans the grid, and renders nothing it was not given. */}
+      <EndorsementsBlock
+        key={profile.id}
+        target={{ id: profile.id, handle: profile.handle, displayName: profile.displayName }}
+        endorsements={endorsements}
+        readOnly={preview || visitor}
+      />
     </Shell>
   )
 }

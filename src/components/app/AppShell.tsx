@@ -26,6 +26,7 @@ import type { Profile } from '../../lib/db/profile'
 import { Dices } from '../icons'
 import { AppHeader } from './AppHeader'
 import { MyProfileCard } from './MyProfileCard'
+import { OwnedAssets } from './OwnedAssets'
 import { SearchBox } from '../search/SearchBox'
 import { SavedSearches } from '../search/SavedSearches'
 import { CommandPalette } from '../palette/CommandPalette'
@@ -102,6 +103,14 @@ export function AppShell() {
         <div className="mt-12">
           <Mine checked={checked} address={address} profile={profile} />
         </div>
+
+        {address && (
+          <div className="mt-6">
+            {/* Keyed by wallet: a different sign-in starts from the loading
+                state rather than showing the previous wallet's holdings. */}
+            <OwnedAssets key={address} address={address} />
+          </div>
+        )}
       </main>
     </div>
   )

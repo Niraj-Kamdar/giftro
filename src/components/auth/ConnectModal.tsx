@@ -21,6 +21,9 @@ import { useCreateWallet } from '@privy-io/react-auth/solana'
 import { Loader2, Mail, Wallet, X } from '../icons'
 import { Portal } from '../Portal'
 import { PrimaryButton } from '../forms/controls'
+import { FancyQR } from '../sheet/ui'
+import { walletHandoff, type WalletHandoff } from '../../lib/wallet/deepLink'
+import { useIsMobile } from '../../hooks/useIsMobile'
 
 const OTP_LENGTH = 6
 
@@ -50,10 +53,12 @@ function WalletPane({
   onEmail,
   error,
   clearError,
+  mobile,
 }: {
   onEmail: () => void
   error: string
   clearError: () => void
+  mobile: boolean
 }) {
   const { wallets, select, connecting, wallet } = useWallet()
 
@@ -106,6 +111,15 @@ function WalletPane({
         </p>
       )}
 
+      {(mobile || available.length === 0) && (
+        <PhoneHandoff
+          mobile={mobile}
+          wallets={available
+            .map(({ adapter }) => ({ name: adapter.name, url: adapter.url }))
+            .filter((wallet) => wallet.url)}
+        />
+      )}
+
       {error && <p className="mt-3 font-data text-[10px] text-pink-500">{error}</p>}
 
       <div className="my-4 flex items-center gap-3">
@@ -123,6 +137,63 @@ function WalletPane({
         No wallet? Email gets you one — you never see a seed phrase.
       </p>
     </>
+  )
+}
+
+/**
+ * The phone path: a code to open this page on another device, and a deep link
+ * into each wallet's in-app browser. Shown on a phone always, and on a desktop
+ * only when no wallet was detected -- which is exactly the dead end the old
+ * "install Phantom" paragraph left somebody in.
+ *
+ * The code is rendered only after mount (`page` starts empty), because it
+ * encodes `window.location` and this component can be server-rendered.
+ */
+function PhoneHandoff({ mobile, wallets }: { mobile: boolean; wallets: WalletHandoff[] }) {
+  // Read during render, not in an effect: the modal only exists after a click,
+  // so there is no server render to disagree with. `typeof window` keeps it
+  // harmless if that ever stops being true.
+  const page = typeof window === 'undefined' ? '' : window.location.href
+  if (!page) return null
+
+  const origin = new URL(page).origin
+  const links = wallets.map((wallet) => walletHandoff(wallet, page, origin))
+
+  return (
+    <div className="mt-4 border-t border-white/8 pt-3">
+      <div className="flex items-center gap-2">
+        <span className="font-display text-[9px] tracking-[0.2em] text-white/55">ON YOUR PHONE</span>
+        <span className="h-px flex-1 bg-white/10" />
+      </div>
+
+      <div className="mt-2 flex items-start gap-3">
+        <div className="cut well shrink-0 p-1.5">
+          <FancyQR text={page} className="h-20 w-20" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-data text-[10px] leading-relaxed text-white/55">
+            {mobile
+              ? 'Open this page in a wallet app, or scan the code from another device.'
+              : 'Scan this with your phone to open the page there, where a wallet can connect.'}
+          </p>
+          {links.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {links.map((link) => (
+                <a
+                  key={link.name}
+                  href={link.href}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="cut-sm inline-flex min-h-8 items-center border border-white/10 bg-black/30 px-2 py-1 font-display text-[9px] tracking-[0.14em] text-white/70 transition hover:border-white/25 hover:text-white"
+                >
+                  {link.browse ? `OPEN IN ${link.name.toUpperCase()}` : `GET ${link.name.toUpperCase()}`}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -256,6 +327,11 @@ export function ConnectModal({
   const { ready } = usePrivy()
   const { disconnect } = useWallet()
 
+  // A phone has no extensions, so the modal has to offer the browser-based
+  // path. The hook reads matchMedia through useSyncExternalStore, so the
+  // server render and the first client render agree.
+  const mobile = useIsMobile()
+
   // Choosing email means choosing the embedded wallet, so the external one has
   // to go. `WalletSessionProvider` resolves an external address ahead of the
   // embedded one — correct when the person just picked a wallet, wrong here:
@@ -308,7 +384,12 @@ export function ConnectModal({
           </div>
 
           {pane === 'wallets' ? (
-            <WalletPane error={error} clearError={clearError} onEmail={openEmail} />
+            <WalletPane
+              error={error}
+              clearError={clearError}
+              onEmail={openEmail}
+              mobile={mobile}
+            />
           ) : (
             <EmailPane ready={ready} onBack={() => setPane('wallets')} />
           )}

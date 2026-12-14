@@ -39,6 +39,7 @@ import {
 import { MAX_CONTACT_LENGTH, MAX_NOTE_LENGTH } from '../../lib/validation/orgRequest'
 import { PROFILE_KINDS, type ProfileKind } from '../../lib/validation/profile'
 import { BannerForm } from '../forms/BannerForm'
+import { HandleSuggestions } from './HandleSuggestions'
 import {
   Choice,
   Field,
@@ -395,6 +396,14 @@ function OnboardingForm() {
                   availability={availability}
                   isOrg={isOrg}
                 />
+
+                {/* Offered for a taken handle and for a reserved one. A reserved
+                    word is known locally, so it suggests without a round trip;
+                    a taken one was just checked by the availability line. */}
+                {handle &&
+                  (availability === 'taken' || (!check.ok && check.reason === 'RESERVED')) && (
+                    <HandleSuggestions base={handle} onPick={setHandle} />
+                  )}
 
                 <Field label="WHO IT'S FOR">
                   <Choice

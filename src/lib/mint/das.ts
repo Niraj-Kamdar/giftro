@@ -49,7 +49,7 @@ export type AssetVerification =
 type DasAsset = {
   id?: unknown
   burnt?: unknown
-  content?: { json_uri?: unknown }
+  content?: { json_uri?: unknown; metadata?: { name?: unknown } }
   ownership?: { owner?: unknown }
   grouping?: Array<{ group_key?: unknown; group_value?: unknown }>
   plugins?: Record<string, unknown>
@@ -295,4 +295,59 @@ function isSoulbound(asset: DasAsset): boolean {
   if (authority === undefined || authority === null || authority === 'None') return true
   if (typeof authority === 'object') return (authority as { type?: unknown }).type === 'None'
   return false
+}
+
+/* ── What a wallet holds ──────────────────────────────────────────────── */
+
+/** One asset the wallet owns, as DAS describes it. */
+export type OwnedDasAsset = {
+  id: string
+  /** On-chain metadata name, when the indexer has one. */
+  name: string | null
+}
+
+export type OwnedAssetList =
+  | { ok: true; assets: OwnedDasAsset[] }
+  /** The query itself failed. Distinct from "the wallet holds nothing". */
+  | { ok: false; reason: 'RPC_UNAVAILABLE' }
+
+/**
+ * Every non-burned asset `owner` holds, in one DAS page.
+ *
+ * `owner` is always a verified session address at the call site -- this
+ * function has no opinion about where it came from, and no caller may pass a
+ * client-supplied one. A failed query returns `RPC_UNAVAILABLE` rather than an
+ * empty list, because "we could not ask" and "there is nothing" must not look
+ * the same in the UI.
+ *
+ * One page of 1000 is deliberate: this is a profile-level view, not a wallet
+ * indexer, and following pages would let a spammer's airdrops turn one page load
+ * into unbounded RPC work. The caller reports the truncation.
+ */
+export async function listAssetsByOwner(
+  input: { rpcUrl: string; owner: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<OwnedAssetList> {
+  const page = await rpc<{ items?: DasAsset[] }>(
+    input.rpcUrl,
+    'getAssetsByOwner',
+    { ownerAddress: input.owner, page: 1, limit: 1000 },
+    fetchImpl,
+  )
+
+  if (!page.ok) return { ok: false, reason: 'RPC_UNAVAILABLE' }
+
+  const items = Array.isArray(page.result.items) ? page.result.items : []
+  const assets: OwnedDasAsset[] = []
+
+  for (const asset of items) {
+    if (typeof asset.id !== 'string' || asset.burnt === true) continue
+    const name = asset.content?.metadata?.name
+    assets.push({
+      id: asset.id,
+      name: typeof name === 'string' && name.trim() ? name.trim() : null,
+    })
+  }
+
+  return { ok: true, assets }
 }

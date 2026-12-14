@@ -194,6 +194,7 @@ const OUT_OF_SCOPE: { prefix: string; reason: string }[] = [
   { prefix: '/api/referrals', reason: 'referral attribution summary, authenticated (F-103)' },
   { prefix: '/api/report', reason: 'trust-and-safety report' },
   { prefix: '/api/saved-searches', reason: 'saved searches, authenticated' },
+  { prefix: '/api/subscription', reason: 'org plan entitlements and payment, authenticated (F-108)' },
   { prefix: '/api/themes', reason: 'theme ownership and pending purchases, authenticated (F-107)' },
   { prefix: '/api/upload', reason: 'multipart upload, documented in docs/api.md' },
   { prefix: '/api/vouch', reason: 'VOTE budget, contests and purchases' },

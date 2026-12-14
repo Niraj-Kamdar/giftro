@@ -116,6 +116,7 @@
     "F-135",
     "F-136",
     "F-137",
+    "F-138",
     "F-140",
     "F-142",
     "F-143",
@@ -260,6 +261,7 @@
     "F-095": "The mint dialog and sheet carry cluster warnings; the org console minting surface does not.",
     "F-097": "Profile minting records the full funnel; badge minting is not instrumented.",
     "F-098": "The on-ramp seam and admin setting exist; no provider is configured, so no card payment is possible.",
-    "F-101": "SNS names resolve and render on the badge recipient, but not on the sheet, settings or org console."
+    "F-101": "SNS names resolve and render on the badge recipient, but not on the sheet, settings or org console.",
+    "F-139": "Document direction and the touched pages are RTL-clean; the rest of the app has not been audited or converted to logical properties."
   }
 }

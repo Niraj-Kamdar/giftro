@@ -20,13 +20,20 @@ import { resolveAuthenticatedWallet } from '../auth/ownership'
 import type { SessionConfig } from '../auth/session'
 import { findProfileByOwnerId, type Profile } from '../db/profile'
 import { VOUCH_CONFIG, quotePurchase, type VouchConfig, type VouchQuoteKind } from '../aura/vouch'
+import type { MintServerConfig } from '../mint/config'
+import { isQuoteStale } from '../mint/price'
+import { parsePaymentQuote, pricePayment } from '../payments/quote'
+import { isLikelySignature, verifySolTransfer, type TransferFailure } from '../payments/solana'
 import {
+  applyPendingPaidPurchases,
+  applyPurchase,
   auraForProfile,
   castVote,
   decideContest,
   findBudget,
   findCycleById,
   findOpenCycle,
+  findPurchaseById,
   insertContest,
   insertPurchase,
   listContests,
@@ -40,6 +47,7 @@ import {
   openCycle,
   previewCycle,
   provisionalAura,
+  recordPurchasePayment,
   releaseDueVesting,
   resolveCycle,
   type CastVoteFailure,
@@ -163,6 +171,13 @@ export async function handleVouchState(
   const identity = await requireVouchIdentity(db, request, config)
   if (!identity.ok) return identity.response
 
+  // Read-triggered settlement. There is no cron, so the page load is what
+  // notices a vesting window that closed -- and what retries a VOTES purchase
+  // that was paid while no cycle could hold it. Both are guarded batches
+  // (see vouchStore), so this writes nothing on a normal read.
+  const vestingReleased = await releaseDueVesting(db)
+  const purchasesApplied = await applyPendingPaidPurchases(db, identity.profile.id)
+
   const cycle = await latestCycle(db)
   const [budget, aura, cast, received, contests, contestable, vesting, purchases] =
     await Promise.all([
@@ -188,6 +203,8 @@ export async function handleVouchState(
     contestable,
     vesting,
     purchases,
+    vestingReleased,
+    purchasesApplied,
   })
 }
 
@@ -339,10 +356,26 @@ export async function handleContest(
 
 const PURCHASE_KINDS = ['VOTES', 'VESTING_AURA'] as const satisfies readonly VouchQuoteKind[]
 
+const PAYMENTS_OFF = 'Payments are not configured on this deployment.'
+
 /**
- * The quote surface. `lamports` is null on purpose: payment is the existing
- * Solana quote/sign/verify flow, and until it is wired a purchase is a
- * PENDING_PAYMENT record -- created, priced, visible, and never applied.
+ * What the payment half needs. `config` is the same Solana configuration the
+ * mint uses -- one treasury, one cluster, one price feed -- and is null when
+ * the deployment has not set it, which is a 503 rather than a guess.
+ *
+ * `fetchImpl` and `now` are injected so the quote, expiry and verification
+ * paths are testable without a network or a clock.
+ */
+export type VouchPaymentOptions = {
+  config: MintServerConfig | null
+  fetchImpl?: typeof fetch
+  now?: () => number
+}
+
+/**
+ * The purchase menu and this profile's rows. Each row carries its decoded
+ * payment quote (or null when it has none), so the UI can offer to pay an
+ * existing PENDING_PAYMENT purchase instead of creating a second one.
  */
 export async function handleListPurchases(
   db: D1Database,
@@ -373,18 +406,31 @@ export async function handleListPurchases(
       },
       maxPacks: VOUCH_CONFIG.maxPurchasePacks,
     },
-    purchases,
+    purchases: purchases.map((purchase) => ({
+      ...purchase,
+      payment: parsePaymentQuote(purchase.quote),
+    })),
     vesting,
   })
 }
 
+/**
+ * Creates the PENDING_PAYMENT record AND prices its Solana half.
+ *
+ * The price is the server's: cents from `quotePurchase`, lamports from the
+ * live SOL/USD feed. The client is told what to transfer and never sends an
+ * amount back that we would trust. Nothing is applied here -- the row is
+ * created, priced and visible, and stays that way until a verified transfer.
+ */
 export async function handleCreatePurchase(
   db: D1Database,
   request: Request,
-  config: SessionConfig,
+  sessionConfig: SessionConfig,
+  options: VouchPaymentOptions,
 ): Promise<Response> {
-  const identity = await requireVouchIdentity(db, request, config)
+  const identity = await requireVouchIdentity(db, request, sessionConfig)
   if (!identity.ok) return identity.response
+  if (!options.config) return apiError(503, 'MINT_UNAVAILABLE', PAYMENTS_OFF)
 
   const body = await readJsonBody(request)
   if (!body.ok) return body.response
@@ -403,27 +449,44 @@ export async function handleCreatePurchase(
   const quote = quotePurchase(kind, packs)
   if (!quote) return invalidBody([{ field: 'packs', reason: 'OUT_OF_RANGE' }])
 
-  const purchase = await insertPurchase(db, {
-    profileId: identity.profile.id,
-    kind,
-    votes: quote.votes,
-    aura: quote.aura,
+  const now = options.now ?? Date.now
+  const priced = await pricePayment({
     priceCents: quote.priceCents,
-    wallet: identity.wallet,
-    quote: {
-      kind: quote.kind,
-      packs: quote.packs,
-      priceCents: quote.priceCents,
-      currency: quote.currency,
-      payment: quote.payment,
-      quotedAt: new Date().toISOString(),
-    },
+    config: options.config,
+    fetchImpl: options.fetchImpl,
+    now,
   })
+  if (!priced.ok) {
+    return apiError(
+      503,
+      'MINT_UNAVAILABLE',
+      'Could not get a current SOL price. Try again in a moment.',
+    )
+  }
+
+  const purchase = await insertPurchase(
+    db,
+    {
+      profileId: identity.profile.id,
+      kind,
+      votes: quote.votes,
+      aura: quote.aura,
+      priceCents: quote.priceCents,
+      wallet: identity.wallet,
+      // The stored quote IS the payment quote, so one parser reads every row.
+      quote: priced.quote,
+    },
+    new Date(now()),
+  )
 
   return json(
     {
-      purchase,
-      quote,
+      purchase: { ...purchase, payment: priced.quote },
+      quote: {
+        ...quote,
+        payment: { ...quote.payment, lamports: priced.quote.lamports },
+      },
+      payment: priced.quote,
       // Said in the response, not only in the docs: nothing has been Aura yet.
       note:
         quote.kind === 'VOTES'
@@ -432,6 +495,149 @@ export async function handleCreatePurchase(
     },
     201,
   )
+}
+
+function paymentFailure(reason: TransferFailure): Response {
+  switch (reason) {
+    case 'WRONG_PAYER':
+      return apiError(403, 'FORBIDDEN', 'That transfer was not signed by your wallet.')
+    case 'NO_TRANSFER':
+      return apiError(422, 'PAYMENT_UNVERIFIED', 'That transaction contains no transfer.')
+    case 'WRONG_RECIPIENT':
+      return apiError(422, 'PAYMENT_UNVERIFIED', 'That transfer did not go to the Giftro treasury.')
+    case 'UNDERPAID':
+      return apiError(
+        422,
+        'PAYMENT_UNVERIFIED',
+        'That transfer was for less than the quoted amount.',
+      )
+    case 'FAILED':
+      return apiError(422, 'PAYMENT_UNVERIFIED', 'That transaction failed on-chain.')
+    case 'NOT_FOUND':
+      return apiError(
+        409,
+        'PAYMENT_UNVERIFIED',
+        'That transaction is not confirmed yet. Try again in a moment.',
+      )
+    case 'MALFORMED':
+      return apiError(422, 'PAYMENT_UNVERIFIED', 'That is not a readable Solana transaction.')
+    case 'RPC_UNAVAILABLE':
+      return apiError(503, 'MINT_UNAVAILABLE', 'Could not reach Solana. Try again in a moment.')
+  }
+}
+
+/**
+ * Proves the transfer and then applies the purchase.
+ *
+ * The chain is asked, not the client: the signature must be a confirmed
+ * successful transaction, signed by this session's wallet, paying the treasury
+ * at least the quoted lamports. Only then is it recorded -- and the receipt
+ * table makes the same signature unusable a second time. Applying is a
+ * separate step because a paid VOTES purchase may have no cycle to join yet;
+ * it stays PAID (not lost) and the vouch read retries it.
+ */
+export async function handleVerifyPurchase(
+  db: D1Database,
+  purchaseId: string,
+  request: Request,
+  sessionConfig: SessionConfig,
+  options: VouchPaymentOptions,
+): Promise<Response> {
+  const identity = await requireVouchIdentity(db, request, sessionConfig)
+  if (!identity.ok) return identity.response
+  if (!options.config) return apiError(503, 'MINT_UNAVAILABLE', PAYMENTS_OFF)
+
+  const purchase = await findPurchaseById(db, purchaseId)
+  if (!purchase) return notFound('purchase')
+  if (purchase.profileId !== identity.profile.id) {
+    return apiError(403, 'FORBIDDEN', 'That purchase belongs to another profile.')
+  }
+
+  // Idempotent reads first: a retry of a request that already landed should
+  // report the purchase, not an error about a quote that has since aged out.
+  if (purchase.status === 'APPLIED') return json({ purchase })
+  if (purchase.status === 'PAID') {
+    return json({ purchase, note: 'Paid. It applies as soon as a cycle can hold the VOTEs.' }, 202)
+  }
+
+  const payment = parsePaymentQuote(purchase.quote)
+  if (!payment) {
+    return apiError(409, 'PAYMENT_UNVERIFIED', 'That purchase has no payable quote.')
+  }
+
+  const now = options.now ?? Date.now
+  if (isQuoteStale(payment.expiresAt, Math.floor(now() / 1000))) {
+    return apiError(409, 'PAYMENT_UNVERIFIED', 'That quote expired. Start a new purchase.')
+  }
+
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const reader = new FieldReader(body.body)
+  const signature = reader.text('signature', 96)
+  if (!reader.ok || signature === undefined) {
+    return invalidBody(
+      reader.errors.length > 0 ? reader.errors : [{ field: 'signature', reason: 'REQUIRED' }],
+    )
+  }
+  if (!isLikelySignature(signature)) {
+    return invalidBody([{ field: 'signature', reason: 'INVALID' }])
+  }
+
+  const verified = await verifySolTransfer(
+    {
+      rpcUrl: options.config.rpcUrl,
+      signature,
+      expectedPayer: identity.wallet,
+      expectedRecipient: payment.treasury,
+      minimumLamports: payment.lamports,
+    },
+    options.fetchImpl,
+  )
+  if (!verified.ok) return paymentFailure(verified.reason)
+
+  const recorded = await recordPurchasePayment(
+    db,
+    {
+      purchaseId: purchase.id,
+      signature,
+      lamports: verified.lamports,
+      wallet: identity.wallet,
+    },
+    new Date(now()),
+  )
+
+  if (!recorded.ok) {
+    switch (recorded.reason) {
+      case 'NOT_FOUND':
+        return notFound('purchase')
+      case 'REPLAYED':
+        return apiError(409, 'ALREADY_EXISTS', 'That payment was already used.')
+      case 'ALREADY_PAID':
+        return json({ purchase: await findPurchaseById(db, purchase.id) })
+      case 'NOT_PENDING':
+        return apiError(409, 'ALREADY_DECIDED', 'That purchase is no longer payable.')
+    }
+  }
+
+  const applied = await applyPurchase(db, purchase.id, { signature }, new Date(now()))
+  if (!applied.ok) {
+    if (applied.reason === 'NO_OPEN_CYCLE' || applied.reason === 'NO_BUDGET') {
+      return json(
+        {
+          purchase: await findPurchaseById(db, purchase.id),
+          note: 'Paid. It applies as soon as a cycle can hold the VOTEs.',
+        },
+        202,
+      )
+    }
+    if (applied.reason === 'ALREADY_APPLIED') {
+      return json({ purchase: await findPurchaseById(db, purchase.id) })
+    }
+    return apiError(409, 'ALREADY_DECIDED', 'That purchase is no longer payable.')
+  }
+
+  return json({ purchase: applied.purchase, vesting: applied.vesting })
 }
 
 /* ── Admin console (F-087) ───────────────────────────────────────────── */

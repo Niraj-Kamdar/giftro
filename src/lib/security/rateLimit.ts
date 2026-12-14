@@ -56,6 +56,8 @@ export const RATE_LIMIT_POLICIES = {
   search: { limit: 60, windowSeconds: 60 },
   /** Mint quotes hit two upstream price feeds. */
   'mint:quote': { limit: 30, windowSeconds: 60 },
+  /** Purchase quotes and payment proofs both touch the price feed or the RPC. */
+  payment: { limit: 30, windowSeconds: 60 },
   /** Reports need a session and a profile, but a script with one can still flood the queue. */
   report: { limit: 5, windowSeconds: 60 },
   /** Aura refresh hits GitHub twice per linked account on shared anonymous quota. */
@@ -118,6 +120,10 @@ export function rateLimitBucketFor(request: Request): RateLimitBucket | null {
   if (path === '/api/upload' && method === 'POST') return 'upload'
   if (path === '/api/search' && method === 'GET') return 'search'
   if (path === '/api/mint/quote' && method === 'GET') return 'mint:quote'
+  if (path === '/api/vouch/purchases' && method === 'POST') return 'payment'
+  if (/^\/api\/vouch\/purchases\/[^/]+\/verify$/.test(path) && method === 'POST') return 'payment'
+  if (path === '/api/subscription/quote' && method === 'POST') return 'payment'
+  if (path === '/api/subscription/verify' && method === 'POST') return 'payment'
   if (path === '/api/report' && method === 'POST') return 'report'
   if (path === '/api/aura/refresh' && method === 'POST') return 'aura:refresh'
   if (/^\/api\/event\/[^/]+\/checkin$/.test(path) && method === 'POST') return 'event:checkin'

@@ -72,6 +72,7 @@ export const OUT_OF_SCOPE = [
   { prefix: '/api/themes', reason: 'theme ownership and pending purchases, authenticated (F-107)' },
   { prefix: '/api/upload', reason: 'multipart upload, documented in docs/api.md' },
   { prefix: '/api/vouch', reason: 'VOTE budget, contests and purchases' },
+  { prefix: '/api/subscription', reason: 'org plan entitlements and payment, authenticated (F-108)' },
   { prefix: '/api/waitlist', reason: 'launch waitlist capture (F-114)' },
   { prefix: '/api/widget/', reason: 'binary SVG badge widget (F-111)' },
 ]

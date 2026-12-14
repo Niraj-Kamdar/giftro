@@ -55,6 +55,7 @@ import {
 import { normalizeHandle } from '../validation/handle'
 import { readOrgAnalytics } from '../db/org'
 import type { Cluster } from '../mint/config'
+import { requireIssuanceEntitlement, requireSeatEntitlement } from '../subscription/entitlement'
 import { notifyBadgeClaimed, notifyBadgeIssued } from '../notification/notify'
 import { drainWebhookOutbox, type WebhookDeliveryOptions } from '../webhook/deliver'
 import { enqueueBadgeIssued } from '../webhook/store'
@@ -230,6 +231,20 @@ export async function issueBadgeForOrg(
   const template = await findBadgeTemplateById(db, templateId)
   if (!template || template.issuerProfileId !== issuer.id) {
     return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such badge template.' }
+  }
+
+  // F-108: the plan gate sits on the one issuance path, so the console, the
+  // batch and the API cannot disagree about it -- and it is a server check,
+  // not a hidden button. It runs after template ownership so a stranger still
+  // gets a 404 rather than news about somebody else's plan.
+  const entitlement = await requireIssuanceEntitlement(db, issuer.id)
+  if (!entitlement.ok) {
+    return {
+      ok: false,
+      status: 402,
+      code: 'PAYMENT_REQUIRED',
+      message: entitlement.message,
+    }
   }
 
   const resolved = await resolveRecipient(db, recipient, issuer.id)
@@ -712,6 +727,13 @@ export async function handleInviteOrgMember(
 
   const parsed = parseOrgMemberInvite(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
+
+  // F-108: seats are a plan limit, checked here where the member row would be
+  // written -- the console's disabled button is a mirror, not the gate.
+  const seats = await requireSeatEntitlement(db, access.profile.id)
+  if (!seats.ok) {
+    return apiError(402, 'PAYMENT_REQUIRED', seats.message)
+  }
 
   const written = await runWrite(() =>
     insertOrgMember(db, access.profile.id, parsed.value.wallet, parsed.value.role, access.wallet),

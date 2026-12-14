@@ -47,6 +47,29 @@ const LATER = '4Nd1mBQtrMJVYVfKf2v8yiYvNGrPxVPRnDqbXQ9LxpXo'
 const DAY = 86_400_000
 const NOW = new Date('2026-12-13T00:00:00.000Z')
 
+/**
+ * The Solana half of a purchase, faked for the D1 suite: a treasury, an RPC URL
+ * nothing dials (verification here is not exercised against the network), and a
+ * price feed that answers like CoinGecko. The real transfer verification is in
+ * test/integration/payment-api.test.ts with a stubbed JSON-RPC.
+ */
+const TREASURY = 'ARMfZBQW1ThM8GRbpSaiqBbwHpCW7JXfSrR65ivFEzWm'
+const PAYMENT_CONFIG = {
+  cluster: 'devnet' as const,
+  rpcUrl: 'https://rpc.example.test',
+  publicRpcUrl: 'https://public.example.test',
+  treasury: TREASURY,
+  priceKeys: {},
+  collection: null,
+}
+const priceFetch = (async () =>
+  new Response(
+    JSON.stringify({
+      solana: { usd: 200, last_updated_at: Math.floor(Date.now() / 1000) },
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  )) as unknown as typeof fetch
+
 let session: ReturnType<typeof createSessionFixture>
 
 beforeAll(() => {
@@ -496,23 +519,22 @@ describe('purchases and vesting', () => {
   it('creates a PENDING_PAYMENT vote purchase and changes nothing', async () => {
     const before = await currentAuraByProfile(db())
     const body = await expectStatus<{
-      purchase: { status: string; votes: number; priceCents: number }
-      quote: { payment: { status: string; lamports: null } }
+      purchase: { status: string; votes: number; priceCents: number; payment: { lamports: number } }
+      quote: { payment: { status: string; lamports: number } }
     }>(
       await handleCreatePurchase(
         db(),
         post({ kind: 'VOTES', packs: 2 }, await headersFor(NIRAJ)),
         session.config,
+        { config: PAYMENT_CONFIG, fetchImpl: priceFetch },
       ),
       201,
     )
 
     expect(body.purchase).toMatchObject({ status: 'PENDING_PAYMENT', votes: 200, priceCents: 1000 })
-    expect(body.quote.payment).toEqual({
-      method: 'SOLANA',
-      status: 'PENDING_PAYMENT',
-      lamports: null,
-    })
+    // $10 at $200/SOL is 0.05 SOL; the server priced it, the client never did.
+    expect(body.purchase.payment.lamports).toBe(50_000_000)
+    expect(body.quote.payment).toMatchObject({ status: 'PENDING_PAYMENT', lamports: 50_000_000 })
     expect(await currentAuraByProfile(db())).toEqual(before)
   })
 
@@ -526,9 +548,20 @@ describe('purchases and vesting', () => {
         db(),
         post(request, await headersFor(NIRAJ)),
         session.config,
+        { config: PAYMENT_CONFIG, fetchImpl: priceFetch },
       )
       expect(response.status).toBe(422)
     }
+  })
+
+  it('refuses to quote when the deployment has no Solana configuration', async () => {
+    const response = await handleCreatePurchase(
+      db(),
+      post({ kind: 'VOTES', packs: 1 }, await headersFor(NIRAJ)),
+      session.config,
+      { config: null },
+    )
+    expect(response.status).toBe(503)
   })
 
   it('lists the quote menu and this profile purchases', async () => {
@@ -537,6 +570,7 @@ describe('purchases and vesting', () => {
         db(),
         post({ kind: 'VESTING_AURA', packs: 1 }, await headersFor(NIRAJ)),
         session.config,
+        { config: PAYMENT_CONFIG, fetchImpl: priceFetch },
       ),
       201,
     )

@@ -43,6 +43,8 @@ import { Avatar } from '../sheet/avatar'
 import { Wordmark } from '../Wordmark'
 import { Field, FormError, PrimaryButton, SecondaryButton, TextInput } from '../forms/controls'
 import { NotificationPreferences } from '../notifications/NotificationPreferences'
+import { PaymentDialog } from '../vouch/PaymentDialog'
+import type { PaymentQuoteView, PaymentTarget } from '../vouch/types'
 import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import { clearSession } from '../../hooks/useSession'
@@ -556,6 +558,8 @@ export function Settings({
             </Section>
 
             <DeveloperSection />
+
+            {profile.kind === 'ORG' && <SubscriptionSection />}
 
             <Section
               title="DANGER ZONE"
@@ -1467,6 +1471,236 @@ function RecoveryRequest({ email }: { email: string }) {
       </p>
       {error && <p className="mt-1.5 font-data text-[10px] text-pink-500">{error}</p>}
     </div>
+  )
+}
+
+/* ── F-108: org plan and limits ────────────────────────────────────────── */
+
+type PlanView = {
+  id: 'FREE' | 'ORG' | 'ORG_PLUS'
+  label: string
+  priceCents: number
+  termDays: number
+  badgeIssuanceLimit: number
+  seatLimit: number
+  blurb: string
+  purchasable: boolean
+}
+
+type PendingPlanView = {
+  id: string
+  plan: 'ORG' | 'ORG_PLUS'
+  priceCents: number
+  status: string
+  createdAt: string
+  payment: PaymentQuoteView | null
+}
+
+type SubscriptionView = {
+  applies: boolean
+  plan: 'FREE' | 'ORG' | 'ORG_PLUS'
+  label: string
+  source: 'DEFAULT' | 'GRANDFATHERED' | 'PURCHASE'
+  status: 'NONE' | 'ACTIVE' | 'EXPIRED' | 'CANCELLED'
+  current: boolean
+  startedAt: string | null
+  endsAt: string | null
+  paidAt: string | null
+  windowStart: string
+  limits: { badgeIssuanceLimit: number; seatLimit: number }
+  usage: { badgesIssued: number; seats: number }
+  remaining: { badges: number; seats: number }
+  plans: PlanView[]
+  pending: PendingPlanView | null
+}
+
+const centsText = (value: number) =>
+  value % 100 === 0 ? `$${value / 100}` : `$${(value / 100).toFixed(2)}`
+
+/**
+ * The org's plan, what it allows, and how to change it.
+ *
+ * Every number is the server's (GET /api/subscription resolves the plan from
+ * the stored entitlement and counts usage from live rows). The BUY button only
+ * starts a checkout: the plan changes after the transfer is verified, and the
+ * copy says "one term, no auto-renew" because that is exactly what is sold.
+ */
+function SubscriptionSection() {
+  const [view, setView] = useState<SubscriptionView | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [active, setActive] = useState<PaymentTarget | null>(null)
+
+  const load = async () => {
+    const result = await api.get<SubscriptionView>('/api/subscription')
+    if (result.ok) {
+      setView(result.value)
+      setError('')
+    } else {
+      setError(result.error.message)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    void api.get<SubscriptionView>('/api/subscription').then((result) => {
+      if (cancelled) return
+      if (result.ok) setView(result.value)
+      else setError(result.error.message)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const start = async (plan: 'ORG' | 'ORG_PLUS') => {
+    setBusy(plan)
+    setError('')
+    const result = await api.post<{
+      purchase: PendingPlanView
+      payment: PaymentQuoteView
+    }>('/api/subscription/quote', { plan })
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setActive({
+      id: result.value.purchase.id,
+      label: `${plan} plan`,
+      priceCents: result.value.purchase.priceCents,
+      payment: result.value.payment,
+      verifyPath: '/api/subscription/verify',
+    })
+  }
+
+  const openPending = (pending: PendingPlanView) => {
+    if (!pending.payment) return
+    setActive({
+      id: pending.id,
+      label: `${pending.plan} plan`,
+      priceCents: pending.priceCents,
+      payment: pending.payment,
+      verifyPath: '/api/subscription/verify',
+    })
+  }
+
+  return (
+    <Section
+      title="ORG PLAN"
+      icon={<Zap className="h-3 w-3" />}
+      blurb="What this org may issue and how many people may help. One term at a time, paid in SOL by the org wallet; there is no auto-renew."
+    >
+      {view === null ? (
+        <p className="flex items-center gap-2 font-data text-[10px] text-white/55">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> loading plan
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline gap-2 border-b border-white/8 pb-3">
+            <span className="font-display text-[11px] tracking-[0.18em] text-white/80">
+              {view.label}
+            </span>
+            <span
+              className={`font-display text-[9px] tracking-[0.18em] ${
+                view.current ? 'text-aqua-500' : 'text-banana-500'
+              }`}
+            >
+              {view.current ? 'ACTIVE' : view.status === 'NONE' ? 'DEFAULT' : view.status}
+            </span>
+            {view.source === 'GRANDFATHERED' && (
+              <span className="font-data text-[9px] text-white/45">grandfathered</span>
+            )}
+            <span className="flex-1" />
+            <span className="font-data text-[10px] text-white/55">
+              {view.endsAt ? `term ends ${view.endsAt.slice(0, 10)}` : 'no end date'}
+            </span>
+          </div>
+
+          <dl className="mt-3 grid grid-cols-2 gap-2 font-data text-[10px]">
+            <div className="cut-sm border border-white/10 bg-black/30 px-2.5 py-2">
+              <dt className="text-white/45">ISSUANCE · LAST 30 DAYS</dt>
+              <dd className="mt-0.5 text-white/80">
+                {view.usage.badgesIssued} / {view.limits.badgeIssuanceLimit}
+              </dd>
+            </div>
+            <div className="cut-sm border border-white/10 bg-black/30 px-2.5 py-2">
+              <dt className="text-white/45">SEATS</dt>
+              <dd className="mt-0.5 text-white/80">
+                {view.usage.seats} / {view.limits.seatLimit}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="mt-3 space-y-2">
+            {view.plans
+              .filter((plan) => plan.purchasable)
+              .map((plan) => {
+                const isLower = view.plan === 'ORG_PLUS' && plan.id === 'ORG'
+                return (
+                  <div
+                    key={plan.id}
+                    className="cut-sm flex flex-wrap items-center gap-2 border border-white/10 bg-black/30 px-2.5 py-2"
+                  >
+                    <span className="font-display text-[10px] tracking-[0.16em] text-white/80">
+                      {plan.label}
+                    </span>
+                    <span className="font-data text-[10px] text-white/45">
+                      {centsText(plan.priceCents)} · {plan.termDays}d · {plan.badgeIssuanceLimit}{' '}
+                      issues · {plan.seatLimit} seats
+                    </span>
+                    <span className="flex-1" />
+                    <button
+                      type="button"
+                      disabled={busy !== null || isLower}
+                      onClick={() => void start(plan.id as 'ORG' | 'ORG_PLUS')}
+                      className="cut-sm border border-aqua-500/40 bg-aqua-500/10 px-2 py-0.5 font-display text-[9px] tracking-[0.18em] text-aqua-500 transition enabled:hover:bg-aqua-500/20 disabled:opacity-35"
+                    >
+                      {busy === plan.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'BUY A TERM'}
+                    </button>
+                  </div>
+                )
+              })}
+          </div>
+
+          {view.pending && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/8 pt-3">
+              <span className="font-display text-[10px] tracking-[0.16em] text-banana-500">
+                PENDING PAYMENT
+              </span>
+              <span className="font-data text-[10px] text-white/45">
+                {view.pending.plan} · {centsText(view.pending.priceCents)}
+              </span>
+              <span className="flex-1" />
+              {view.pending.payment && (
+                <button
+                  type="button"
+                  onClick={() => openPending(view.pending!)}
+                  className="cut-sm border border-banana-500/40 bg-banana-500/10 px-2 py-0.5 font-display text-[9px] tracking-[0.18em] text-banana-500"
+                >
+                  PAY
+                </button>
+              )}
+            </div>
+          )}
+
+          {active && (
+            <div className="mt-3">
+              <PaymentDialog
+                target={active}
+                onPaid={() => {
+                  setActive(null)
+                  void load()
+                }}
+                onClose={() => setActive(null)}
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {error && <p className="mt-2 font-data text-[10px] text-pink-500">{error}</p>}
+    </Section>
   )
 }
 

@@ -1109,28 +1109,63 @@ Aura cycles and digests stay manual by design.
 
 ### 12.6 Email provider binding (X-161)
 
-The application already queues mail and nothing sends it. `notification_outbox`
-rows are written by `src/lib/notification/notify.ts`, the settings surface says
-"Nothing sends until this deployment binds an email provider", and the retention
-policy keeps PENDING rows forever. The outbox does not store the address; it
-joins to the profile, so the queue itself is not a list of emails.
+Mail is sent only when a provider is explicitly configured. The seam is
+`src/lib/notification/sender.ts`; the delivery pass is the Access-gated
+`POST /api/admin/mail/drain`, and `GET /api/admin/mail` returns counts only.
+Both outboxes (`notification_outbox` from 0013, `newsletter_outbox` from 0033)
+are drained oldest first, the address is joined at send time (never stored in
+the queue), failures back off exponentially, and a row becomes FAILED after
+five attempts. With nothing configured there is **no sender**: the drain
+reports `sender: null`, sends nothing and leaves every row PENDING.
 
-There is no binding and no sender. Two options, both needing an account:
+Configuration, all optional until mail is wanted:
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `EMAIL_PROVIDER` | var | `cloudflare`, `resend` (alias `https`) or `console` (local dev only) |
+| `EMAIL_FROM` | var | Envelope sender, e.g. `Giftro <hello@giftro.fun>` |
+| `EMAIL` | binding | Cloudflare Email Routing's `send_email` binding |
+| `RESEND_API_KEY` | secret | Key for the HTTPS adapter (any provider with Resend's request shape works if `endpoint` is changed in code) |
+
+**Cloudflare Email Routing** sends through a Worker binding. Add to
+`wrangler.jsonc`:
 
 ```jsonc
-// Cloudflare Email Routing -- only to verified destinations, so this is for
-// an operator inbox, not user notifications:
 "send_email": [{ "name": "EMAIL" }]
-
-// Or a third-party provider (Resend, Postmark, SES, ...). The key is a secret:
-//   bunx wrangler secret put <PROVIDER>_API_KEY
 ```
 
-Then a sender must drain the outbox (a code change outside this slice) and
-mark rows SENT/FAILED, which is what the 90-day retention sweep expects.
+and set `EMAIL_PROVIDER=cloudflare`. The adapter calls exactly:
 
-**Remains**: provider account, binding/secret, sender code. Do not add the
-binding alone and call the feature done -- an unused binding sends nothing.
+```ts
+await env.EMAIL.send({ from: EMAIL_FROM, to, subject, text })
+```
+
+Email Routing only delivers to destinations verified on the account, so this is
+right for an operator inbox unless the zone has verified the addresses it mails.
+
+**An HTTPS provider** (Resend today) needs no binding, just a key:
+
+```bash
+bunx wrangler secret put RESEND_API_KEY
+```
+
+Set `EMAIL_PROVIDER=resend` and `EMAIL_FROM`, and verify the sending domain with
+the provider -- an unverified `from` is refused by them, not by us. The adapter
+POSTs `{ from, to: [to], subject, text }` to `https://api.resend.com/emails`
+with a bearer token and treats a non-2xx as a retryable failure (the status is
+kept; the response body, which can echo the recipient, is not).
+
+For local development `EMAIL_PROVIDER=console` in `.dev.vars` selects a sender
+that logs the subject and a masked address and delivers nothing. It is refused
+in a production build, and it never logs a body -- recovery links and
+unsubscribe tokens live there.
+
+After changing `wrangler.jsonc` or the vars, rebuild before deploying: the
+adapter compiles that file into `dist/server/wrangler.json` (§1.3).
+
+**Remains**: a provider account, the binding or secret above, and a verified
+sending domain. Do not add the binding alone and call the feature done -- a
+sender with no verified recipient or key still sends nothing.
 
 ### 12.7 KV session cleanup (X-163)
 

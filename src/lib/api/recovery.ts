@@ -7,8 +7,10 @@
  *     Always answers the same thing for a reachable address, whether or not
  *     any profile has it. Otherwise this endpoint is an account-existence
  *     oracle. It writes one outbox row per matching profile -- the email body
- *     is the only place the token ever appears -- and no provider is bound in
- *     this deployment, so the row stays PENDING.
+ *     is the only place the token ever appears -- with purpose RECOVERY, which
+ *     is the one kind the sender may deliver to an address that is not verified
+ *     yet. The row is delivered by `POST /api/admin/mail/drain` once a provider
+ *     is bound; with none, it stays PENDING and nothing is sent.
  *
  *   POST /api/recovery/verify   { token }
  *     Consumes the token exactly once (guarded UPDATE, expiry in the same
@@ -16,10 +18,11 @@
  *     primary wallet. Recovery is an alternate way to *authenticate*, not a
  *     second ownership model: everything after it is the same session.
  *
- * Known limit, said out loud: the address is set by the owner but never
- * verified by this deployment, and recovery trusts it. A wrong address is
- * therefore a recovery risk for that profile, which is why the email is
- * optional and never public.
+ *     Success is also the only proof of inbox control this deployment has, so
+ *     it marks the address verified -- but only the address the link was
+ *     mailed to (`email_hash` on the token row), and only when it is still the
+ *     one on file. A changed address stays unverified until its own link is
+ *     spent.
  */
 
 import {
@@ -35,10 +38,15 @@ import {
   findProfilesByEmail,
   insertRecoveryToken,
 } from '../db/recovery'
+import {
+  findAccountEmailRecord,
+  markAccountEmailVerified,
+} from '../onboarding/account'
 import { enqueueNotificationEmail } from '../notification/store'
 import { validateEmail } from '../onboarding/email'
 import {
   generateRecoveryToken,
+  hashRecoveryAddress,
   hashRecoveryToken,
   RECOVERY_TTL_MINUTES,
   recoveryEmail,
@@ -51,6 +59,9 @@ import { apiError, invalidBody, json, readJsonBody } from './http'
 const REQUEST_THROTTLE_SECONDS = 60
 /** A shared inbox with more profiles than this gets the first few links only. */
 const MAX_LINKS_PER_REQUEST = 5
+
+/** The one answer to a request, whatever the address matches. */
+const genericAnswer = () => json({ ok: true, expiresInMinutes: RECOVERY_TTL_MINUTES })
 
 export async function handleRequestRecovery(
   db: D1Database,
@@ -74,7 +85,7 @@ export async function handleRequestRecovery(
 
   if (config.revocations) {
     try {
-      if (await config.revocations.get(throttleKey)) return json({ ok: true })
+      if (await config.revocations.get(throttleKey)) return genericAnswer()
       await config.revocations.put(throttleKey, '1', {
         expirationTtl: REQUEST_THROTTLE_SECONDS,
       })
@@ -86,22 +97,31 @@ export async function handleRequestRecovery(
   const candidates = await findProfilesByEmail(db, parsed.email)
   const origin = new URL(request.url).origin
   const expiresAt = recoveryExpiry(now)
+  // Which inbox the link proves, without storing the address a second time.
+  const addressHash = await hashRecoveryAddress(parsed.email)
 
   for (const candidate of candidates.slice(0, MAX_LINKS_PER_REQUEST)) {
     const token = generateRecoveryToken()
-    await insertRecoveryToken(db, candidate.profileId, await hashRecoveryToken(token), expiresAt)
+    await insertRecoveryToken(
+      db,
+      candidate.profileId,
+      await hashRecoveryToken(token),
+      expiresAt,
+      addressHash,
+    )
 
-    // The outbox is the whole delivery mechanism until a provider is bound.
+    // The outbox is the delivery mechanism; the drain is what sends it.
     const message = recoveryEmail(token, candidate.handle, origin)
     await enqueueNotificationEmail(db, {
       profileId: candidate.profileId,
       notificationId: null,
       subject: message.subject,
       body: message.body,
+      purpose: 'RECOVERY',
     })
   }
 
-  return json({ ok: true, expiresInMinutes: RECOVERY_TTL_MINUTES })
+  return genericAnswer()
 }
 
 /**
@@ -125,11 +145,8 @@ export async function handleVerifyRecovery(
     return invalidBody([{ field: 'token', reason: 'REQUIRED' }])
   }
 
-  const consumed = await consumeRecoveryToken(
-    db,
-    await hashRecoveryToken(raw),
-    new Date(now).toISOString(),
-  )
+  const stamp = new Date(now).toISOString()
+  const consumed = await consumeRecoveryToken(db, await hashRecoveryToken(raw), stamp)
   if (!consumed) {
     return apiError(400, 'INVALID_HANDLE', 'That recovery link is invalid or has expired.')
   }
@@ -137,6 +154,19 @@ export async function handleVerifyRecovery(
   const profile = await findProfileById(db, consumed.profileId)
   if (!profile?.ownerId) {
     return apiError(400, 'INVALID_HANDLE', 'That recovery link is invalid or has expired.')
+  }
+
+  // Proof of inbox control: the link reached that address and was spent. Only
+  // the address it was mailed to, and only if it is still the one on file.
+  if (consumed.emailHash) {
+    const address = await findAccountEmailRecord(db, profile.id)
+    if (
+      address &&
+      !address.verifiedAt &&
+      (await hashRecoveryAddress(address.email)) === consumed.emailHash
+    ) {
+      await markAccountEmailVerified(db, profile.id, address.email, stamp)
+    }
   }
 
   const token = await issueSession(profile.ownerId, config.secret, now)

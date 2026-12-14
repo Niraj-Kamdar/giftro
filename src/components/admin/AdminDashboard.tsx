@@ -19,6 +19,8 @@ import { AuditLog } from './AuditLog'
 import { VouchCycle } from './VouchCycle'
 import { BadgeDisputes } from './BadgeDisputes'
 import { TrustReview } from './TrustReview'
+import { Newsletter } from './Newsletter'
+import { MailQueue } from './MailQueue'
 import { GrowthAdmin } from '../growth/GrowthAdmin'
 import { OrgVerification } from '../org/OrgVerification'
 import type { OrgRequest } from '../../lib/db/orgRequest'
@@ -40,6 +42,8 @@ type Tab =
   | 'GROWTH'
   | 'INVITES'
   | 'PARTNERS'
+  | 'NEWSLETTER'
+  | 'MAIL QUEUE'
   | 'AUDIT'
 
 const TABS: readonly Tab[] = [
@@ -55,6 +59,8 @@ const TABS: readonly Tab[] = [
   'GROWTH',
   'INVITES',
   'PARTNERS',
+  'NEWSLETTER',
+  'MAIL QUEUE',
   'AUDIT',
 ]
 
@@ -77,6 +83,8 @@ const TAB_SLUGS: Record<Tab, string> = {
   GROWTH: 'growth',
   INVITES: 'invites',
   PARTNERS: 'partners',
+  NEWSLETTER: 'newsletter',
+  'MAIL QUEUE': 'mail-queue',
   AUDIT: 'audit',
 }
 
@@ -150,6 +158,8 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       {tab === 'GROWTH' && <GrowthAdmin />}
       {tab === 'INVITES' && <Invites />}
       {tab === 'PARTNERS' && <PartnerRequests />}
+      {tab === 'NEWSLETTER' && <Newsletter />}
+      {tab === 'MAIL QUEUE' && <MailQueue />}
       {tab === 'AUDIT' && <AuditLog />}
     </div>
   )

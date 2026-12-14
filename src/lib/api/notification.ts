@@ -1,17 +1,42 @@
 /**
- * The inbox API.
+ * The inbox API, the newsletter, and the mail queue.
  *
- * Every endpoint resolves the profile from the SESSION WALLET, never from the
- * URL or body -- there is nothing to authorise beyond "your own inbox", and an
- * id taken from the caller would invite a check that could be forgotten. The
+ * Every inbox endpoint resolves the profile from the SESSION WALLET, never from
+ * the URL or body -- there is nothing to authorise beyond "your own inbox", and
+ * an id taken from the caller would invite a check that could be forgotten. The
  * one id that does come from the URL, the notification id, is always paired
  * with that profile id in the WHERE clause, so a stranger's id is a 404 and
  * never a hint that it exists.
+ *
+ * The newsletter's public half is deliberately address-blind: subscribe always
+ * answers `{ ok: true }` once the address parses, and confirm/unsubscribe speak
+ * only about the token they were handed. Its admin half is counts and issues,
+ * never the subscriber list.
  */
 
 import { resolveAuthenticatedWallet } from '../auth/ownership'
 import type { SessionConfig } from '../auth/session'
 import { findProfileByOwnerId, type Profile } from '../db/profile'
+import { drainEmailOutbox, mailQueueCounts } from '../notification/drain'
+import {
+  confirmExpiry,
+  confirmationEmail,
+  confirmNewsletterSubscriber,
+  countNewsletterAudience,
+  enqueueNewsletterMessages,
+  generateNewsletterToken,
+  hashNewsletterToken,
+  insertNewsletterIssue,
+  issueEmailBody,
+  listConfirmedRecipients,
+  listNewsletterIssues,
+  MAX_NEWSLETTER_BODY,
+  MAX_NEWSLETTER_SUBJECT,
+  startNewsletterSubscription,
+  unsubscribeLink,
+  unsubscribeNewsletterSubscriber,
+} from '../notification/newsletter'
+import type { EmailSender } from '../notification/sender'
 import {
   countNotifications,
   findNotificationPreference,
@@ -21,6 +46,8 @@ import {
   upsertNotificationPreference,
   type NotificationPreference,
 } from '../notification/store'
+import type { KvLike } from '../security/kv'
+import { validateEmail } from '../onboarding/email'
 import { isRecord } from '../validation/field'
 import { apiError, invalidBody, json, noContent, notFound, readJsonBody } from './http'
 
@@ -176,4 +203,209 @@ export async function handleUpdateNotificationPreference(
   if (fields.length > 0) return invalidBody(fields)
 
   return json(await upsertNotificationPreference(db, mine.profile.id, patch))
+}
+
+/* ── Newsletter: public ───────────────────────────────────────────────── */
+
+/** One subscribe per address per minute; best effort, like recovery. */
+const SUBSCRIBE_THROTTLE_SECONDS = 60
+
+/**
+ * `POST /api/newsletter/subscribe { email }`
+ *
+ * Always `{ ok: true }` once the address parses -- whether it was new, already
+ * pending, already confirmed or previously unsubscribed. That is the whole
+ * anti-oracle: the only observable difference is an email arriving in an inbox
+ * the caller already controls.
+ */
+export async function handleSubscribeNewsletter(
+  db: D1Database,
+  request: Request,
+  kv?: KvLike,
+  now = Date.now(),
+): Promise<Response> {
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const raw = isRecord(body.body) ? body.body.email : undefined
+  if (typeof raw !== 'string') return invalidBody([{ field: 'email', reason: 'REQUIRED' }])
+
+  const parsed = validateEmail(raw)
+  if (!parsed.ok) return invalidBody([{ field: 'email', reason: parsed.reason }])
+
+  const throttleKey = `newsletter-subscribe:${await hashNewsletterToken(parsed.email)}`
+  if (kv) {
+    try {
+      if (await kv.get(throttleKey)) return json({ ok: true })
+      await kv.put(throttleKey, '1', { expirationTtl: SUBSCRIBE_THROTTLE_SECONDS })
+    } catch {
+      // Store down: double opt-in still holds, only the repeat is not damped.
+    }
+  }
+
+  const stamp = new Date(now).toISOString()
+  const confirmToken = generateNewsletterToken()
+  const started = await startNewsletterSubscription(
+    db,
+    {
+      email: parsed.email,
+      confirmTokenHash: await hashNewsletterToken(confirmToken),
+      confirmExpiresAt: confirmExpiry(now),
+      unsubscribeToken: generateNewsletterToken(),
+    },
+    stamp,
+  )
+
+  if (started.outcome === 'SEND_CONFIRMATION') {
+    const message = confirmationEmail(confirmToken, new URL(request.url).origin)
+    await enqueueNewsletterMessages(
+      db,
+      [
+        {
+          subscriberId: started.subscriberId,
+          issueId: null,
+          purpose: 'CONFIRMATION',
+          subject: message.subject,
+          body: message.body,
+        },
+      ],
+      stamp,
+    )
+  }
+
+  return json({ ok: true })
+}
+
+/** `POST /api/newsletter/confirm { token }` -- spends the link, once. */
+export async function handleConfirmNewsletter(
+  db: D1Database,
+  request: Request,
+  now = Date.now(),
+): Promise<Response> {
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const raw = isRecord(body.body) ? body.body.token : undefined
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return invalidBody([{ field: 'token', reason: 'REQUIRED' }])
+  }
+
+  const confirmed = await confirmNewsletterSubscriber(
+    db,
+    await hashNewsletterToken(raw),
+    new Date(now).toISOString(),
+  )
+
+  return json({ ok: true, confirmed })
+}
+
+/** `POST /api/newsletter/unsubscribe { token }` -- idempotent. */
+export async function handleUnsubscribeNewsletter(
+  db: D1Database,
+  request: Request,
+  now = Date.now(),
+): Promise<Response> {
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const raw = isRecord(body.body) ? body.body.token : undefined
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return invalidBody([{ field: 'token', reason: 'REQUIRED' }])
+  }
+
+  const unsubscribed = await unsubscribeNewsletterSubscriber(
+    db,
+    raw,
+    new Date(now).toISOString(),
+  )
+
+  return json({ ok: true, unsubscribed })
+}
+
+/* ── Admin: the mail queue ────────────────────────────────────────────── */
+
+/** `GET /api/admin/mail` -- counts only; the queue is not a place to read mail. */
+export async function handleMailQueue(db: D1Database): Promise<Response> {
+  return json(await mailQueueCounts(db))
+}
+
+/**
+ * `POST /api/admin/mail/drain` -- deliver every due row once.
+ *
+ * The sender is resolved by the route from configuration and handed in, so a
+ * deployment with no provider gets `{ sender: null, sent: 0, ... }` and its
+ * rows stay PENDING: nothing is sent, nothing is lost.
+ */
+export async function handleDrainMail(
+  db: D1Database,
+  sender: EmailSender | null,
+  options: { now?: number; limit?: number } = {},
+): Promise<Response> {
+  const result = await drainEmailOutbox(db, sender, options)
+  return json({ ...result, counts: await mailQueueCounts(db) })
+}
+
+/* ── Admin: composing the newsletter ──────────────────────────────────── */
+
+/** `GET /api/admin/newsletter` -- audience counts and past issues, no addresses. */
+export async function handleNewsletterSummary(db: D1Database): Promise<Response> {
+  const [audience, issues] = await Promise.all([
+    countNewsletterAudience(db),
+    listNewsletterIssues(db),
+  ])
+  return json({ audience, issues })
+}
+
+/**
+ * `POST /api/admin/newsletter { subject, body }`
+ *
+ * Fans one issue out into the outbox: one row per CONFIRMED subscriber, each
+ * with that subscriber's own unsubscribe link. PENDING addresses never get an
+ * issue -- the drain re-checks, but the fan-out does not queue them in the
+ * first place. The response is counts only, never the audience.
+ */
+export async function handleComposeNewsletter(
+  db: D1Database,
+  request: Request,
+  actor: string | null,
+  origin: string,
+  now = Date.now(),
+): Promise<Response> {
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+  if (!isRecord(body.body)) return invalidBody([{ field: 'body', reason: 'EXPECTED_OBJECT' }])
+
+  const subject = typeof body.body.subject === 'string' ? body.body.subject.trim() : ''
+  const text = typeof body.body.body === 'string' ? body.body.body.trim() : ''
+
+  const fields: { field: string; reason: string }[] = []
+  if (!subject) fields.push({ field: 'subject', reason: 'REQUIRED' })
+  else if (subject.length > MAX_NEWSLETTER_SUBJECT) fields.push({ field: 'subject', reason: 'TOO_LONG' })
+
+  if (!text) fields.push({ field: 'body', reason: 'REQUIRED' })
+  else if (text.length > MAX_NEWSLETTER_BODY) fields.push({ field: 'body', reason: 'TOO_LONG' })
+
+  if (fields.length > 0) return invalidBody(fields)
+
+  const stamp = new Date(now).toISOString()
+  const recipients = await listConfirmedRecipients(db)
+
+  // Nothing confirmed means nothing to record; an issue with no queue behind it
+  // would only be noise in the history.
+  if (recipients.length === 0) return json({ issueId: null, queued: 0, recipients: 0 }, 201)
+
+  const issue = await insertNewsletterIssue(db, { subject, body: text, actor }, stamp)
+  const queued = await enqueueNewsletterMessages(
+    db,
+    recipients.map((recipient) => ({
+      subscriberId: recipient.id,
+      issueId: issue.id,
+      purpose: 'ISSUE' as const,
+      subject,
+      body: issueEmailBody(text, unsubscribeLink(origin, recipient.unsubscribeToken)),
+    })),
+    stamp,
+  )
+
+  return json({ issueId: issue.id, queued, recipients: recipients.length }, 201)
 }

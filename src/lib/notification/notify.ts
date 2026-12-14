@@ -9,14 +9,15 @@
  *   swallowed rather than thrown back into the request. The event is the
  *   transaction; this is a side record of it.
  * - **Preferences are read, never assumed.** In-app off means no row, email on
- *   means an outbox row only when `account_email` actually holds an address.
- *   There is no provider bound, so nothing here claims to have sent anything.
+ *   means an outbox row only when `account_email` holds an address that was
+ *   actually verified by spending a recovery link. An unproven address is not
+ *   mailed; the recovery flow is how it becomes proven.
  */
 
 import { findBadgeTemplateById, type Badge } from '../db/badge'
 import type { OrgRequest } from '../db/orgRequest'
 import { findProfileById, findProfileByOwnerId, type Profile } from '../db/profile'
-import { findAccountEmail } from '../onboarding/account'
+import { findAccountEmailRecord } from '../onboarding/account'
 import {
   enqueueNotificationEmail,
   findNotificationPreference,
@@ -55,16 +56,25 @@ export async function notify(db: D1Database, input: NotifyInput): Promise<void> 
         })
       : null
 
-    if (preference.email && (await findAccountEmail(db, input.profileId))) {
-      await enqueueNotificationEmail(db, {
-        profileId: input.profileId,
-        notificationId: notification?.id ?? null,
-        subject: input.title,
-        body: input.body ?? input.title,
-      })
+    if (preference.email) {
+      const address = await findAccountEmailRecord(db, input.profileId)
+      // Verified only: queuing to an address nobody proved would mail a
+      // stranger, and the drain would refuse it anyway.
+      if (address?.verifiedAt) {
+        await enqueueNotificationEmail(db, {
+          profileId: input.profileId,
+          notificationId: notification?.id ?? null,
+          subject: input.title,
+          body: input.body ?? input.title,
+        })
+      }
     }
   } catch (error) {
-    console.error('notification write failed', error)
+    // Deliberately not the error object: a D1 failure can quote the SQL and
+    // its bound values, and the bound values here include the message body
+    // (which carries recovery and unsubscribe tokens). The event itself
+    // already happened, so a missing notification is the only consequence.
+    console.error('notification write failed', error instanceof Error ? error.name : 'unknown')
   }
 }
 

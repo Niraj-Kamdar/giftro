@@ -6,6 +6,11 @@
  * authenticated session, and the response contains nothing but the caller's
  * own address. It is never joined into a sheet, search, sitemap or metadata
  * read, so there is no public response it could ride along in.
+ *
+ * Two internal readers exist and both are scoped: the recovery flow decides
+ * whether a spent link may mark this address verified, and the notification
+ * writer only queues email to an address that already has been. Neither
+ * returns the address to anybody but its owner.
  */
 
 import type { SessionConfig } from '../auth/session'
@@ -26,6 +31,28 @@ export async function findAccountEmail(
   return row?.email ?? null
 }
 
+export type AccountEmail = {
+  email: string
+  /** `null` until a recovery link sent to this address was actually spent. */
+  verifiedAt: string | null
+}
+
+export async function findAccountEmailRecord(
+  db: D1Database,
+  profileId: string,
+): Promise<AccountEmail | null> {
+  const row = await db
+    .prepare('SELECT email, verified_at FROM account_email WHERE profile_id = ?')
+    .bind(profileId)
+    .first<{ email: string; verified_at: string | null }>()
+
+  return row ? { email: row.email, verifiedAt: row.verified_at } : null
+}
+
+/**
+ * Sets the address. A CHANGED address starts unverified again -- the old proof
+ * was about the old inbox -- while re-saving the same one keeps its proof.
+ */
 export async function setAccountEmail(
   db: D1Database,
   profileId: string,
@@ -34,12 +61,41 @@ export async function setAccountEmail(
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO account_email (profile_id, email, created_at, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT (profile_id) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at`,
+      `INSERT INTO account_email (profile_id, email, created_at, updated_at, verified_at)
+       VALUES (?, ?, ?, ?, NULL)
+       ON CONFLICT (profile_id) DO UPDATE SET
+         email = excluded.email,
+         verified_at = CASE
+           WHEN account_email.email = excluded.email THEN account_email.verified_at
+           ELSE NULL
+         END,
+         updated_at = excluded.updated_at`,
     )
     .bind(profileId, email, now, now)
     .run()
+}
+
+/**
+ * Proof of control, recorded only by spending a recovery link. The `email`
+ * match is the point: a link mailed to the old address must not verify a new
+ * one typed in between. Returns whether anything changed.
+ */
+export async function markAccountEmailVerified(
+  db: D1Database,
+  profileId: string,
+  email: string,
+  now = new Date().toISOString(),
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE account_email
+          SET verified_at = ?, updated_at = ?
+        WHERE profile_id = ? AND email = ? AND verified_at IS NULL`,
+    )
+    .bind(now, now, profileId, email)
+    .run()
+
+  return (result.meta.changes ?? 0) > 0
 }
 
 export async function clearAccountEmail(db: D1Database, profileId: string): Promise<void> {

@@ -187,6 +187,7 @@ const OUT_OF_SCOPE: { prefix: string; reason: string }[] = [
   { prefix: '/api/links', reason: 'short-link management, authenticated (F-105)' },
   { prefix: '/api/metadata/badge/', reason: 'badge metadata artifact' },
   { prefix: '/api/notifications', reason: 'notification inbox and preferences' },
+  { prefix: '/api/newsletter/', reason: 'newsletter double opt-in, confirmation and unsubscribe (F-049/F-110)' },
   { prefix: '/api/og/', reason: 'binary Open Graph image, documented in docs/api.md' },
   { prefix: '/api/org/', reason: 'org console, authenticated' },
   { prefix: '/api/profile/{handle}/endorsements', reason: 'endorsement wall write (F-090)' },

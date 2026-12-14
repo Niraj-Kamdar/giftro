@@ -26,6 +26,19 @@ export async function hashRecoveryToken(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/**
+ * The address a link was mailed to, hashed with its own domain separation.
+ *
+ * Stored on the token row so spending the link verifies the inbox it was
+ * actually delivered to -- if the owner changed the address in between, the
+ * old link must not mark the new one verified.
+ */
+export async function hashRecoveryAddress(email: string): Promise<string> {
+  const data = new TextEncoder().encode(`giftro-recovery-address:${email.trim().toLowerCase()}`)
+  const digest = await crypto.subtle.digest('SHA-256', data)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function recoveryExpiry(now = Date.now()): string {
   return new Date(now + RECOVERY_TTL_MINUTES * 60 * 1000).toISOString()
 }

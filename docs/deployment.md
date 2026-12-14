@@ -839,16 +839,10 @@ so 15 minutes is intent rather than a guarantee.
 
 What is **not** configured here:
 
-- **Workers observability.** `wrangler.jsonc` does not enable it today. It is
-  one block (and, per §1.3, a rebuild before deploying):
-
-  ```jsonc
-  "observability": { "enabled": true, "head_sampling_rate": 1 }
-  ```
-
-  That turns on Workers Logs in the dashboard; `wrangler tail` works without
-  it. Alerting on those metrics is a Cloudflare Notifications setting in the
-  dashboard, not something a file in this repo can provision.
+- **Workers observability.** `wrangler.jsonc` enables it (Workers Logs, full
+  sampling, invocation logs) -- see §12.2. `wrangler tail` works with or
+  without it. Alerting on those metrics is a Cloudflare Notifications setting
+  in the dashboard, not something a file in this repo can provision.
 - **An external monitor with paging** (Cloudflare Health Checks, or any
   hosted uptime service) pointed at `/` and `/api/search`, with a real alert
   destination. Whoever provisions it should also add the check id to this
@@ -930,3 +924,276 @@ response also gives up the ability to turn a late failure into a 500 page.
 
 Decision: **not enabled**. Revisit if a section acquires a genuinely slow
 source (an external API, a large render) rather than a local query.
+
+---
+
+## 12. Operations
+
+The road to "it stays up" (X-155 … X-172). Each item is marked with what the
+repo can own and what only an account or dashboard can:
+
+| ID    | Item                                    | Status                                                                       |
+| ----- | --------------------------------------- | ---------------------------------------------------------------------------- |
+| X-115 | Error tracking                          | **partial** -- Workers Logs on; no Sentry-style grouping or alerts           |
+| X-155 | Staging environment and preview deploys | **partial** -- procedure only; no staging Worker exists                      |
+| X-158 | Workers analytics dashboard             | **partial** -- metrics available; dashboard is account state                 |
+| X-159 | Log drain                               | **partial** -- logs persisted; no Logpush job or destination                 |
+| X-160 | Cron/queues for Aura cycles and digests | **partial** -- no Worker cron possible; retention sweep automated via GitHub |
+| X-161 | Email provider binding                  | **partial** -- outbox exists; no provider or sender                          |
+| X-163 | KV session cleanup                      | **done** -- TTL policy plus `bun run kv:audit`                               |
+| X-167 | Cost alerts                             | **partial** -- checklists only; alerts live in each provider's dashboard     |
+| X-168 | SLOs and error budgets                  | **done** -- [slo.md](./slo.md)                                               |
+| X-169 | Incident runbook                        | **done** -- [incident-response.md](./incident-response.md)                   |
+| X-171 | Disaster-recovery drill                 | **done** -- [dr.md](./dr.md) plus `bun run dr:drill`                         |
+| X-172 | Dependency and secret inventory         | **done** -- [inventory.md](./inventory.md) plus `bun run inventory:check`    |
+
+A "partial" is not a deadline: it is the half that needs a person in a
+dashboard. Nothing below pretends the other half is live.
+
+### 12.1 Staging environment and preview deploys (X-155)
+
+There is **no staging environment**. `wrangler.jsonc` describes one Worker
+(`giftro`) with production bindings, and `astro.config.mjs` uses the default
+config path.
+
+Two things make "just deploy a preview" unsafe here:
+
+- A version preview (`bunx wrangler versions upload`) runs against the **same
+  bindings** as production -- the same D1, KV and R2. It is a code preview, not
+  a data sandbox, so a form submitted on one writes to production.
+- The Worker owns the `giftro.fun` route. A staging deploy must not claim it.
+
+The staging shape, once somebody creates the resources:
+
+```bash
+# 1. A second set of resources, in the same account.
+bunx wrangler d1 create giftro-staging
+bunx wrangler kv namespace create giftro-staging-session
+bunx wrangler r2 bucket create giftro-staging-assets
+
+# 2. A wrangler.staging.jsonc: copy wrangler.jsonc, then change
+#    - "name": "giftro-staging"
+#    - drop "routes" (workers.dev only; no custom domain)
+#    - the three ids above
+#    - ACCESS_TEAM_DOMAIN / ACCESS_AUD: a *separate* Access application,
+#      or leave them empty -- the admin gate fails closed, which is fine on staging
+#    - SESSION_SECRET and SOLANA_RPC_URL are secrets: `wrangler secret put --env staging`
+
+# 3. Point the adapter at it. This is the one-line change astro.config.mjs needs:
+#      adapter: cloudflare({ configPath: process.env.WRANGLER_CONFIG })
+WRANGLER_CONFIG=wrangler.staging.jsonc bun run build
+bunx wrangler deploy --config dist/server/wrangler.json
+
+# 4. Migrate staging only.
+bunx wrangler d1 migrations apply giftro-staging --remote
+
+# 5. A code preview against staging, never against production data:
+bunx wrangler versions upload --config dist/server/wrangler.json --preview-alias staging
+```
+
+`preview_urls` should be set explicitly (`true` for staging, `false` for
+production) rather than left to a wrangler default. Remember §1.3: editing any
+wrangler config needs a rebuild before deploying.
+
+**Remains**: create the staging account resources, the staging Access app (or
+not), and the `configPath` line. Then add the staging URL here.
+
+### 12.2 Error tracking (X-115)
+
+What exists, in `wrangler.jsonc`:
+
+```jsonc
+"observability": {
+  "enabled": true,
+  "head_sampling_rate": 1,
+  "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true }
+}
+```
+
+That gives persisted Workers Logs (queryable in the dashboard, §1.3 applies on
+deploy) and one invocation line per request -- method, path, status, timing --
+never a body. Exceptions from the Worker land there with their `console.error`
+context, e.g. `[api] unhandled error on /api/...`.
+
+Today an operator finds errors with:
+
+```bash
+bunx wrangler tail giftro --status error --format pretty
+bunx wrangler tail giftro --search "[mint]" --format pretty
+```
+
+What is **not** there: grouping, deduplication, release tracking and alerting.
+That is either a Sentry-style account (create a project, `wrangler secret put
+SENTRY_DSN`, wire the SDK into the Worker entrypoint -- a code change this slice
+does not own) or Cloudflare Notifications in the dashboard. Neither is
+provisioned.
+
+**Remains**: choose a provider, create the account/project, add the DSN as a
+secret, and wire it. Until then, use `wrangler tail` and the dashboard Logs tab.
+
+### 12.3 Workers analytics dashboard (X-158)
+
+The dashboard is account state; nothing in the repo can create it. What exists
+is the data it reads (observability above) and the definition of what to watch
+([slo.md](./slo.md)).
+
+Where: Cloudflare dashboard → Workers & Pages → `giftro` → Metrics (requests,
+errors, CPU time, duration percentiles) and Logs. D1, KV and R2 have their own
+tabs under Storage & Databases.
+
+Suggested saved view, once somebody makes one: 5xx rate, p95 duration,
+requests/sec, and D1 rows read -- the four numbers that map to the SLOs.
+
+**Remains**: create/save the dashboard view in the dashboard. Record its link
+here.
+
+### 12.4 Log drain (X-159)
+
+Logs are persisted in Cloudflare but shipped nowhere. To drain them:
+
+1. Create a destination (R2 bucket, S3, Datadog, Splunk, ...) -- an account and
+   credentials outside this repo.
+2. Create a Logpush job for the dataset `workers_trace_events`, either in the
+   dashboard (Analytics & Logs → Logs → Add Logpush job) or with the API:
+   `POST https://api.cloudflare.com/client/v4/accounts/<account>/logpush/jobs`
+   with `dataset: "workers_trace_events"` and a verified `destination_conf`.
+3. Add `"logpush": true` to `wrangler.jsonc` in the **same change** and
+   rebuild/deploy. Without it, the script is not picked up by the job; with it
+   and no job, nothing happens.
+
+The `destination_conf` for object storage embeds access keys -- it is a secret,
+not something to commit. Logpush bills per delivered request on the paid plan,
+so decide retention before turning it on (see §12.8).
+
+**Remains**: destination account, Logpush job, and the `logpush` config line.
+
+### 12.5 Cron and queues for Aura cycles and digests (X-160)
+
+**No cron trigger is configured, deliberately.** The Astro Cloudflare adapter's
+entrypoint exports only `{ fetch }`
+(`node_modules/@astrojs/cloudflare/dist/entrypoints/server.js`), so a
+`triggers.crons` entry in `wrangler.jsonc` would invoke a `scheduled` handler
+that does not exist. Adding it would deploy a trigger that does nothing useful
+at best, and errors at worst.
+
+What each piece actually is:
+
+- **Aura vouch cycles.** Opening a cycle and resolving it mint and vest VOTEs
+  (`src/lib/aura/vouch.ts`). That is a human decision made through
+  `/api/admin/vouch/cycles` and `.../:id/resolve`. It must not be automated.
+- **Digests.** Email is not bound (§12.6), and a cron that mails people is
+  exactly what must not be added unattended.
+- **Queues.** Webhook deliveries drain inline after the write
+  (`drainWebhookOutbox`); there is no queue consumer to schedule.
+- **Retention sweep.** This one is safe: idempotent deletes of rows past a
+  documented period, bounded by `RETENTION_DAYS`, and it never emails or
+  charges. `.github/workflows/ops-retention.yml` calls the Access-gated
+  `POST /api/admin/retention` monthly when the service token exists.
+
+If a real Worker cron is wanted later, it needs an entrypoint that exports
+`scheduled` (a custom Worker entry wrapping the adapter, or adapter support)
+before `triggers.crons` goes into `wrangler.jsonc`.
+
+**Remains**: an Access service token and its policy. Concretely: create a
+service token under Zero Trust → Access → Service Auth, add a Service Auth
+policy to the admin Access application (the token reaches nothing otherwise),
+then
+
+```bash
+gh secret set ACCESS_CLIENT_ID
+gh secret set ACCESS_CLIENT_SECRET
+gh variable set ADMIN_BASE_URL --body https://giftro.fun   # optional
+```
+
+Aura cycles and digests stay manual by design.
+
+### 12.6 Email provider binding (X-161)
+
+The application already queues mail and nothing sends it. `notification_outbox`
+rows are written by `src/lib/notification/notify.ts`, the settings surface says
+"Nothing sends until this deployment binds an email provider", and the retention
+policy keeps PENDING rows forever. The outbox does not store the address; it
+joins to the profile, so the queue itself is not a list of emails.
+
+There is no binding and no sender. Two options, both needing an account:
+
+```jsonc
+// Cloudflare Email Routing -- only to verified destinations, so this is for
+// an operator inbox, not user notifications:
+"send_email": [{ "name": "EMAIL" }]
+
+// Or a third-party provider (Resend, Postmark, SES, ...). The key is a secret:
+//   bunx wrangler secret put <PROVIDER>_API_KEY
+```
+
+Then a sender must drain the outbox (a code change outside this slice) and
+mark rows SENT/FAILED, which is what the 90-day retention sweep expects.
+
+**Remains**: provider account, binding/secret, sender code. Do not add the
+binding alone and call the feature done -- an unused binding sends nothing.
+
+### 12.7 KV session cleanup (X-163)
+
+The `SESSION` namespace holds four families of keys, all written with
+`expirationTtl`:
+
+| Prefix                         | Written by                       | TTL                             |
+| ------------------------------ | -------------------------------- | ------------------------------- |
+| `rate-limit…`                  | `src/lib/security/rateLimit.ts`  | the window, min 60 s            |
+| `auth-session-revoked:`        | `src/lib/auth/session.ts`        | `SESSION_TTL_SECONDS` (30 days) |
+| `auth-session-revoked-before:` | same                             | 30 days                         |
+| `auth-sessions:<address>`      | same (max 10 entries per wallet) | 30 days                         |
+| Astro session ids              | the adapter's KV session driver  | session lifetime                |
+
+So the cleanup policy **is the TTL**, and KV applies it. The only failure mode
+is a key written without one, which would never expire. Audit for it:
+
+```bash
+bun run kv:audit                 # production (needs wrangler auth)
+bun run kv:audit -- --local      # this machine
+bun run kv:audit -- --check      # exit 1 if anything lacks an expiration
+bun run kv:audit -- --prefix rate-limit
+```
+
+The script deletes nothing on purpose: a revocation key without a TTL is still
+a valid revocation, and deleting it would silently un-revoke a session. It
+prints the exact `wrangler kv key delete` command for each suspicious key so a
+person can decide -- except for `rate-limit` keys, whose names embed a client
+IP and are therefore redacted (delete those from the KV dashboard).
+
+**Remains**: run `bun run kv:audit` once against production and paste the
+result below.
+
+```
+(last production audit: not run yet)
+```
+
+### 12.8 Cost alerts (X-167)
+
+None of these can be set from the repo; each is a dashboard setting. The
+inventory of services is [inventory.md](./inventory.md).
+
+| Service                  | Where the alert lives                                        | Suggested threshold                    | What it protects                                                 |
+| ------------------------ | ------------------------------------------------------------ | -------------------------------------- | ---------------------------------------------------------------- |
+| Cloudflare Workers/D1/R2 | Dashboard → Notifications → Billing; Workers & Pages → Usage | 50% / 80% / 100% of the monthly budget | The Workers Paid plan, D1 reads, R2 storage, Logpush per-request |
+| Helius                   | Dashboard plan page / billing alerts                         | 80% of the plan's credits              | Both RPC keys (browser and server)                               |
+| Pyth                     | Pyth portal usage                                            | 80%                                    | `PYTH_API_KEY` quota                                             |
+| CoinGecko                | CoinGecko dashboard                                          | 80%                                    | The fallback's rate limit                                        |
+| Privy                    | Privy dashboard billing                                      | 80%                                    | Wallet connect                                                   |
+| GitHub Actions           | Billing & plans → spending limits                            | A hard limit, not an alert             | Private-repo minutes                                             |
+| Solana                   | Not a bill: users pay fees; the treasury receives            | n/a                                    | Rent/fees are the user's wallet                                  |
+
+A billing alert with no destination is decoration: set the email/webhook at the
+same time. The one hard cap worth setting is GitHub's spending limit, because
+Actions minutes are the only cost that can run up from a mistake in this repo.
+
+**Remains**: set each alert in its dashboard and note the destination here.
+
+### 12.9 The documents this section points at
+
+- [slo.md](./slo.md) -- SLIs, targets, error budgets, burn-rate thresholds.
+- [incident-response.md](./incident-response.md) -- severities, first 15
+  minutes, symptom index, postmortem template.
+- [dr.md](./dr.md) -- what is recoverable, RPO/RTO, and the quarterly drill.
+- [inventory.md](./inventory.md) -- packages, bindings and every credential by
+  name and location (never value).

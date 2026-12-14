@@ -29,6 +29,11 @@
     "db:migrate:remote": "bun scripts/db-backup.mjs --migrate",
     "db:shell": "wrangler d1 execute giftro --local --command",
     "roadmap": "bun scripts/roadmap-status.mjs",
+    "inventory": "bun scripts/inventory.mjs",
+    "inventory:check": "bun scripts/inventory.mjs --check",
+    "inventory:write": "bun scripts/inventory.mjs --write && prettier --write docs/inventory.md",
+    "kv:audit": "bun scripts/kv-session-cleanup.mjs",
+    "dr:drill": "bun scripts/dr-drill.mjs",
     "prepare": "husky"
   },
   "lint-staged": {

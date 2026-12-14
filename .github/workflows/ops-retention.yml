@@ -1,0 +1,78 @@
+name: Ops retention sweep
+
+# X-160. The Worker cannot carry a Cron Trigger: the Astro Cloudflare adapter's
+# entrypoint exports only a fetch handler, so nothing would receive a scheduled
+# event (docs/deployment.md §12.5). This GitHub schedule is the substitute for
+# the one scheduled job that is safe to automate: the idempotent retention
+# sweep, which deletes rows past their documented retention period and does
+# nothing else -- no email, no charge, no Aura cycle.
+#
+# It is dormant until an operator creates a Cloudflare Access service token and
+# stores it as ACCESS_CLIENT_ID / ACCESS_CLIENT_SECRET (and optionally
+# ADMIN_BASE_URL as a repository variable). See docs/deployment.md §12.5.
+
+on:
+  # 03:17 UTC on the first of the month. Monthly is plenty: every retention
+  # period is measured in months, and the sweep is idempotent.
+  schedule:
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-retention
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Retention sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is the call configured?
+        id: config
+        env:
+          ACCESS_CLIENT_ID: ${{ secrets.ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.ACCESS_CLIENT_SECRET }}
+        run: |
+          if [ -z "$ACCESS_CLIENT_ID" ] || [ -z "$ACCESS_CLIENT_SECRET" ]; then
+            echo "::notice::Skipping retention sweep: ACCESS_CLIENT_ID / ACCESS_CLIENT_SECRET are not configured. See docs/deployment.md §12.5."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: POST /api/admin/retention
+        if: steps.config.outputs.configured == 'true'
+        env:
+          ADMIN_BASE_URL: ${{ vars.ADMIN_BASE_URL || 'https://giftro.fun' }}
+          ACCESS_CLIENT_ID: ${{ secrets.ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          base="${ADMIN_BASE_URL%/}"
+          body=$(mktemp)
+
+          # Astro's CSRF protection rejects a non-GET without an Origin header,
+          # so the Origin is the thing being protected, not an afterthought.
+          code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 60 \
+            -X POST "$base/api/admin/retention" \
+            -H "CF-Access-Client-Id: $ACCESS_CLIENT_ID" \
+            -H "CF-Access-Client-Secret: $ACCESS_CLIENT_SECRET" \
+            -H "Origin: $base" \
+            -H "Accept: application/json")
+
+          echo "HTTP $code"
+          cat "$body"
+          echo
+
+          if [ "$code" != "200" ]; then
+            echo "::error::Retention sweep answered $code (403 means the Access service token is not allowed by the application policy)."
+            exit 1
+          fi
+          if ! grep -q '"swept"' "$body"; then
+            echo "::error::Unexpected response body -- expected {\"swept\": {...}}."
+            exit 1
+          fi

@@ -14,7 +14,9 @@ import type { Profile } from '../../src/lib/db/profile'
 import {
   clearAccountEmail,
   findAccountEmail,
+  findAccountEmailRecord,
   handleUpdateEmail,
+  markAccountEmailVerified,
   setAccountEmail,
 } from '../../src/lib/onboarding/account'
 import { expectStatus, patch, post, truncate, type ApiErrorBody } from '../helpers/api'
@@ -159,5 +161,28 @@ describe('storage helpers', () => {
     expect(await findAccountEmail(db(), profile.id)).toBe('gm@you.dev')
     await clearAccountEmail(db(), profile.id)
     expect(await findAccountEmail(db(), profile.id)).toBeNull()
+  })
+
+  it('keeps the proof for the same address and drops it for a different one', async () => {
+    const profile = await createProfile()
+
+    await setAccountEmail(db(), profile.id, 'gm@you.dev')
+    await markAccountEmailVerified(db(), profile.id, 'gm@you.dev')
+
+    // Re-saving the same address is not a change.
+    await setAccountEmail(db(), profile.id, 'gm@you.dev')
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).not.toBeNull()
+
+    // A new address has not been proven, whatever the old one had.
+    await setAccountEmail(db(), profile.id, 'other@you.dev')
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).toBeNull()
+  })
+
+  it('will not mark an address verified that is not the one on file', async () => {
+    const profile = await createProfile()
+    await setAccountEmail(db(), profile.id, 'gm@you.dev')
+
+    expect(await markAccountEmailVerified(db(), profile.id, 'other@you.dev')).toBe(false)
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).toBeNull()
   })
 })

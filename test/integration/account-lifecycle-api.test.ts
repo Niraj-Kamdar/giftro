@@ -50,7 +50,7 @@ import { findProfileByHandle, findProfileByOwnerId, type Profile } from '../../s
 import { findAliasTarget } from '../../src/lib/db/account'
 import { isHandleTaken } from '../../src/lib/db/profile'
 import { findNotificationPreference } from '../../src/lib/notification/store'
-import { handleUpdateEmail } from '../../src/lib/onboarding/account'
+import { findAccountEmailRecord, handleUpdateEmail } from '../../src/lib/onboarding/account'
 import {
   expectStatus,
   patch,
@@ -1172,6 +1172,51 @@ describe('F-035 email magic-link recovery', () => {
     expect(
       (await handleVerifyRecovery(db(), post({ token: 'not-a-real-token' }), session.config)).status,
     ).toBe(400)
+  })
+
+  it('marks the address verified only when its own link is spent', async () => {
+    const profile = await createProfile()
+    await setEmail(profile, 'prove@example.dev')
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).toBeNull()
+
+    await requestLink('prove@example.dev')
+    const [token] = await outboxTokens(profile.id)
+    expect((await handleVerifyRecovery(db(), post({ token }), session.config)).status).toBe(200)
+
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).not.toBeNull()
+  })
+
+  it('does not verify an address that changed after the link was mailed', async () => {
+    const profile = await createProfile()
+    await setEmail(profile, 'old@example.dev')
+
+    await requestLink('old@example.dev')
+    const [token] = await outboxTokens(profile.id)
+
+    // The old link still signs in (it was valid when issued), but its proof is
+    // about the old inbox and must not carry over to the new address.
+    await setEmail(profile, 'new@example.dev')
+    expect((await handleVerifyRecovery(db(), post({ token }), session.config)).status).toBe(200)
+
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).toBeNull()
+  })
+
+  it('does not verify anything with an expired link', async () => {
+    const profile = await createProfile()
+    await setEmail(profile, 'prove@example.dev')
+
+    const { hashRecoveryToken, generateRecoveryToken } = await import('../../src/lib/recovery/token')
+    const raw = generateRecoveryToken()
+    await db()
+      .prepare(
+        `INSERT INTO recovery_token (id, profile_id, token_hash, created_at, expires_at)
+         VALUES ('expired-verify', ?, ?, 'x', '2000-01-01T00:00:00.000Z')`,
+      )
+      .bind(profile.id, await hashRecoveryToken(raw))
+      .run()
+
+    expect((await handleVerifyRecovery(db(), post({ token: raw }), session.config)).status).toBe(400)
+    expect((await findAccountEmailRecord(db(), profile.id))?.verifiedAt).toBeNull()
   })
 
   it('rejects an invalid address before touching the outbox', async () => {

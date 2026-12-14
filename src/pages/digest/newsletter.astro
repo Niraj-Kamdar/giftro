@@ -1,0 +1,15 @@
+---
+// F-049 / F-110: the newsletter's public face. Static (the tokens arrive in the
+// query string and the island reads them from window.location, like /recover),
+// living under /digest so it cannot collide with a profile's handle.
+import Base from '../../layouts/Base.astro'
+import { Newsletter } from '../../components/newsletter/Newsletter'
+---
+
+<Base
+  title="The Giftro digest, by email"
+  description="Subscribe to the weekly Giftro digest: new giftros, trending builders and badges. Double opt-in, one unsubscribe link per issue."
+  canonical="/digest/newsletter"
+>
+  <Newsletter client:only="react" />
+</Base>

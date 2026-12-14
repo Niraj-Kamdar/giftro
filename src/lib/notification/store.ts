@@ -45,13 +45,24 @@ export const DEFAULT_NOTIFICATION_PREFERENCE: NotificationPreference = {
   email: false,
 }
 
+/**
+ * Why a queued mail exists. NOTIFICATION is an event notice and may only reach
+ * a verified address; RECOVERY is the magic link that verifies one.
+ */
+export type OutboxPurpose = 'NOTIFICATION' | 'RECOVERY'
+
 export type OutboxEntry = {
   id: string
   profileId: string
   notificationId: string | null
+  purpose: OutboxPurpose
   subject: string
   body: string
   status: 'PENDING' | 'SENT' | 'FAILED'
+  attempts: number
+  lastError: string | null
+  nextAttemptAt: string | null
+  sentAt: string | null
   createdAt: string
 }
 
@@ -70,9 +81,14 @@ type OutboxRow = {
   id: string
   profile_id: string
   notification_id: string | null
+  purpose: OutboxPurpose
   subject: string
   body: string
   status: OutboxEntry['status']
+  attempts: number
+  last_error: string | null
+  next_attempt_at: string | null
+  sent_at: string | null
   created_at: string
 }
 
@@ -93,9 +109,14 @@ function toOutboxEntry(row: OutboxRow): OutboxEntry {
     id: row.id,
     profileId: row.profile_id,
     notificationId: row.notification_id,
+    purpose: row.purpose,
     subject: row.subject,
     body: row.body,
     status: row.status,
+    attempts: row.attempts,
+    lastError: row.last_error,
+    nextAttemptAt: row.next_attempt_at,
+    sentAt: row.sent_at,
     createdAt: row.created_at,
   }
 }
@@ -263,6 +284,10 @@ export async function upsertNotificationPreference(
  * Queues one email. The caller has already checked the preference and that an
  * address exists; nothing here copies that address, so the outbox cannot
  * outlive it.
+ *
+ * `purpose` defaults to NOTIFICATION, which is the kind the drain refuses to
+ * send to an unverified address. Recovery passes RECOVERY explicitly because
+ * the link is what verifies the address.
  */
 export async function enqueueNotificationEmail(
   db: D1Database,
@@ -271,19 +296,21 @@ export async function enqueueNotificationEmail(
     notificationId: string | null
     subject: string
     body: string
+    purpose?: OutboxPurpose
   },
   now = new Date().toISOString(),
 ): Promise<void> {
   await db
     .prepare(
       `INSERT INTO notification_outbox (
-         id, profile_id, notification_id, subject, body, status, created_at
-       ) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)`,
+         id, profile_id, notification_id, purpose, subject, body, status, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
     )
     .bind(
       crypto.randomUUID(),
       input.profileId,
       input.notificationId,
+      input.purpose ?? 'NOTIFICATION',
       input.subject,
       input.body,
       now,

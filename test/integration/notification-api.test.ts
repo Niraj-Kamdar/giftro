@@ -24,7 +24,7 @@ import type { Badge, BadgeTemplate } from '../../src/lib/db/badge'
 import type { OrgRequest } from '../../src/lib/db/orgRequest'
 import { findProfileByHandle, type Profile } from '../../src/lib/db/profile'
 import type { MintServerConfig } from '../../src/lib/mint/config'
-import { setAccountEmail } from '../../src/lib/onboarding/account'
+import { setAccountEmail, markAccountEmailVerified } from '../../src/lib/onboarding/account'
 import {
   listNotificationOutbox,
   type Notification,
@@ -442,6 +442,8 @@ describe('preferences and the email outbox', () => {
     expect(await listNotificationOutbox(db(), await profileId('niraj'))).toHaveLength(0)
 
     await setAccountEmail(db(), await profileId('niraj'), 'niraj@example.com')
+    // Only a verified address is mail-worthy; the recovery link is what proves it.
+    await markAccountEmailVerified(db(), await profileId('niraj'), 'niraj@example.com')
     const second = await addTemplate('SECOND')
     await issue(second.id, 'niraj')
 
@@ -459,8 +461,21 @@ describe('preferences and the email outbox', () => {
     expect(raw).not.toHaveProperty('email')
   })
 
+  it('does not queue to an address that was never verified', async () => {
+    await setAccountEmail(db(), await profileId('niraj'), 'niraj@example.com')
+    await updatePreference(NIRAJ_WALLET, { email: true })
+
+    const template = await addTemplate()
+    await issue(template.id, 'niraj')
+
+    // The in-app row still exists; only the email half is withheld.
+    expect((await inbox(NIRAJ_WALLET)).notifications).toHaveLength(1)
+    expect(await listNotificationOutbox(db(), await profileId('niraj'))).toHaveLength(0)
+  })
+
   it('suppresses the in-app row when in-app is off, but keeps the email', async () => {
     await setAccountEmail(db(), await profileId('niraj'), 'niraj@example.com')
+    await markAccountEmailVerified(db(), await profileId('niraj'), 'niraj@example.com')
     await updatePreference(NIRAJ_WALLET, { inApp: false, email: true })
 
     const template = await addTemplate()

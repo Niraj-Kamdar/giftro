@@ -40,14 +40,15 @@ export async function insertRecoveryToken(
   profileId: string,
   tokenHash: string,
   expiresAt: string,
+  emailHash: string | null = null,
   now = new Date().toISOString(),
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO recovery_token (id, profile_id, token_hash, created_at, expires_at, used_at)
-       VALUES (?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO recovery_token (id, profile_id, token_hash, created_at, expires_at, used_at, email_hash)
+       VALUES (?, ?, ?, ?, ?, NULL, ?)`,
     )
-    .bind(crypto.randomUUID(), profileId, tokenHash, now, expiresAt)
+    .bind(crypto.randomUUID(), profileId, tokenHash, now, expiresAt, emailHash)
     .run()
 }
 
@@ -55,21 +56,24 @@ export async function insertRecoveryToken(
  * Marks the token used and returns whose it was, or `null` for unknown,
  * expired or already-used -- deliberately the same answer for all three, since
  * distinguishing them would be an oracle for valid links.
+ *
+ * `emailHash` is returned so the caller can verify the address the link was
+ * actually mailed to, not whichever address is on the profile now.
  */
 export async function consumeRecoveryToken(
   db: D1Database,
   tokenHash: string,
   now = new Date().toISOString(),
-): Promise<{ profileId: string } | null> {
+): Promise<{ profileId: string; emailHash: string | null } | null> {
   const row = await db
     .prepare(
       `UPDATE recovery_token
           SET used_at = ?
         WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
-        RETURNING profile_id`,
+        RETURNING profile_id, email_hash`,
     )
     .bind(now, tokenHash, now)
-    .first<{ profile_id: string }>()
+    .first<{ profile_id: string; email_hash: string | null }>()
 
-  return row ? { profileId: row.profile_id } : null
+  return row ? { profileId: row.profile_id, emailHash: row.email_hash } : null
 }

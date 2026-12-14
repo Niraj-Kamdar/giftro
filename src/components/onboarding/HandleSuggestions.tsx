@@ -22,16 +22,15 @@ export function HandleSuggestions({
   onPick: (handle: string) => void
 }) {
   const candidates = useMemo(() => suggestHandleCandidates(base), [base])
-  const [available, setAvailable] = useState<string[] | null>(null)
+  const key = candidates.join('|')
+  // Keyed rather than reset in an effect: a result for an older candidate list
+  // is simply not this list's answer, so there is no stale window to clear.
+  const [checked, setChecked] = useState<{ key: string; available: string[] } | null>(null)
 
   useEffect(() => {
-    if (candidates.length === 0) {
-      setAvailable([])
-      return
-    }
+    if (candidates.length === 0) return
 
     let cancelled = false
-    setAvailable(null)
 
     void Promise.all(
       candidates.map(async (candidate) => {
@@ -40,16 +39,22 @@ export function HandleSuggestions({
         )
         return result.ok && result.value.valid && result.value.available ? candidate : null
       }),
-    ).then((checked) => {
-      if (!cancelled) setAvailable(checked.filter((entry): entry is string => entry !== null))
+    ).then((results) => {
+      if (cancelled) return
+      setChecked({
+        key,
+        available: results.filter((entry): entry is string => entry !== null),
+      })
     })
 
     return () => {
       cancelled = true
     }
-  }, [candidates])
+  }, [candidates, key])
 
   if (candidates.length === 0) return null
+
+  const available = checked?.key === key ? checked.available : null
 
   if (available === null) {
     return (

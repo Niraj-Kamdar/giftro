@@ -6,7 +6,7 @@ export const prerender = false
 
 import { env } from 'cloudflare:workers'
 import Base from '../layouts/Base.astro'
-import { Sheet } from '../components/sheet/Sheet'
+import { SheetIsland } from '../components/sheet/SheetIsland'
 import Unclaimed from '../components/Unclaimed.astro'
 import { findProfileWithQuestsByHandle } from '../lib/db/profile'
 import { findAliasTarget } from '../lib/db/account'
@@ -165,7 +165,7 @@ const oembedHref = profile
           in it randomises before mount. Not client:idle either: the banner
           canvas is the first thing on the page and only animates after mount,
           so deferring hydration would leave the hero blank on a busy thread. */}
-      <Sheet
+      <SheetIsland
         profile={profile}
         quests={quests}
         badges={badges}

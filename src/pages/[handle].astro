@@ -14,6 +14,7 @@ import { listBadgesByProfileId } from '../lib/db/badge'
 import { listEndorsementsForTarget } from '../lib/db/endorsement'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
 import { ledgerAuraByProfile } from '../lib/db/auraLedger'
+import { resolveSnsName } from '../lib/wallet/sns'
 import { findSimilarProfiles } from '../lib/db/discovery'
 import DiscoveryList from '../components/discovery/DiscoveryList.astro'
 import { baseAuraFromAccounts } from '../lib/aura/score'
@@ -97,15 +98,19 @@ if (profile) {
 //                 `score` column is never read)
 //   ledger     -> the vouch sum, which may be negative
 // The ledger rows themselves are the history chart, newest first.
-const [badges, linkedAccounts, ledgerAura, ledgerHistory, endorsements] = profile
+// The SNS lookup is bounded and cached (see lib/wallet/sns.ts) and runs beside
+// the D1 reads rather than after them, so a slow proxy cannot serialise onto
+// the sheet's own queries. A null answer simply omits the chip.
+const [badges, linkedAccounts, ledgerAura, ledgerHistory, endorsements, snsName] = profile
   ? await Promise.all([
       listBadgesByProfileId(env.DB, profile.id),
       listLinkedAccountsByProfileId(env.DB, profile.id),
       ledgerAuraByProfile(env.DB, profile.id),
       listLedger(env.DB, profile.id, 60),
       listEndorsementsForTarget(env.DB, profile.id),
+      profile.ownerId ? resolveSnsName(profile.ownerId) : Promise.resolve(null),
     ])
-  : [[], [], new Map<string, number>(), [], []]
+  : [[], [], new Map<string, number>(), [], [], null]
 
 const baseAura = baseAuraFromAccounts(linkedAccounts)
 const vouchAura = profile ? (ledgerAura.get(profile.id) ?? 0) : 0
@@ -163,6 +168,7 @@ const oembedHref = profile
         profile={profile}
         quests={quests}
         badges={badges}
+        snsName={snsName}
         endorsements={endorsements}
         baseAura={baseAura}
         vouchAura={vouchAura}

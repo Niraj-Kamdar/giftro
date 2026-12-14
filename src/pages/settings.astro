@@ -13,6 +13,7 @@ import { readSession, sessionConfigFromEnv, verifySession } from '../lib/auth/se
 import { findProfileByOwnerId } from '../lib/db/profile'
 import { listQuestsByProfileId } from '../lib/db/quest'
 import { findAccountEmail } from '../lib/onboarding/account'
+import { resolveSnsName } from '../lib/wallet/sns'
 
 const config = sessionConfigFromEnv(env)
 const token = readSession(Astro.request)
@@ -27,9 +28,12 @@ if (!profile) return Astro.redirect('/new', 302)
 // keep a copy of it.
 Astro.response.headers.set('cache-control', 'no-store')
 
-const [quests, email] = await Promise.all([
+// The SNS name is a nicety: bounded, cached and null on any failure, so it
+// never holds the page open longer than the timeout in lib/wallet/sns.ts.
+const [quests, email, snsName] = await Promise.all([
   listQuestsByProfileId(env.DB, profile.id),
   findAccountEmail(env.DB, profile.id),
+  resolveSnsName(session.address),
 ])
 ---
 
@@ -40,6 +44,7 @@ const [quests, email] = await Promise.all([
   <Settings
     profile={profile}
     address={session.address}
+    snsName={snsName}
     initialEmail={email}
     questCount={quests.length}
     client:only="react"

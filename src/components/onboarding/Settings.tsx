@@ -79,11 +79,14 @@ function auraErrorText(error: AuraRefreshError): string {
 export function Settings({
   profile,
   address,
+  snsName = null,
   initialEmail,
   questCount,
 }: {
   profile: Profile
   address: string
+  /** The signing wallet's SNS name, resolved server-side; null when it has none. */
+  snsName?: string | null
   initialEmail: string | null
   questCount: number
 }) {
@@ -377,6 +380,11 @@ export function Settings({
                   <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/55" />
                 )}
               </button>
+              {snsName && (
+                <p className="mt-1.5 flex items-center gap-1.5 font-data text-[10px] text-aqua-500">
+                  <span className="text-white/45">SNS</span> {snsName}
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap items-center gap-4">
                 <button
                   type="button"

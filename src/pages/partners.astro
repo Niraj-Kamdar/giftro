@@ -1,0 +1,113 @@
+---
+// F-112: the community partner programme.
+//
+// Static page plus one island for the application. The promises are only the
+// ones the product already keeps -- an org profile, badge issuance, events,
+// webhooks -- and the page says plainly what is not for sale, because a
+// partner page that invents pricing or guarantees is worse than none.
+import Base from '../layouts/Base.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import { PartnerForm } from '../components/partners/PartnerForm'
+---
+
+<Base
+  title="Partner programme — Giftro"
+  description="For communities that want to issue badges, run events and give their members a sheet worth sharing."
+  canonical="/partners"
+>
+  <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
+    <div class="pointer-events-none fixed inset-0 z-0">
+      <div class="deco-grid absolute inset-0"></div>
+      <div class="deco-scan absolute inset-0 opacity-40"></div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(0,245,212,0.10),transparent_60%)]"
+      >
+      </div>
+      <div
+        class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,#04040a_92%)]"
+      >
+      </div>
+    </div>
+
+    <SiteHeader />
+
+    <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-20">
+      <span
+        class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500"
+      >
+        PARTNER PROGRAMME
+      </span>
+      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-5xl">
+        YOUR COMMUNITY, PROVEN
+      </h1>
+      <p class="mt-3 max-w-xl text-[15px] leading-relaxed text-white/60">
+        Giftro is where people carry what communities issue them. If you run a
+        community, an event or a team, partner with us and the badges you give
+        out land on a sheet their holders actually share.
+      </p>
+
+      <div class="mt-10 grid gap-3 sm:grid-cols-2">
+        <div class="slab cut-sm p-4">
+          <p class="font-display text-[10px] tracking-[0.18em] text-aqua-500">
+            WHAT YOU GET TODAY
+          </p>
+          <ul class="mt-2 space-y-1.5 text-[13px] leading-relaxed text-white/60">
+            <li>An org profile at giftro.fun/&lt;handle&gt;, on the same sheet as everybody else.</li>
+            <li>Badge templates for membership, attendance and awards, issued one at a time or in a CSV batch.</li>
+            <li>An org console with members, roles, an audit log and analytics.</li>
+            <li>Event pages with QR check-in and claim codes.</li>
+            <li>Webhooks and an org API, so issuance can come from your own systems.</li>
+          </ul>
+        </div>
+
+        <div class="slab cut-sm p-4">
+          <p class="font-display text-[10px] tracking-[0.18em] text-lavender-500">
+            WHAT THIS IS NOT
+          </p>
+          <ul class="mt-2 space-y-1.5 text-[13px] leading-relaxed text-white/60">
+            <li>No pricing page, because nothing is charged today. If a paid plan ever exists, partners hear before it applies to them.</li>
+            <li>No guaranteed placement, ranking or Aura. Those are derived, never sold.</li>
+            <li>No automatic verification. The verified mark is a manual review of a real org, not a purchase.</li>
+            <li>No automatic email. A person reads every application and replies to your contact.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="mt-4 slab cut-sm p-4">
+        <p class="font-display text-[10px] tracking-[0.18em] text-sky-500">HOW IT GOES</p>
+        <ol class="mt-2 grid gap-2 text-[13px] leading-relaxed text-white/60 sm:grid-cols-3">
+          <li>
+            <span class="font-data text-[10px] text-white/45">01</span> You apply with
+            a contact that actually reaches you.
+          </li>
+          <li>
+            <span class="font-data text-[10px] text-white/45">02</span> We reply and
+            sort out the org handle and who administers it.
+          </li>
+          <li>
+            <span class="font-data text-[10px] text-white/45">03</span> You issue the
+            first badge to a real person and see it on their sheet.
+          </li>
+        </ol>
+      </div>
+
+      <section class="mt-12">
+        <h2 class="font-display text-xl font-bold tracking-tight">APPLY</h2>
+        <p class="mt-2 mb-5 max-w-xl text-[14px] leading-relaxed text-white/55">
+          Tell us who you are and what you would issue. One application per
+          community; a duplicate is a conversation, not a second row worth
+          creating.
+        </p>
+        <PartnerForm client:visible />
+      </section>
+
+      <p class="mt-10 font-data text-[11px] leading-relaxed text-white/55">
+        Already have a handle? The org console lives at
+        <a href="/app" class="ml-1 text-white/70 underline decoration-white/25 transition hover:text-white">
+          /app
+        </a>
+        once your org is approved.
+      </p>
+    </main>
+  </div>
+</Base>

@@ -85,7 +85,13 @@ describe('hashing and verification', () => {
 
 describe('scopes', () => {
   it('knows exactly the read scopes v1 uses', () => {
-    expect(API_SCOPES).toEqual(['profiles:read', 'badges:read', 'orgs:read', 'search:read'])
+    expect(API_SCOPES).toEqual([
+      'profiles:read',
+      'badges:read',
+      'orgs:read',
+      'search:read',
+      'badges:issue',
+    ])
     expect(isApiScope('profiles:read')).toBe(true)
     expect(isApiScope('profiles:write')).toBe(false)
     expect(isApiScope('admin')).toBe(false)

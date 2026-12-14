@@ -13,7 +13,9 @@ import {
   TrendingUp,
   Zap,
   Icon,
+  MarkIcon,
 } from '../icons'
+import { MARKS } from '../../lib/comms'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import type { QuestStatus, QuestType } from '../../lib/validation/quest'
@@ -76,10 +78,13 @@ export function IdentityBlock({
   profile,
   progression,
   url,
+  snsName = null,
 }: {
   profile: Profile
   progression: Progression
   url: string
+  /** The owner wallet's SNS name, resolved server-side; omitted when none. */
+  snsName?: string | null
 }) {
   const joined = formatMonth(profile.joinedOn)
   // The portrait is the one appearance field a panel owns: theme and layout
@@ -111,6 +116,14 @@ export function IdentityBlock({
         <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {profile.title && <Chip accent="aqua">{profile.title}</Chip>}
+            {snsName && (
+              <Chip accent="aqua">
+                <span className="flex items-center gap-1.5">
+                  <MarkIcon mark={MARKS.SolMark} className="h-3 w-3" />
+                  {snsName}
+                </span>
+              </Chip>
+            )}
             <Chip accent="lavender">LVL {progression.level}</Chip>
             {joined && <Chip>SINCE {joined}</Chip>}
             {availabilityLabel(profile.availability) && (

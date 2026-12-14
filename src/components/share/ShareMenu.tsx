@@ -1,5 +1,7 @@
-// One share affordance for every surface: copy the link, post it to X, copy a
-// Discord-ready line, or hand it to the OS share sheet when there is one.
+// One share affordance for every surface: copy the link, post it to X or
+// Telegram, copy a Discord-ready line, or hand it to the OS share sheet when
+// there is one. Discord has no share intent, which is why its entry copies
+// text rather than opening a URL.
 //
 // Dependency-free on purpose. A share menu is four links and a clipboard call;
 // pulling a popover library in for it would be more code in the bundle than in
@@ -13,7 +15,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, Copy, MarkIcon, Share2 } from '../icons'
 import { MARKS } from '../../lib/comms'
-import { absoluteUrl, discordSnippet, embedSnippet, xIntentUrl } from '../../lib/share'
+import {
+  absoluteUrl,
+  discordSnippet,
+  embedSnippet,
+  telegramIntentUrl,
+  xIntentUrl,
+} from '../../lib/share'
 import { isEditableTarget, hasOpenModal } from '../../lib/shortcuts'
 
 type CopyKind = 'link' | 'discord' | 'embed'
@@ -212,6 +220,18 @@ export function ShareMenu({
             onClick={() => setOpen(false)}
           >
             <MarkIcon mark={MARKS.XMark} className="h-3.5 w-3.5 shrink-0" /> SHARE ON X
+          </a>
+
+          <a
+            role="menuitem"
+            href={telegramIntentUrl(url, title)}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={ITEM}
+            onClick={() => setOpen(false)}
+          >
+            <MarkIcon mark={MARKS.TelegramMark} className="h-3.5 w-3.5 shrink-0" /> SHARE ON
+            TELEGRAM
           </a>
 
           <button

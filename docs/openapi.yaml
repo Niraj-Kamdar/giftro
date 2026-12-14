@@ -33,6 +33,8 @@ tags:
     description: Soulbound mint quoting and recording.
   - name: Orgs
     description: Organisation handle requests.
+  - name: Partners
+    description: The public partner programme application.
   - name: Account
     description: The signed-in wallet's own settings.
   - name: Analytics
@@ -41,7 +43,8 @@ tags:
     description: Public documents generated from a profile.
   - name: Public API v1
     description: |
-      The versioned, API-key-authenticated read surface under `/api/v1`.
+      The versioned, API-key-authenticated surface under `/api/v1`: reads for
+      the directory, and org badge issuance for a key holding `badges:issue`.
       Every operation here needs `Authorization: Bearer gft_<prefix>_<secret>`
       and a scope, and is metered per key.
   - name: Developer
@@ -558,6 +561,41 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /api/partner-request:
+    post:
+      tags: [Partners]
+      summary: Apply to the partner programme
+      description: |
+        Public and anonymous: no wallet is needed to ask to work with us. The
+        application is stored for an admin to read; nothing is created
+        automatically and no email is sent. Rate-limited per client.
+      operationId: createPartnerRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartnerRequestCreate'
+      responses:
+        '201':
+          description: The stored application's id.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /api/account/email:
     patch:
       tags: [Account]
@@ -965,6 +1003,59 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/orgs/{handle}/badges:
+    parameters:
+      - $ref: '#/components/parameters/handle'
+    post:
+      tags: [Public API v1]
+      summary: Issue a badge as the org
+      description: |
+        Requires the `badges:issue` scope. The key must belong to the org, to
+        the wallet that owns it, or to an invited org member whose role is not
+        `VIEWER`. Validation and side effects are the console's: the template
+        must be the org's own, a handle recipient must exist, a bare wallet waits
+        as `PENDING` with a claim code, the recipient's `rev` is bumped and the
+        existing `badge.issued` webhook event is enqueued.
+      operationId: v1IssueOrgBadge
+      security:
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgeIssueRequest'
+      responses:
+        '201':
+          description: |
+            The issued badge. `claimCode` is non-null only for a `PENDING`
+            issuance -- deliver it to the recipient privately, never in public.
+          headers:
+            location:
+              schema:
+                type: string
+              description: The public badge detail path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedBadge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -2219,6 +2310,88 @@ components:
         note:
           type: [string, 'null']
         mintAddress:
+          type: [string, 'null']
+        issuedAt:
+          type: string
+        claimedAt:
+          type: [string, 'null']
+        revokedAt:
+          type: [string, 'null']
+
+    PartnerRequestCreate:
+      type: object
+      required: [name, contact, about]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          description: The community or organisation.
+        contact:
+          type: string
+          maxLength: 200
+          description: An email, a handle, or both -- whatever reaches you.
+        link:
+          type: [string, 'null']
+          maxLength: 300
+          description: An optional absolute http(s) URL.
+        about:
+          type: string
+          maxLength: 1000
+          description: Who the community is and what it would issue.
+
+    BadgeIssueRequest:
+      type: object
+      required: [templateId, recipient]
+      properties:
+        templateId:
+          type: string
+          description: A template belonging to the org in the path.
+        recipient:
+          type: string
+          maxLength: 64
+          description: |
+            A handle, `@handle`, a base58 wallet, or `wallet:` / `handle:` to
+            force which one a value that could be either means.
+        note:
+          type: [string, 'null']
+          maxLength: 280
+          description: Private to the issuer; never on the public sheet.
+
+    IssuedBadge:
+      type: object
+      description: |
+        The console's Badge record. `claimCode` is present only while a
+        `PENDING` issuance waits for its wallet to claim it.
+      required:
+        - id
+        - templateId
+        - issuerProfileId
+        - recipientProfileId
+        - recipientWallet
+        - status
+        - claimCode
+        - note
+        - issuedAt
+        - claimedAt
+        - revokedAt
+      properties:
+        id:
+          type: string
+        templateId:
+          type: string
+        issuerProfileId:
+          type: string
+        recipientProfileId:
+          type: [string, 'null']
+        recipientWallet:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [PENDING, CLAIMED, REVOKED]
+        claimCode:
+          type: [string, 'null']
+          description: The one-time claim code for a pending badge. Treat as sensitive.
+        note:
           type: [string, 'null']
         issuedAt:
           type: string

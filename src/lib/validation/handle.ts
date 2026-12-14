@@ -48,6 +48,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'blog', 'about', 'terms', 'privacy', 'security', 'legal', 'contact',
   'static', 'assets', 'public', '_astro', 'favicon', 'og', 'robots',
   'sitemap', 'cdn', 'img', 'images', 'methodology',
+  // /partners is the public partner programme page (F-112).
+  'partners',
 ])
 
 export type HandleRejection =

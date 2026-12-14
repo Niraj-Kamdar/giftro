@@ -33,6 +33,7 @@ export function Sheet({
   profile: served,
   quests,
   badges = [],
+  snsName = null,
   endorsements = [],
   baseAura = 0,
   vouchAura = 0,
@@ -45,6 +46,8 @@ export function Sheet({
   quests: Quest[]
   /** Issued claims, already filtered to claimed and unrevoked. */
   badges?: BadgeOnSheet[]
+  /** The owner wallet's SNS name, resolved server-side; null when it has none. */
+  snsName?: string | null
   /** Other people's written endorsements, visible ones only. */
   endorsements?: EndorsementOnSheet[]
   /**
@@ -124,7 +127,14 @@ export function Sheet({
   // is the whole of a layout variant: no panel has a second version, so a
   // theme or layout can never drift from what the standard sheet shows.
   const panels: Record<SheetPanel, ReactNode> = {
-    identity: <IdentityBlock profile={profile} progression={progression} url={url} />,
+    identity: (
+      <IdentityBlock
+        profile={profile}
+        progression={progression}
+        url={url}
+        snsName={snsName}
+      />
+    ),
     banner: (
       <BannerPanel
         config={banner}

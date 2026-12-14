@@ -70,6 +70,8 @@ export const RATE_LIMIT_POLICIES = {
   'recovery:verify': { limit: 10, windowSeconds: 60 },
   /** Anonymous free-text writes: enough for a real note, not for a script. */
   feedback: { limit: 5, windowSeconds: 60 },
+  /** A partner application is a considered write, not a retry loop. */
+  'partner:apply': { limit: 3, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitPolicy>
 
 export type RateLimitBucket = keyof typeof RATE_LIMIT_POLICIES
@@ -121,6 +123,7 @@ export function rateLimitBucketFor(request: Request): RateLimitBucket | null {
   if (/^\/api\/event\/[^/]+\/checkin$/.test(path) && method === 'POST') return 'event:checkin'
   if (path === '/api/recovery/request' && method === 'POST') return 'recovery:request'
   if (path === '/api/recovery/verify' && method === 'POST') return 'recovery:verify'
+  if (path === '/api/partner-request' && method === 'POST') return 'partner:apply'
   if (path.startsWith('/api/og/') && method === 'GET') return 'og'
 
   return null

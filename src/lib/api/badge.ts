@@ -15,6 +15,7 @@
  */
 
 import { requireProfileOwner, resolveAuthenticatedWallet } from '../auth/ownership'
+import { requireApiKey, type ApiKeyAuthOptions } from '../auth/apiKey'
 import type { SessionConfig } from '../auth/session'
 import { findProfileByHandle, findProfileById, findProfileByOwnerId } from '../db/profile'
 import type { Profile } from '../db/profile'
@@ -209,13 +210,21 @@ async function uniqueClaimCode(db: D1Database): Promise<string> {
   throw new Error('could not generate a unique claim code')
 }
 
-async function issueOne(
+/**
+ * The one issuance path. The console, the batch and the org API all call this;
+ * none of them re-implements template ownership, recipient resolution, the
+ * claim code or the webhook enqueue.
+ *
+ * `actorWallet` is the wallet behind the request when there is one, and null
+ * for a machine credential (an API key) with no wallet attached.
+ */
+export async function issueBadgeForOrg(
   db: D1Database,
   issuer: Profile,
   templateId: string,
   recipient: BadgeRecipient,
   note: string | null,
-  actorWallet: string,
+  actorWallet: string | null,
 ): Promise<IssueOutcome> {
   const template = await findBadgeTemplateById(db, templateId)
   if (!template || template.issuerProfileId !== issuer.id) {
@@ -382,7 +391,7 @@ export async function handleIssueBadge(
   const parsed = parseBadgeIssue(body.body)
   if (!parsed.ok) return invalidBody(parsed.errors)
 
-  const outcome = await issueOne(
+  const outcome = await issueBadgeForOrg(
     db,
     access.profile,
     parsed.value.templateId,
@@ -394,6 +403,92 @@ export async function handleIssueBadge(
 
   await drainWebhookOutbox(db, delivery)
   return json(outcome.badge, 201, { location: `/api/badge/${outcome.badge.id}` })
+}
+
+/* ── The org API (F-067) ───────────────────────────────────────────────── */
+
+/**
+ * Which org role an API key's profile holds, in the same order the console
+ * checks: the org itself (or the wallet that owns it) is OWNER, an invited
+ * member gets their stored role, and everybody else gets null.
+ *
+ * This is the key-auth mirror of `requireOrgAccessForProfile`, not a second
+ * policy: VIEWER is still refused for issuance and every write still resolves
+ * through the org's own row.
+ */
+async function apiKeyOrgRole(
+  db: D1Database,
+  org: Profile,
+  keyProfile: Profile,
+): Promise<OrgRole | null> {
+  if (keyProfile.id === org.id) return 'OWNER'
+  if (keyProfile.ownerId && keyProfile.ownerId === org.ownerId) return 'OWNER'
+  if (!keyProfile.ownerId) return null
+
+  const member = await findOrgMember(db, org.id, keyProfile.ownerId)
+  return member?.role ?? null
+}
+
+/**
+ * `POST /api/v1/orgs/{handle}/badges` -- issue one badge with an API key.
+ *
+ * The same validation, the same `issueBadgeForOrg` and the same webhook event
+ * as the console; what differs is only the credential. A key proves which
+ * profile it belongs to, so the org check is: that profile is the org, owns
+ * it, or is an invited member with an issuing role. The per-key rate limit is
+ * the one every v1 call shares (F-122).
+ *
+ * The returned badge carries its claim code for a PENDING issuance -- the
+ * issuer has to deliver it to the recipient, so it is part of the answer, but
+ * it is the one field here that should not be pasted in public.
+ */
+export async function handleV1IssueBadge(
+  db: D1Database,
+  handle: string,
+  request: Request,
+  options: ApiKeyAuthOptions = {},
+  delivery?: WebhookDeliveryOptions,
+): Promise<Response> {
+  const auth = await requireApiKey(db, request, 'badges:issue', options)
+  if (!auth.ok) return auth.response
+
+  const org = await findProfileByHandle(db, normalizeHandle(handle))
+  if (!org || org.kind !== 'ORG') return notFound('org')
+
+  const role = await apiKeyOrgRole(db, org, auth.auth.profile)
+  if (!role) {
+    return apiError(403, 'FORBIDDEN', 'That API key does not belong to this org.')
+  }
+  if (role === 'VIEWER') {
+    return apiError(403, 'FORBIDDEN', 'Viewers cannot issue badges.')
+  }
+
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.response
+
+  const parsed = parseBadgeIssue(body.body)
+  if (!parsed.ok) return invalidBody(parsed.errors)
+
+  const outcome = await issueBadgeForOrg(
+    db,
+    org,
+    parsed.value.templateId,
+    parsed.value.recipient,
+    parsed.value.note,
+    auth.auth.profile.ownerId,
+  )
+  if (!outcome.ok) return outcomeError(outcome)
+
+  // After the write, like the console: a slow subscriber never delays the
+  // issuance, and a delivery failure never undoes one.
+  await drainWebhookOutbox(db, delivery)
+
+  const response = json(outcome.badge, 201, { location: `/api/badge/${outcome.badge.id}` })
+  // The same books as the read handlers in apiKeyV1: this request spent one
+  // unit of the key's window, so the answer says what is left.
+  response.headers.set('x-ratelimit-limit', String(auth.auth.limit))
+  response.headers.set('x-ratelimit-remaining', String(auth.auth.remaining))
+  return response
 }
 
 export type BatchFailure = { line: number | null; code: string; message: string }
@@ -429,7 +524,7 @@ export async function handleBatchIssueBadges(
   }))
 
   for (const row of parsed.value.rows) {
-    const outcome = await issueOne(
+    const outcome = await issueBadgeForOrg(
       db,
       access.profile,
       parsed.value.templateId,

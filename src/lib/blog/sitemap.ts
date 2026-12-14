@@ -31,6 +31,7 @@ export function buildSitemapUrls(
     `  <url><loc>${base}/changelog</loc></url>`,
     `  <url><loc>${base}/supporters</loc></url>`,
     `  <url><loc>${base}/waitlist</loc></url>`,
+    `  <url><loc>${base}/partners</loc></url>`,
     `  <url><loc>${base}/status</loc></url>`,
     ...posts.map(
       (post) =>

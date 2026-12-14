@@ -18,14 +18,43 @@ export function xIntentUrl(url: string, text?: string): string {
 }
 
 /**
+ * Telegram's web share intent. Same two fields as X, so the same encoding
+ * rules apply: URLSearchParams percent-encodes the URL and the text rather than
+ * handing a raw `&` or `#` to the platform.
+ */
+export function telegramIntentUrl(url: string, text?: string): string {
+  const params = new URLSearchParams({ url: absoluteUrl(url) })
+  if (text?.trim()) params.set('text', text.trim())
+  return `https://t.me/share/url?${params.toString()}`
+}
+
+/**
  * The Discord-friendly form. Discord renders markdown in a message, so the
  * title is bolded and the link sits on its own line where its unfurl can
  * attach; pasting a bare URL loses the name of the thing being shared.
+ *
+ * There is no Discord web intent for a user to share into -- the platform's
+ * own "share" is copy-and-paste -- so this is the Discord half of the menu: the
+ * text a person pastes, not a URL that pretends to do it for them.
  */
 export function discordSnippet(title: string, url: string): string {
   const link = absoluteUrl(url)
   const name = title.trim()
   return name ? `**${name}**\n${link}` : link
+}
+
+/**
+ * The unfurl image for a sheet. This is the existing dynamic OG route, not a
+ * second card renderer: `/api/og/:handle.png` is what every platform fetches
+ * when a sheet URL is pasted, so the share menu and the sheet's meta tag must
+ * name the same path.
+ */
+export function ogImagePath(handle: string): string {
+  return `/api/og/${encodeURIComponent(handle)}.png`
+}
+
+export function ogImageUrl(handle: string, origin = 'https://giftro.fun'): string {
+  return new URL(ogImagePath(handle), origin).href
 }
 
 /**

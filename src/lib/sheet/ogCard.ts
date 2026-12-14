@@ -7,8 +7,10 @@
 // card's colour and font constants so the share image matches the sheet's
 // visual language rather than inventing a new one.
 
+import type { BadgeOnSheet } from '../db/badge'
 import type { Quest } from '../db/quest'
 import type { Profile } from '../db/profile'
+import { type BadgeKind } from '../validation/badge'
 import { deriveProgression, avatarSeed, pinnedComms, profileUrl } from './view'
 import { ART_GRID, glyphArt } from './art'
 
@@ -20,6 +22,46 @@ const AQUA = '#00f5d4'
 const SKY = '#00bbf9'
 const LAVENDER = '#9b5de5'
 const PINK = '#f15bb5'
+const BANANA = '#fee440'
+
+/** Same kind→colour language as the sheet's badge wall. */
+const BADGE_TONE: Record<BadgeKind, string> = {
+  AWARD: BANANA,
+  MEMBERSHIP: SKY,
+  ATTENDANCE: AQUA,
+}
+
+/**
+ * A card is a share image, not the sheet: it gets a summary, never the wall.
+ * Three kinds is the whole taxonomy today, so the cap is about a future kind
+ * not turning the strip into a second paragraph -- and it makes the element
+ * count a constant no matter how many badges a profile holds.
+ */
+export const OG_MAX_BADGE_KINDS = 3
+
+export type BadgeSummary = {
+  total: number
+  kinds: { kind: BadgeKind; count: number }[]
+}
+
+/**
+ * Counts by kind, ordered by what a kind is worth (award, membership,
+ * attendance) so the most meaningful claim is the one that survives the cap.
+ * Pure and bounded: this is the whole of what the OG card may say about badges.
+ */
+export function summarizeBadges(badges: readonly { kind: BadgeKind }[]): BadgeSummary {
+  const counts = new Map<BadgeKind, number>()
+  for (const badge of badges) counts.set(badge.kind, (counts.get(badge.kind) ?? 0) + 1)
+
+  const order: readonly BadgeKind[] = ['AWARD', 'MEMBERSHIP', 'ATTENDANCE']
+  return {
+    total: badges.length,
+    kinds: order
+      .filter((kind) => counts.has(kind))
+      .slice(0, OG_MAX_BADGE_KINDS)
+      .map((kind) => ({ kind, count: counts.get(kind)! })),
+  }
+}
 
 const DISPLAY = 'Chakra Petch'
 const DATA = 'JetBrains Mono'
@@ -73,11 +115,72 @@ function backgroundShapes(seed: number): OgElement[] {
   )
 }
 
+/**
+ * The badge strip, or null when there is nothing to show. Every child is
+ * fixed: one label plus at most three chips of two elements each, so a profile
+ * with a hundred badges costs exactly what one with one costs.
+ */
+function badgeStrip(badges: readonly BadgeOnSheet[]): OgElement | null {
+  const summary = summarizeBadges(badges)
+  if (summary.total === 0) return null
+
+  return el(
+    'div',
+    {
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 18,
+        marginBottom: 22,
+        fontSize: 16,
+        color: 'rgba(255,255,255,0.45)',
+      },
+    },
+    [
+      el(
+        'div',
+        { style: { display: 'flex' } },
+        `${summary.total} BADGE${summary.total === 1 ? '' : 'S'}`,
+      ),
+      ...summary.kinds.map(({ kind, count }) =>
+        el(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              fontSize: 16,
+              color: BADGE_TONE[kind],
+            },
+          },
+          [
+            el('div', {
+              style: {
+                width: 9,
+                height: 9,
+                borderRadius: 2,
+                background: BADGE_TONE[kind],
+              },
+            }),
+            el('div', { style: { display: 'flex' } }, `${count} ${kind}`),
+          ],
+        ),
+      ),
+    ],
+  )
+}
+
 /** Assembles the satori element tree for `handle`'s share image. */
-export function ogCard(profile: Profile, quests: readonly Quest[]): OgElement {
+export function ogCard(
+  profile: Profile,
+  quests: readonly Quest[],
+  badges: readonly BadgeOnSheet[] = [],
+): OgElement {
   const progression = deriveProgression(quests)
   const comms = pinnedComms(profile.comms)
   const seed = avatarSeed(profile)
+  const badgeLine = badgeStrip(badges)
 
   return el(
     'div',
@@ -179,6 +282,7 @@ export function ogCard(profile: Profile, quests: readonly Quest[]): OgElement {
                 : null,
             ],
           ),
+          badgeLine,
           el(
             'div',
             {

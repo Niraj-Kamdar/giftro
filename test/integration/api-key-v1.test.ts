@@ -19,7 +19,13 @@ import {
   handleV1Search,
 } from '../../src/lib/api/apiKeyV1'
 import { handleCreateProfile } from '../../src/lib/api/profile'
-import { handleCreateBadgeTemplate, handleIssueBadge } from '../../src/lib/api/badge'
+import {
+  handleCreateBadgeTemplate,
+  handleIssueBadge,
+  handleV1IssueBadge,
+} from '../../src/lib/api/badge'
+import { insertOrgMember } from '../../src/lib/db/badge'
+import { createWebhook, listWebhookDeliveries } from '../../src/lib/webhook/store'
 import {
   API_RATE_LIMITS,
   apiRateLimitKey,
@@ -322,5 +328,146 @@ describe('v1 reads', () => {
     const body = await expectStatus<Record<string, unknown>>(detail, 200)
     expect(JSON.stringify(body)).not.toContain(badge.claimCode)
     expect(body).not.toHaveProperty('claimCode')
+  })
+})
+
+describe('org badge issuance by API key (F-067)', () => {
+  const createTemplate = async () =>
+    expectStatus<BadgeTemplate>(
+      await handleCreateBadgeTemplate(
+        db(),
+        'superteam-th',
+        post({ kind: 'MEMBERSHIP', name: 'CORE' }, await headersFor(ORG_WALLET)),
+        session.config,
+      ),
+      201,
+    )
+
+  const issueWithKey = (
+    key: string,
+    body: unknown,
+    handle = 'superteam-th',
+  ): Promise<Response> =>
+    handleV1IssueBadge(
+      db(),
+      handle,
+      post(body, { authorization: `Bearer ${key}` }),
+      {},
+      // The outbox drains inline in tests; answer its POST locally rather than
+      // letting workerd try the network.
+      { fetchImpl: async () => new Response('ok') },
+    )
+
+  it('issues to a handle, bumps rev and emits badge.issued without the claim code', async () => {
+    const org = await db()
+      .prepare("SELECT id FROM profile WHERE handle = 'superteam-th'")
+      .first<{ id: string }>()
+    const webhook = await createWebhook(db(), {
+      profileId: org!.id,
+      url: 'https://example.com/hook',
+      secret: 'whsec_test',
+      events: ['badge.issued'],
+    })
+
+    const template = await createTemplate()
+    const { key } = await createKey({ name: 'issuer', scopes: ['badges:issue'] }, ORG_WALLET)
+    const before = await db()
+      .prepare("SELECT rev FROM profile WHERE handle = 'niraj'")
+      .first<{ rev: number }>()
+
+    const response = await issueWithKey(key, { templateId: template.id, recipient: 'niraj' })
+    const badge = await expectStatus<Badge>(response, 201)
+    expect(badge).toMatchObject({ status: 'CLAIMED', recipientWallet: USER_WALLET })
+    expect(response.headers.get('x-ratelimit-limit')).toBeTruthy()
+
+    const after = await db()
+      .prepare("SELECT rev FROM profile WHERE handle = 'niraj'")
+      .first<{ rev: number }>()
+    expect(after!.rev).toBe(before!.rev + 1)
+
+    const [delivery] = await listWebhookDeliveries(db(), webhook.id)
+    expect(delivery.event).toBe('badge.issued')
+    expect(delivery.payload).not.toContain('claimCode')
+    expect(delivery.payload).toContain(badge.id)
+  })
+
+  it('returns the claim code to the issuer for a pending wallet', async () => {
+    const template = await createTemplate()
+    const { key } = await createKey({ name: 'issuer', scopes: ['badges:issue'] }, ORG_WALLET)
+
+    const badge = await expectStatus<Badge>(
+      await issueWithKey(key, { templateId: template.id, recipient: STRANGER_WALLET }),
+      201,
+    )
+    expect(badge.status).toBe('PENDING')
+    expect(badge.claimCode).toBeTruthy()
+  })
+
+  it('refuses a key without the issue scope', async () => {
+    const template = await createTemplate()
+    const { key } = await createKey({ name: 'reader' }, ORG_WALLET)
+
+    const body = await expectStatus<ApiErrorBody>(
+      await issueWithKey(key, { templateId: template.id, recipient: 'niraj' }),
+      403,
+    )
+    expect(body.error.message).toContain('badges:issue')
+  })
+
+  it('refuses a key that belongs to another profile', async () => {
+    const template = await createTemplate()
+    const { key } = await createKey({ name: 'mine', scopes: ['badges:issue'] }, USER_WALLET)
+
+    await expectStatus(
+      await issueWithKey(key, { templateId: template.id, recipient: 'niraj' }),
+      403,
+    )
+  })
+
+  it('refuses a viewer member, and allows an issuer member', async () => {
+    const org = await db()
+      .prepare("SELECT id FROM profile WHERE handle = 'superteam-th'")
+      .first<{ id: string }>()
+    await createProfile('viewer', 'USER', STRANGER_WALLET)
+    await insertOrgMember(db(), org!.id, STRANGER_WALLET, 'VIEWER', ORG_WALLET)
+
+    const template = await createTemplate()
+    const { key } = await createKey({ name: 'viewer', scopes: ['badges:issue'] }, STRANGER_WALLET)
+    await expectStatus(
+      await issueWithKey(key, { templateId: template.id, recipient: 'niraj' }),
+      403,
+    )
+
+    await db()
+      .prepare('UPDATE org_member SET role = ? WHERE org_profile_id = ? AND wallet = ?')
+      .bind('ISSUER', org!.id, STRANGER_WALLET)
+      .run()
+    await expectStatus(
+      await issueWithKey(key, { templateId: template.id, recipient: 'niraj' }),
+      201,
+    )
+  })
+
+  it('answers 401 without a key, 404 for a non-org and 422 for a bad recipient', async () => {
+    const template = await createTemplate()
+    const { key } = await createKey({ name: 'issuer', scopes: ['badges:issue'] }, ORG_WALLET)
+
+    await expectStatus(
+      await handleV1IssueBadge(
+        db(),
+        'superteam-th',
+        post({ templateId: template.id, recipient: 'niraj' }),
+        {},
+      ),
+      401,
+    )
+    await expectStatus(
+      await issueWithKey(key, { templateId: template.id, recipient: 'niraj' }, 'niraj'),
+      404,
+    )
+    await expectStatus(
+      await issueWithKey(key, { templateId: template.id, recipient: '@not a handle' }),
+      422,
+    )
   })
 })

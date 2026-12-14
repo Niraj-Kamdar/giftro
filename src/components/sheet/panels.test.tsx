@@ -155,6 +155,23 @@ describe('IdentityBlock', () => {
     expect(screen.getByText('demo-dev')).toBeTruthy()
     expect(screen.getByRole('button', { name: /copy link/i })).toBeTruthy()
   })
+
+  it('shows the owner wallet SNS name only when one resolved', () => {
+    const { rerender } = render(
+      <IdentityBlock profile={profile} progression={deriveProgression([])} url="giftro.fun/demo-dev" />,
+    )
+    expect(screen.queryByText('demo-dev.sol')).toBeNull()
+
+    rerender(
+      <IdentityBlock
+        profile={profile}
+        progression={deriveProgression([])}
+        url="giftro.fun/demo-dev"
+        snsName="demo-dev.sol"
+      />,
+    )
+    expect(screen.getByText('demo-dev.sol')).toBeTruthy()
+  })
 })
 
 describe('AuraPanel', () => {

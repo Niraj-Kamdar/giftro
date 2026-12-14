@@ -9,11 +9,12 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api/client'
-import { AlertTriangle, Loader2, TrendingUp } from '../icons'
+import { AlertTriangle, TrendingUp } from '../icons'
 import { ProvisionalPanel } from './ProvisionalPanel'
 import { PurchasePanel } from './PurchasePanel'
 import { VoteForm } from './VoteForm'
 import type { VouchStateView, VoteView } from './types'
+import { SkeletonText } from '../ui/Skeleton'
 
 const date = (iso: string | null) => (iso ? iso.slice(0, 10) : '—')
 
@@ -66,9 +67,10 @@ export function VouchConsole({ profile }: { profile: { handle: string; displayNa
 
   if (!state && !error) {
     return (
-      <p className="flex items-center gap-2 font-data text-[11px] text-white/40">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
-      </p>
+      <div className="space-y-4">
+        <SkeletonText lines={2} />
+        <SkeletonText lines={3} />
+      </div>
     )
   }
 

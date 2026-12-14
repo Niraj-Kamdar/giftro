@@ -2,9 +2,27 @@
 // corners. The v1 GIF generator's inputs were soft and rounded; the knobs it
 // exposed survive in BannerForm, the chrome does not.
 
-import { useId, useState, type ReactNode } from 'react'
+import { createContext, useContext, useId, useState, type ReactNode } from 'react'
 import { cleanInput } from '../../lib/validation/text'
 import { ACCENT, type AccentName } from '../sheet/ui'
+
+/**
+ * What `Field` knows that its child control needs: the id the label points at,
+ * the id of the error text, and whether there is one. A context rather than
+ * props because the call sites already say `error={errors.title}` once, on the
+ * Field, and asking every one of them to thread the same string through the
+ * input as well is how a form ends up with a field that looks invalid and a
+ * control that screen readers still think is fine.
+ */
+type FieldContextValue = {
+  controlId: string
+  /** Only set when the label is not a real `<label for>`; controls name themselves. */
+  labelledBy: string | undefined
+  errorId: string | undefined
+  invalid: boolean
+}
+
+const FieldContext = createContext<FieldContextValue | null>(null)
 
 const INPUT_CLASS =
   'cut-sm w-full min-w-0 border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white ' +
@@ -24,17 +42,43 @@ export function Field({
   htmlFor?: string
   children: ReactNode
 }) {
+  const generated = useId()
+  const labelId = `${generated}-label`
+  const controlId = htmlFor ?? `${generated}-control`
+  const errorId = error ? `${generated}-error` : undefined
+
   return (
     <div>
       <label
+        id={labelId}
         htmlFor={htmlFor}
         className="mb-1.5 flex items-baseline gap-2 font-display text-[10px] tracking-[0.2em] text-white/55"
       >
         {label}
         {hint && <span className="font-data tracking-normal text-white/55">{hint}</span>}
       </label>
-      {children}
-      {error && <p className="mt-1 font-data text-[10px] text-pink-500">{error}</p>}
+      <FieldContext.Provider
+        value={{
+          controlId,
+          // A real <label for> already names the control; only the group-style
+          // fields (Choice) need the id handed to them.
+          labelledBy: htmlFor ? undefined : labelId,
+          errorId,
+          invalid: Boolean(error),
+        }}
+      >
+        {children}
+      </FieldContext.Provider>
+      {error && (
+        <p
+          id={errorId}
+          // Announced when it appears after a save, not only when focused.
+          role="alert"
+          className="mt-1 font-data text-[10px] text-pink-500"
+        >
+          {error}
+        </p>
+      )}
     </div>
   )
 }
@@ -48,6 +92,8 @@ export function TextInput({
   id,
   autoFocus,
   inputMode,
+  ariaLabel,
+  onBlur,
 }: {
   value: string
   onChange: (value: string) => void
@@ -57,16 +103,26 @@ export function TextInput({
   id?: string
   autoFocus?: boolean
   inputMode?: 'text' | 'numeric'
+  /** For inputs whose visible label lives outside them (a row, a table cell). */
+  ariaLabel?: string
+  onBlur?: () => void
 }) {
+  const field = useContext(FieldContext)
+
   return (
     <input
-      id={id}
+      id={id ?? field?.controlId}
       type="text"
       value={value}
       autoFocus={autoFocus}
       inputMode={inputMode}
       maxLength={maxLength}
       placeholder={placeholder}
+      aria-label={ariaLabel}
+      onBlur={onBlur}
+      aria-invalid={field?.invalid || undefined}
+      aria-describedby={field?.errorId}
+      aria-labelledby={field?.labelledBy}
       // Cleaned here rather than on submit, so a paste out of a chat client
       // cannot look one way in the box and save another — the API applies the
       // same rule and would otherwise silently disagree with what you saw.
@@ -94,13 +150,18 @@ export function TextArea({
   accent?: AccentName
   id?: string
 }) {
+  const field = useContext(FieldContext)
+
   return (
     <textarea
-      id={id}
+      id={id ?? field?.controlId}
       value={value}
       rows={rows}
       maxLength={maxLength}
       placeholder={placeholder}
+      aria-invalid={field?.invalid || undefined}
+      aria-describedby={field?.errorId}
+      aria-labelledby={field?.labelledBy}
       onChange={(event) => onChange(cleanInput(event.target.value))}
       style={{ '--accent': ACCENT[accent] } as React.CSSProperties}
       className={`${INPUT_CLASS} resize-none leading-relaxed`}
@@ -122,8 +183,12 @@ export function Choice<T extends string | number>({
   accent?: AccentName
   columns?: number
 }) {
+  const field = useContext(FieldContext)
+
   return (
     <div
+      role="group"
+      aria-labelledby={field?.labelledBy}
       className={columns ? 'grid gap-1.5' : 'flex flex-wrap gap-1.5'}
       style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
     >
@@ -134,6 +199,7 @@ export function Choice<T extends string | number>({
             key={String(option.value)}
             type="button"
             onClick={() => onChange(option.value)}
+            aria-pressed={active}
             style={
               active
                 ? ({
@@ -382,21 +448,29 @@ export function PrimaryButton({
   onClick,
   disabled,
   type = 'button',
+  href,
   className = '',
 }: {
   children: ReactNode
   onClick?: () => void
   disabled?: boolean
   type?: 'button' | 'submit'
+  /** Renders an anchor instead of a button — one interactive element, not a button inside a link. */
+  href?: string
   className?: string
 }) {
+  const classes = `cut-sm flex items-center justify-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-2.5 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35 ${className}`
+
+  if (href) {
+    return (
+      <a href={href} onClick={onClick} className={classes}>
+        {children}
+      </a>
+    )
+  }
+
   return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      className={`cut-sm flex items-center justify-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-5 py-2.5 font-display text-[11px] font-semibold tracking-[0.2em] text-black transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35 ${className}`}
-    >
+    <button type={type} onClick={onClick} disabled={disabled} className={classes}>
       {children}
     </button>
   )
@@ -406,20 +480,28 @@ export function SecondaryButton({
   children,
   onClick,
   disabled,
+  href,
   className = '',
 }: {
   children: ReactNode
   onClick?: () => void
   disabled?: boolean
+  /** Renders an anchor instead of a button — see PrimaryButton. */
+  href?: string
   className?: string
 }) {
+  const classes = `cut-sm slab flex items-center justify-center gap-2 px-4 py-2.5 font-display text-[11px] tracking-[0.2em] text-white/65 transition enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35 ${className}`
+
+  if (href) {
+    return (
+      <a href={href} onClick={onClick} className={classes}>
+        {children}
+      </a>
+    )
+  }
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`cut-sm slab flex items-center justify-center gap-2 px-4 py-2.5 font-display text-[11px] tracking-[0.2em] text-white/65 transition enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35 ${className}`}
-    >
+    <button type="button" onClick={onClick} disabled={disabled} className={classes}>
       {children}
     </button>
   )

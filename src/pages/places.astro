@@ -49,7 +49,7 @@ const pageHref = (target: number) => {
   title={city ? `People in ${cityLabel} — Giftro` : 'Places — Giftro'}
   description={city
     ? `Solana builders in ${cityLabel}, on Giftro.`
-    : 'Find Solana builders by city or region, from the locations on their sheets.'}
+    : 'Find Solana builders by city or region, from the locations on their giftros.'}
   canonical={city ? `/places?city=${encodeURIComponent(city)}` : '/places'}
 >
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -89,7 +89,7 @@ const pageHref = (target: number) => {
       </h1>
       <p class="mt-2 max-w-xl text-[14px] leading-relaxed text-white/55">
         {city
-          ? 'Everyone who put this place on their sheet. Locations are what people typed, so nearby spellings may be separate entries.'
+          ? 'Everyone who put this place on their giftro. Locations are what people typed, so nearby spellings may be separate entries.'
           : 'Where the people on Giftro say they are. Open a place to see who is there.'}
       </p>
 
@@ -170,7 +170,7 @@ const pageHref = (target: number) => {
                 back to the first page
               </a>
             ) : (
-              'Add a location on your sheet and you show up here.'
+              'Add a location on your giftro and you show up here.'
             )}
           </p>
         </div>

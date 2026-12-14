@@ -1,0 +1,74 @@
+---
+// The shared frame for 404 and 500 (X-137).
+//
+// Both pages are a dead end by definition, so the only real content is the way
+// out: a short, honest explanation and a ranked list of next actions. The
+// primary one differs per page (search for 404, retry for 500) because the two
+// failures are different questions.
+//
+// The decoration is `aria-hidden`: it is atmosphere, and a screen reader should
+// hear the heading and the actions, not the grid.
+import { Wordmark } from '../Wordmark'
+
+export type StatusAction = {
+  href: string
+  label: string
+  /** Exactly one per page: the gradient is the recommended way out. */
+  primary?: boolean
+}
+
+interface Props {
+  code: string
+  heading: string
+  message: string
+  /** The path that failed, echoed back so a mistyped URL is obvious. */
+  path: string
+  actions: StatusAction[]
+}
+
+const { code, heading, message, path, actions } = Astro.props
+---
+
+<main
+  class="relative grid min-h-screen place-items-center overflow-hidden bg-[#04040a] px-6 py-16 text-white"
+>
+  <div class="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
+    <div class="deco-grid absolute inset-0"></div>
+    <div class="deco-scan absolute inset-0 opacity-50"></div>
+    <div
+      class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,#04040a_92%)]"
+    >
+    </div>
+  </div>
+
+  <div class="relative z-10 w-full max-w-md text-center">
+    <a href="/" class="group inline-flex" aria-label="Giftro home">
+      <Wordmark muted />
+    </a>
+
+    <p class="mt-8 font-data text-[11px] leading-relaxed text-aqua-500">
+      <span class="block break-all">&gt; resolve {path}</span>
+      <span class="block text-white/40">&gt; {code} — {heading.toLowerCase()}</span>
+    </p>
+
+    <h1 class="mt-5 font-display text-2xl font-bold tracking-tight">{heading}</h1>
+    <p class="mx-auto mt-3 max-w-sm text-[13px] leading-relaxed text-white/55">{message}</p>
+
+    <nav aria-label="Where to go next" class="mt-8 flex flex-wrap justify-center gap-2">
+      {
+        actions.map((action) => (
+          <a
+            href={action.href}
+            class={
+              action.primary
+                ? 'cut-sm inline-flex min-h-11 items-center gap-2 bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-4 font-display text-[10px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110'
+                : 'cut-sm inline-flex min-h-11 items-center gap-2 border border-white/12 bg-black/30 px-4 font-display text-[10px] tracking-[0.2em] text-white/60 transition hover:border-white/25 hover:text-white'
+            }
+          >
+            {action.label}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+</main>

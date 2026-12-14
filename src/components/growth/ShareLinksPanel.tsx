@@ -12,6 +12,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api/client'
 import { ArrowRight, Loader2, Plus, Trash2 } from '../icons'
 import { CopyButton } from './CopyButton'
+import { SkeletonText } from '../ui/Skeleton'
 
 type ShortLink = {
   id: string
@@ -122,7 +123,7 @@ export function ShareLinksPanel({ handle }: { handle: string }) {
       </form>
 
       {!links ? (
-        <p className="mt-3 font-data text-[11px] text-white/40">Loading…</p>
+        <SkeletonText lines={2} className="mt-3" />
       ) : links.length === 0 ? (
         <p className="mt-3 font-data text-[11px] text-white/40">No links yet.</p>
       ) : (

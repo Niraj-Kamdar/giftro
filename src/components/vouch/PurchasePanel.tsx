@@ -12,6 +12,7 @@ import { Field, PrimaryButton, SecondaryButton } from '../forms/controls'
 import { AlertTriangle, Loader2, Plus, Zap } from '../icons'
 import { PendingBadge } from './ProvisionalPanel'
 import type { PurchaseView, PurchasesView } from './types'
+import { SkeletonText } from '../ui/Skeleton'
 
 const cents = (value: number) =>
   value % 100 === 0 ? `$${value / 100}` : `$${(value / 100).toFixed(2)}`
@@ -57,7 +58,7 @@ export function PurchasePanel() {
   if (!data && !error) {
     return (
       <p className="flex items-center gap-2 font-data text-[11px] text-white/40">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
+        <SkeletonText lines={2} />
       </p>
     )
   }

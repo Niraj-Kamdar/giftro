@@ -61,7 +61,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   throw new Error(`unexpected request ${url}`)
 })
 
-const input = () => screen.getByRole('textbox', { name: /search giftro/i })
+const input = () => screen.getByRole('searchbox', { name: /search giftro/i })
 
 /** Types, then runs both debounces (search 250ms, handle check 300ms). */
 const type = async (value: string) => {

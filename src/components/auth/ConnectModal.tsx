@@ -13,7 +13,7 @@
 // `connect()` here as well is the classic double-connect race — the adapter
 // has not re-rendered yet, so it throws WalletNotSelectedError.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WalletReadyState } from '@solana/wallet-adapter-base'
 import { useWallet } from '@solana/wallet-adapter-react'
 import { useLoginWithEmail, usePrivy } from '@privy-io/react-auth'
@@ -21,9 +21,11 @@ import { useCreateWallet } from '@privy-io/react-auth/solana'
 import { Loader2, Mail, Wallet, X } from '../icons'
 import { Portal } from '../Portal'
 import { PrimaryButton } from '../forms/controls'
+import { EmptyState } from '../ui/EmptyState'
 import { FancyQR } from '../sheet/ui'
 import { walletHandoff, type WalletHandoff } from '../../lib/wallet/deepLink'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 
 const OTP_LENGTH = 6
 
@@ -74,6 +76,14 @@ function WalletPane({
     [wallets],
   )
 
+  // Wallets the adapter knows about but this browser does not have. Each one
+  // links to its own install page (the adapter carries the URL), so the dead
+  // end is a set of real doors rather than one paragraph naming Phantom.
+  const missing = useMemo(
+    () => wallets.filter((entry) => entry.readyState === WalletReadyState.NotDetected),
+    [wallets],
+  )
+
   return (
     <>
       {available.length > 0 ? (
@@ -97,18 +107,29 @@ function WalletPane({
           })}
         </div>
       ) : (
-        <p className="cut-sm border border-white/10 bg-black/30 px-3 py-3 font-data text-[11px] leading-relaxed text-white/55">
-          No Solana wallet detected in this browser. Install{' '}
-          <a
-            href="https://phantom.app/"
-            target="_blank"
-            rel="noreferrer noopener"
-            className="text-aqua-500 hover:text-aqua-500/70"
-          >
-            Phantom
-          </a>{' '}
-          — or use an email instead, and we'll make you one.
-        </p>
+        <>
+          <EmptyState icon={Wallet} title="NO SOLANA WALLET DETECTED" className="!py-5">
+            Install one below, open this page inside a wallet app on your phone, or
+            make a wallet with an email instead.
+          </EmptyState>
+          {missing.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {missing
+                .filter(({ adapter }) => adapter.url)
+                .map(({ adapter }) => (
+                  <a
+                    key={adapter.name}
+                    href={adapter.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="cut-sm inline-flex min-h-9 items-center border border-white/10 bg-black/30 px-2 font-display text-[9px] tracking-[0.14em] text-white/60 transition hover:border-white/25 hover:text-white"
+                  >
+                    GET {adapter.name.toUpperCase()}
+                  </a>
+                ))}
+            </div>
+          )}
+        </>
       )}
 
       {(mobile || available.length === 0) && (
@@ -259,6 +280,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
             autoFocus
             value={email}
             placeholder="you@somewhere.com"
+            aria-label="Email address"
             onChange={(event) => setEmail(event.target.value.trim())}
             onKeyDown={(event) => event.key === 'Enter' && void send()}
             className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
@@ -286,6 +308,7 @@ function EmailPane({ onBack, ready }: { onBack: () => void; ready: boolean }) {
             maxLength={OTP_LENGTH}
             value={code}
             placeholder="000000"
+            aria-label="Six-digit code"
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
             onKeyDown={(event) => event.key === 'Enter' && void submit()}
             className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 text-center font-data text-[18px] tracking-[0.4em] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
@@ -326,6 +349,8 @@ export function ConnectModal({
   const [pane, setPane] = useState<'wallets' | 'email'>('wallets')
   const { ready } = usePrivy()
   const { disconnect } = useWallet()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef)
 
   // A phone has no extensions, so the modal has to offer the browser-based
   // path. The hook reads matchMedia through useSyncExternalStore, so the
@@ -363,6 +388,7 @@ export function ConnectModal({
         />
 
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Connect a wallet"

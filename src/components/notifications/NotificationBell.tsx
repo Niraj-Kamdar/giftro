@@ -11,6 +11,7 @@ import { Bell } from '../icons'
 import { useSession } from '../../hooks/useSession'
 import { api } from '../../lib/api/client'
 import { unreadLabel } from '../../lib/notification/format'
+import { Skeleton } from '../ui/Skeleton'
 import { NotificationInbox, type InboxPage } from './NotificationInbox'
 
 export function NotificationBell() {
@@ -35,7 +36,9 @@ export function NotificationBell() {
     }
   }, [profileId])
 
-  if (!checked || !profile) return null
+  // Same box as the bell: the header should not reflow when the cookie answers.
+  if (!checked) return <Skeleton className="h-11 w-11" />
+  if (!profile) return null
 
   const label = unreadLabel(unread)
 

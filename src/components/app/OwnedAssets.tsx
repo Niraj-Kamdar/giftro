@@ -11,9 +11,11 @@
 // explanation instead of an error state.
 
 import { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, Wallet } from '../icons'
+import { ExternalLink, Wallet } from '../icons'
 import { Panel } from '../sheet/ui'
 import { api } from '../../lib/api/client'
+import { EmptyState } from '../ui/EmptyState'
+import { SkeletonText } from '../ui/Skeleton'
 import type { OwnedAsset, OwnedAssetsView } from '../../lib/api/assets'
 
 const KIND_CLASS: Record<OwnedAsset['kind'], string> = {
@@ -57,9 +59,9 @@ export function OwnedAssets({ address }: { address: string }) {
       {error ? (
         <p className="mt-3 font-data text-[10px] leading-relaxed text-pink-500">{error}</p>
       ) : view === null ? (
-        <p className="mt-3 flex items-center gap-1.5 font-data text-[10px] text-white/55">
-          <Loader2 className="h-3 w-3 animate-spin" /> reading the chain…
-        </p>
+        <div className="mt-3" aria-busy="true">
+          <SkeletonText lines={2} />
+        </div>
       ) : !view.available ? (
         <p className="mt-3 font-data text-[10px] leading-relaxed text-white/55">
           {view.reason === 'DAS_UNAVAILABLE'
@@ -67,10 +69,12 @@ export function OwnedAssets({ address }: { address: string }) {
             : 'On-chain reads are not configured on this deployment. Nothing is lost — this panel only mirrors the chain.'}
         </p>
       ) : view.assets.length === 0 ? (
-        <p className="mt-3 font-data text-[10px] leading-relaxed text-white/55">
-          Nothing minted in this wallet yet. Minting a giftro or claiming a badge puts an asset
-          here.
-        </p>
+        <EmptyState
+          title="NOTHING ON-CHAIN YET"
+          action={{ label: 'BROWSE BADGES', href: '/badges' }}
+        >
+          Minting a giftro or claiming a badge puts an asset here.
+        </EmptyState>
       ) : (
         <div className="mt-3 space-y-1.5">
           {view.assets.map((asset) => {

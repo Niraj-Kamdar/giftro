@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { Loader2, Wallet } from '../icons'
 import { FormError, PrimaryButton, SecondaryButton } from '../forms/controls'
+import { Skeleton } from '../ui/Skeleton'
 import { SignInPrompt } from './SignInPrompt'
 import { Wordmark } from '../Wordmark'
 import { shortAddress } from '../../hooks/useWalletSession'
@@ -27,9 +28,16 @@ function GateShell({ children }: { children: React.ReactNode }) {
 export function WalletGateLoading() {
   return (
     <GateShell>
-      <p className="mt-6 flex items-center justify-center gap-1.5 font-data text-[11px] text-white/55">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" /> one sec…
-      </p>
+      {/* The shape of what is coming (a line of copy, then a button) rather
+          than a spinner: it reads as the page loading, not as a stall. */}
+      <div className="mt-6 flex flex-col items-center gap-3" aria-busy="true">
+        <span role="status" className="sr-only">
+          Loading your wallet…
+        </span>
+        <Skeleton className="h-3 w-60 max-w-full" />
+        <Skeleton className="h-3 w-44 max-w-full" />
+        <Skeleton className="mt-3 h-11 w-40" />
+      </div>
     </GateShell>
   )
 }
@@ -47,6 +55,9 @@ export function WalletGateConnect({
       <div className="mt-6 flex justify-center">
         <PrimaryButton onClick={onConnect}>CONNECT WALLET</PrimaryButton>
       </div>
+      <p className="mt-3 font-data text-[10px] leading-relaxed text-white/45">
+        No wallet installed? The picker can make you one from an email instead.
+      </p>
     </GateShell>
   )
 }

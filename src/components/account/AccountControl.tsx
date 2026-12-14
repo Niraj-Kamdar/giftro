@@ -19,6 +19,7 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Loader2, LogOut, Wallet } from '../icons'
 import { SecondaryButton } from '../forms/controls'
+import { Skeleton } from '../ui/Skeleton'
 import { useSession } from '../../hooks/useSession'
 import { shortAddress, WalletSessionContext } from '../../hooks/useWalletSession'
 import { AccountMenu } from './AccountMenu'
@@ -36,7 +37,7 @@ function label(profile: Profile | null, address: string): string {
 
 /** Holds the control's width while the session check is in flight. */
 function Placeholder() {
-  return <span className="cut-sm h-11 w-[104px] shrink-0 bg-white/5" aria-hidden />
+  return <Skeleton className="cut-sm h-11 w-[104px] shrink-0" />
 }
 
 function ProfilePill({

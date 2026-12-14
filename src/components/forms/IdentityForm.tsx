@@ -6,6 +6,7 @@ import { ImagePlus, MarkIcon, Pencil, Pin, Plus, Trash2, X } from '../icons'
 import { COMMS, commMark } from '../../lib/comms'
 import {
   AVAILABILITY_STATUSES,
+  isValidTimezone,
   MAX_PINNED_COMMS,
   MAX_SKILLS,
   normalizeSkill,
@@ -75,6 +76,22 @@ export function IdentityForm({
   const filled = draft.comms.filter((comm) => comm.handle.trim()).length
   const pinned = draft.comms.filter((comm) => comm.pinned && comm.handle.trim()).length
 
+  // X-135: the checks that need no round trip, shown while typing. The server
+  // still validates everything on save -- this is the courtesy pass that lets
+  // a typo be fixed in place instead of after a failed request. Local overrides
+  // the server's message for the same field, because the draft has moved on
+  // since that answer.
+  const local: Record<string, string> = {}
+  const timezone = draft.timezone?.trim() ?? ''
+  if (timezone && !isValidTimezone(timezone)) {
+    local.timezone = 'Not a timezone the browser knows. Use an IANA name like Asia/Kolkata.'
+  }
+  if (draft.joinedOn) {
+    const today = new Date().toISOString().slice(0, 10)
+    if (draft.joinedOn > today) local.joinedOn = 'That date is in the future.'
+  }
+  const shown = { ...errors, ...local }
+
   const togglePin = (index: number) =>
     set(
       'comms',
@@ -85,7 +102,7 @@ export function IdentityForm({
     <div className="space-y-5">
       {avatar && <AvatarField avatar={avatar} />}
 
-      <Field label="DISPLAY NAME" error={errors.displayName}>
+      <Field label="DISPLAY NAME" error={shown.displayName}>
         <TextInput
           value={draft.displayName}
           onChange={(value) => set('displayName', value)}
@@ -97,7 +114,7 @@ export function IdentityForm({
       <Field
         label="TITLE"
         hint="optional"
-        error={errors.title}
+        error={shown.title}
       >
         <TextInput
           value={draft.title}
@@ -107,7 +124,7 @@ export function IdentityForm({
         />
       </Field>
 
-      <Field label="BIO" hint={`optional · ${draft.bio.length}/280`} error={errors.bio}>
+      <Field label="BIO" hint={`optional · ${draft.bio.length}/280`} error={shown.bio}>
         <TextArea
           value={draft.bio}
           onChange={(value) => set('bio', value)}
@@ -120,7 +137,7 @@ export function IdentityForm({
       {/* F-014, F-015: all optional, all short, and none of them ever required
           to save -- a sheet is complete without them. */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="PRONOUNS" hint="optional" error={errors.pronouns}>
+        <Field label="PRONOUNS" hint="optional" error={shown.pronouns}>
           <TextInput
             value={draft.pronouns ?? ''}
             onChange={(value) => set('pronouns', value)}
@@ -128,7 +145,7 @@ export function IdentityForm({
             maxLength={32}
           />
         </Field>
-        <Field label="LOCATION" hint="optional" error={errors.location}>
+        <Field label="LOCATION" hint="optional" error={shown.location}>
           <TextInput
             value={draft.location ?? ''}
             onChange={(value) => set('location', value)}
@@ -141,7 +158,7 @@ export function IdentityForm({
       <Field
         label="TIMEZONE"
         hint="optional · IANA name, e.g. Asia/Kolkata"
-        error={errors.timezone}
+        error={shown.timezone}
       >
         <TextInput
           value={draft.timezone ?? ''}
@@ -169,18 +186,20 @@ export function IdentityForm({
       <SkillField
         skills={draft.skills}
         onChange={(skills) => set('skills', skills)}
-        error={errors.skills}
+        error={shown.skills}
       />
 
       <Field
         label="ON GIFTRO SINCE"
         hint="shows as a month"
-        error={errors.joinedOn}
+        error={shown.joinedOn}
       >
         <input
           type="date"
           value={draft.joinedOn}
           onChange={(event) => set('joinedOn', event.target.value)}
+          aria-label="On Giftro since"
+          aria-invalid={Boolean(shown.joinedOn) || undefined}
           className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
         />
       </Field>
@@ -208,7 +227,7 @@ export function IdentityForm({
           </button>
         </div>
 
-        {errors.comms && <p className="mb-2 font-data text-[10px] text-pink-500">{errors.comms}</p>}
+        {shown.comms && <p className="mb-2 font-data text-[10px] text-pink-500">{shown.comms}</p>}
 
         {/* Every network is a row from the start. Leaving one blank is the way
             you say no to it, so the default view has nothing to add or remove. */}
@@ -226,6 +245,7 @@ export function IdentityForm({
                       setComm(index, { label: event.target.value.toUpperCase() })
                     }
                     placeholder="NETWORK"
+                    aria-label={`Network name for row ${index + 1}`}
                     maxLength={24}
                     className="cut-sm w-28 shrink-0 border border-lavender-500/30 bg-black/40 px-2 py-2 font-display text-[9px] tracking-[0.14em] text-white transition focus:border-lavender-500"
                   />
@@ -254,6 +274,7 @@ export function IdentityForm({
                   value={comm.handle}
                   onChange={(value) => setComm(index, { handle: value })}
                   placeholder={preset?.placeholder ?? 'handle'}
+                  ariaLabel={`${comm.label || 'Network'} handle`}
                   maxLength={120}
                 />
                 {/* The sheet shows every comm; the card has room for a few, so
@@ -270,6 +291,13 @@ export function IdentityForm({
                     onClick={() => togglePin(index)}
                     aria-pressed={Boolean(comm.pinned)}
                     disabled={!comm.pinned && pinned >= MAX_PINNED_COMMS}
+                    aria-label={
+                      comm.pinned
+                        ? `Remove ${comm.label} from your ID card`
+                        : pinned >= MAX_PINNED_COMMS
+                          ? `Your ID card holds ${MAX_PINNED_COMMS} — unpin one first`
+                          : `Show ${comm.label} on your ID card`
+                    }
                     title={
                       comm.pinned
                         ? `Remove ${comm.label} from your ID card`
@@ -290,6 +318,7 @@ export function IdentityForm({
                   <button
                     type="button"
                     onClick={() => removeComm(index)}
+                    aria-label={`Remove ${comm.label || 'this row'}`}
                     title={`Remove ${comm.label || 'this row'}`}
                     className="flex h-11 w-11 shrink-0 items-center justify-center text-white/55 transition hover:text-pink-500"
                   >

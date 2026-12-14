@@ -8,7 +8,27 @@ import { AppShell } from '../../components/app/AppShell'
 ---
 
 <Base title="Giftro — search" noindex>
-  {/* client:only — search and the wallet strip are both live-only, and /app is
-      noindex, so there is nothing worth sending in the initial HTML. */}
-  <AppShell client:only="react" />
+  {/*
+    client:load, not client:only (X-151). The shell is static markup -- header,
+    hero, search box -- so there is no reason to make the first paint wait for
+    the island's JavaScript; only the wallet-dependent strip below the box needs
+    an answer, and it has skeletons for the wait. Nothing here mounts
+    `WalletProvider` (see AppShell's note), so the SSR graph stays small.
+
+    /app is noindex, so this is about a real page for the person, not for a
+    crawler.
+  */}
+  <AppShell client:load />
+  {/*
+    The shell is server-rendered now, but search is interaction: without
+    JavaScript the box is inert. Point at the surfaces that answer the same
+    question without it rather than leaving a dead input.
+  */}
+  <noscript>
+    <p class="px-4 pb-8 text-center font-data text-[11px] text-white/55">
+      Search needs JavaScript. The directory does not: try
+      <a href="/discover" class="mx-1 text-aqua-500">/discover</a> or
+      <a href="/badges" class="mx-1 text-aqua-500">/badges</a>.
+    </p>
+  </noscript>
 </Base>

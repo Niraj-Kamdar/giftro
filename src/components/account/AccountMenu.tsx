@@ -5,7 +5,7 @@
 // different headers at three different widths, and a centred dialog is the one
 // shape that does not have to know which.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -22,11 +22,14 @@ import { Avatar } from '../sheet/avatar'
 import { Portal } from '../Portal'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
 import { NotificationPreferences } from '../notifications/NotificationPreferences'
+import { useToast } from '../feedback/toast-context'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { avatarSeed, profileUrl } from '../../lib/sheet/view'
 import type { Profile } from '../../lib/db/profile'
 
 function CopyableAddress({ address }: { address: string }) {
   const [copied, setCopied] = useState(false)
+  const toast = useToast()
 
   useEffect(() => {
     if (!copied) return
@@ -37,8 +40,15 @@ function CopyableAddress({ address }: { address: string }) {
   return (
     <button
       type="button"
+      aria-label={`Copy wallet address ${address}`}
       onClick={() => {
-        void navigator.clipboard.writeText(address).then(() => setCopied(true))
+        navigator.clipboard.writeText(address).then(
+          () => {
+            setCopied(true)
+            toast('Wallet address copied', 'success')
+          },
+          () => toast('Could not copy the address', 'error'),
+        )
       }}
       className="cut-sm group flex w-full items-start gap-2 border border-white/10 bg-black/30 px-3 py-2.5 text-left transition hover:border-white/25"
     >
@@ -81,6 +91,8 @@ export function AccountMenu({
   const [signingOut, setSigningOut] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [switchError, setSwitchError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
@@ -99,6 +111,7 @@ export function AccountMenu({
         />
 
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Your account"
@@ -191,23 +204,17 @@ export function AccountMenu({
           <div className="mt-4 flex gap-2">
             {profile ? (
               <>
-                <a href={`/${profile.handle}`} className="flex-1">
-                  <SecondaryButton className="w-full !px-3">
-                    <ArrowUpRight className="h-3.5 w-3.5" /> VIEW
-                  </SecondaryButton>
-                </a>
-                <a href={`/${profile.handle}/edit`} className="flex-1">
-                  <PrimaryButton className="w-full !px-3">
-                    <Pencil className="h-3.5 w-3.5" /> EDIT GIFTRO
-                  </PrimaryButton>
-                </a>
+                <SecondaryButton href={`/${profile.handle}`} className="flex-1 !px-3">
+                  <ArrowUpRight className="h-3.5 w-3.5" /> VIEW
+                </SecondaryButton>
+                <PrimaryButton href={`/${profile.handle}/edit`} className="flex-1 !px-3">
+                  <Pencil className="h-3.5 w-3.5" /> EDIT GIFTRO
+                </PrimaryButton>
               </>
             ) : (
-              <a href="/new" className="flex-1">
-                <PrimaryButton className="w-full">
-                  <Sparkles className="h-3.5 w-3.5" /> CLAIM A HANDLE
-                </PrimaryButton>
-              </a>
+              <PrimaryButton href="/new" className="flex-1">
+                <Sparkles className="h-3.5 w-3.5" /> CLAIM A HANDLE
+              </PrimaryButton>
             )}
           </div>
 

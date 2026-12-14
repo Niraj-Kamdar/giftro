@@ -17,12 +17,15 @@ import { useWalletSession } from '../../hooks/useWalletSession'
 import { api } from '../../lib/api/client'
 import type { IssuedBadge } from '../../lib/db/badge'
 import { WalletProvider } from '../providers/WalletProvider'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { ACCENT, Chip, Panel, PanelHead } from '../sheet/ui'
 
 export function ClaimPanel() {
   return (
     <WalletProvider>
-      <ClaimInner />
+      <ErrorBoundary label="claim">
+        <ClaimInner />
+      </ErrorBoundary>
     </WalletProvider>
   )
 }

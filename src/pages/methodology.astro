@@ -9,6 +9,7 @@ import SiteHeader from '../components/SiteHeader.astro'
 import { GITHUB_SCORE_CAP, GITHUB_SIGNAL_WEIGHTS } from '../lib/aura/score'
 import { QUEST_XP, XP_PER_LEVEL } from '../lib/sheet/view'
 import { BADGE_AURA } from '../lib/validation/badge'
+import { formatNumber } from '../lib/format'
 
 const githubSignals = Object.values(GITHUB_SIGNAL_WEIGHTS)
 const quests = Object.entries(QUEST_XP)
@@ -60,7 +61,7 @@ const badges = Object.entries(BADGE_AURA)
             automatic schedule yet, and buying VOTEs is not wired to a payment.
           </p>
           <p>
-            Levels are flat: every <strong>{XP_PER_LEVEL.toLocaleString()}</strong> Aura is
+            Levels are flat: every <strong>{formatNumber(XP_PER_LEVEL)}</strong> Aura is
             one level, starting at level 1. The bar on a sheet shows progress inside the
             current level, not against the total.
           </p>

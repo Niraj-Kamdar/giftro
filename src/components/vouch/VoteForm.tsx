@@ -63,7 +63,7 @@ export function VoteForm({
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Field label="WHO" hint="another profile's handle">
+        <Field label="WHO" hint="another giftro's handle">
           <TextInput value={handle} onChange={setHandle} placeholder="niraj" maxLength={32} />
         </Field>
         <Field label="WHICH WAY">

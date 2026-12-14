@@ -11,6 +11,8 @@ import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import type { Quest } from '../../lib/db/quest'
 import { avatarSeed, deriveProgression } from '../../lib/sheet/view'
+import { formatNumber } from '../../lib/format'
+import { Skeleton } from '../ui/Skeleton'
 
 export function MyProfileCard({ profile }: { profile: Profile }) {
   const [quests, setQuests] = useState<Quest[] | null>(null)
@@ -53,26 +55,27 @@ export function MyProfileCard({ profile }: { profile: Profile }) {
         </div>
       </div>
 
-      {quests !== null && (
+      {quests !== null ? (
         <div className="mt-4 flex items-baseline justify-between font-data text-[11px] text-white/55">
           <span>
-            {progression.totalXp} AURA · LVL {progression.level}
+            {formatNumber(progression.totalXp)} AURA · LVL {progression.level}
           </span>
           <span>{quests.length} quests</span>
+        </div>
+      ) : (
+        <div className="mt-4 flex items-center justify-between" aria-busy="true">
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-3 w-16" />
         </div>
       )}
 
       <div className="mt-5 flex gap-2">
-        <a href={`/${profile.handle}`} className="flex-1">
-          <SecondaryButton className="w-full">
-            VIEW <ArrowRight className="h-3.5 w-3.5" />
-          </SecondaryButton>
-        </a>
-        <a href={`/${profile.handle}/edit`} className="flex-1">
-          <PrimaryButton className="w-full">
-            <Pencil className="h-3.5 w-3.5" /> EDIT
-          </PrimaryButton>
-        </a>
+        <SecondaryButton href={`/${profile.handle}`} className="flex-1">
+          VIEW <ArrowRight className="h-3.5 w-3.5" />
+        </SecondaryButton>
+        <PrimaryButton href={`/${profile.handle}/edit`} className="flex-1">
+          <Pencil className="h-3.5 w-3.5" /> EDIT
+        </PrimaryButton>
       </div>
     </Panel>
   )

@@ -51,6 +51,7 @@ import {
 } from '../forms/controls'
 import { commRows, identityForSave, type IdentityDraft } from '../forms/draft'
 import { IdentityForm } from '../forms/IdentityForm'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
 
 const STEPS = ['HANDLE', 'IDENTITY', 'BANNER'] as const
 type Step = number
@@ -562,7 +563,11 @@ function OnboardingForm() {
 export function Onboarding() {
   return (
     <WalletProvider>
-      <OnboardingForm />
+      {/* A wizard is a long way to lose to one bad render; the boundary keeps
+          the failure on screen and offers a retry instead of a blank page. */}
+      <ErrorBoundary label="onboarding">
+        <OnboardingForm />
+      </ErrorBoundary>
     </WalletProvider>
   )
 }

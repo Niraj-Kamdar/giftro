@@ -51,7 +51,7 @@ const hue = (seed: number | null, handle: string) => {
       </span>
       <h1 class="mt-4 font-display text-3xl font-bold tracking-tight md:text-5xl">SUPPORTERS</h1>
       <p class="mt-3 max-w-xl text-[15px] leading-relaxed text-white/60">
-        Every profile below minted its Giftro as a soulbound asset on Solana. That mint
+        Every giftro below was minted as a soulbound asset on Solana. That mint
         is the paid part of the product, and it is what funds the rest of it.
       </p>
       <p class="mt-2 max-w-xl font-data text-[11px] leading-relaxed text-white/55">
@@ -61,9 +61,15 @@ const hue = (seed: number | null, handle: string) => {
 
       {
         supporters.length === 0 ? (
-          <p class="cut-sm slab mt-10 p-6 font-data text-[11px] text-white/55">
-            Nobody has minted yet. Be the first.
-          </p>
+          <div class="cut-sm slab mt-10 flex flex-col items-center gap-3 p-6 text-center font-data text-[11px] text-white/55">
+            <p>Nobody has minted yet. Be the first.</p>
+            <a
+              href="/app"
+              class="inline-flex min-h-9 items-center font-display text-[10px] tracking-[0.2em] text-aqua-500 transition hover:text-white"
+            >
+              OPEN THE APP →
+            </a>
+          </div>
         ) : (
           <ul class="mt-10 grid gap-2 sm:grid-cols-2">
             {supporters.map((person) => (
@@ -100,7 +106,7 @@ const hue = (seed: number | null, handle: string) => {
 
       <p class="mt-10 font-data text-[11px] leading-relaxed text-white/55">
         Minting is optional and never gates a sheet. Donations on top are optional too;
-        this wall is about the people who chose to make their profile permanent, not
+        this wall is about the people who chose to make their giftro permanent, not
         about how much anybody gave.
       </p>
     </main>

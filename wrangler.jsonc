@@ -129,5 +129,24 @@
     }
   ],
 
-  "observability": { "enabled": true }
+  // X-115 / X-158: Workers Logs and metrics. `enabled` is what turns the
+  // dashboard's Logs tab and the `workers_trace_events` query source on; the
+  // explicit sampling rates keep every request at this volume rather than
+  // relying on a default that may change. Invocation logs record one line per
+  // request (method, path, status, timing) -- never a body -- which is what
+  // makes a 5xx findable after the fact.
+  //
+  // This is NOT error tracking with grouping and alerts: that is a Sentry-style
+  // account plus a DSN secret, or Cloudflare Notifications in the dashboard.
+  // See docs/deployment.md, "Operations".
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true
+    }
+  }
 }

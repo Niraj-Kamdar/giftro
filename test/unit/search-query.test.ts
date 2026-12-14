@@ -60,6 +60,10 @@ describe('parseSearchParams', () => {
     expect(value({ page: 'nope' }).page).toBe(1)
     expect(value({ page: '2.9' }).page).toBe(2)
     expect(value({ page: '99999' }).page).toBe(MAX_SEARCH_PAGE)
+    // Boundaries are inclusive: the cap itself is a page, one past it is not.
+    expect(value({ page: String(MAX_SEARCH_PAGE) }).page).toBe(MAX_SEARCH_PAGE)
+    expect(value({ page: String(MAX_SEARCH_PAGE + 1) }).page).toBe(MAX_SEARCH_PAGE)
+    expect(value({ page: 'Infinity' }).page).toBe(1)
   })
 
   it('clamps pageSize to a positive, hard-capped integer', () => {
@@ -68,6 +72,8 @@ describe('parseSearchParams', () => {
     expect(value({ pageSize: 'nope' }).pageSize).toBe(DEFAULT_SEARCH_PAGE_SIZE)
     expect(value({ pageSize: '3' }).pageSize).toBe(3)
     expect(value({ pageSize: '9999' }).pageSize).toBe(MAX_SEARCH_PAGE_SIZE)
+    expect(value({ pageSize: String(MAX_SEARCH_PAGE_SIZE) }).pageSize).toBe(MAX_SEARCH_PAGE_SIZE)
+    expect(value({ pageSize: 'Infinity' }).pageSize).toBe(DEFAULT_SEARCH_PAGE_SIZE)
   })
 
   it('passes badge, availability and location filters through', () => {
@@ -140,5 +146,15 @@ describe('toFtsMatchQuery', () => {
 
   it('doubles embedded quotes so the phrase stays closed', () => {
     expect(toFtsMatchQuery('say "hi"')).toBe('"say ""hi"""*')
+  })
+
+  it('quotes every FTS5 metacharacter, so none survives as syntax', () => {
+    for (const raw of ['*', 'a*', '-neg', '^first', 'NEAR(a b)', '(group)', 'col:value', 'a AND b']) {
+      const query = toFtsMatchQuery(raw)
+      // The only syntax left is the one pair of quotes and the trailing `*`.
+      expect(query.startsWith('"'), raw).toBe(true)
+      expect(query.endsWith('"*'), raw).toBe(true)
+      expect(query.slice(1, -2).replace(/""/g, '')).not.toContain('"')
+    }
   })
 })

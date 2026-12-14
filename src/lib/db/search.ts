@@ -248,10 +248,44 @@ const ORDER_BY: Record<SearchSort, string> = {
 }
 
 type SearchPlan = {
-  /** The `WITH ...` half, shared verbatim by the count and the page query. */
+  /** The `WITH ...` half for the page query, which orders by the FTS score. */
   cte: string
+  /**
+   * The same match set without the score, for the count query.
+   *
+   * `bm25()` may only be evaluated inside the FTS query that produced it, and
+   * the count's outer aggregate flattens the CTE far enough that SQLite
+   * refuses it ("unable to use function bm25 in the requested context"). The
+   * count never reads the score, so it does not ask for one.
+   */
+  countCte: string
   params: (string | number)[]
 }
+
+const matchCte = (branches: string[]): string => `WITH matched AS (
+  ${branches.join('\n  UNION ALL\n  ')}
+),
+deduped AS (
+  SELECT rid, MIN(source) AS source
+    FROM matched
+   GROUP BY rid
+)`
+
+/**
+ * MATERIALIZED is load-bearing, not a hint: without it SQLite flattens the FTS
+ * branch into the `MIN(score)` aggregate and refuses bm25 ("unable to use
+ * function bm25 in the requested context") whenever a query has no handle-prefix
+ * half to force a compound subquery. Measured on the real D1: the same query
+ * with MATERIALIZED answers, without it 500s.
+ */
+const scoredMatchCte = (branches: string[]): string => `WITH matched AS MATERIALIZED (
+  ${branches.join('\n  UNION ALL\n  ')}
+),
+deduped AS (
+  SELECT rid, MIN(source) AS source, MIN(score) AS score
+    FROM matched
+   GROUP BY rid
+)`
 
 function planSearch(trimmed: string): SearchPlan | null {
   if (!trimmed) return null
@@ -267,6 +301,7 @@ function planSearch(trimmed: string): SearchPlan | null {
   if (!prefix && !fts) return null
 
   const branches: string[] = []
+  const countBranches: string[] = []
   const params: (string | number)[] = []
 
   if (prefix) {
@@ -291,6 +326,11 @@ function planSearch(trimmed: string): SearchPlan | null {
          FROM profile
         WHERE handle >= ? AND handle < ?`,
     )
+    countBranches.push(
+      `SELECT rowid AS rid, 0 AS source
+         FROM profile
+        WHERE handle >= ? AND handle < ?`,
+    )
     params.push(lower, `${lower}\uffff`)
   }
 
@@ -300,20 +340,15 @@ function planSearch(trimmed: string): SearchPlan | null {
          FROM profile_fts
         WHERE profile_fts MATCH ?`,
     )
+    countBranches.push(
+      `SELECT rowid AS rid, 1 AS source
+         FROM profile_fts
+        WHERE profile_fts MATCH ?`,
+    )
     params.push(toFtsMatchQuery(trimmed))
   }
 
-  return {
-    cte: `WITH matched AS (
-  ${branches.join('\n  UNION ALL\n  ')}
-),
-deduped AS (
-  SELECT rid, MIN(source) AS source, MIN(score) AS score
-    FROM matched
-   GROUP BY rid
-)`,
-    params,
-  }
+  return { cte: scoredMatchCte(branches), countCte: matchCte(countBranches), params }
 }
 
 export async function searchProfiles(
@@ -381,7 +416,7 @@ export async function searchProfiles(
   JOIN profile p ON p.rowid = d.rid
   ${where}`
 
-  const countSql = `${plan.cte}
+  const countSql = `${plan.countCte}
 SELECT COUNT(*) AS total
   ${from}`
 

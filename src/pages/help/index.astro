@@ -3,20 +3,32 @@
 // GET form -- `?q=` has to be read per request, and doing it on the server
 // means the page needs no JavaScript at all, which is the right cost for a
 // help page on a slow phone.
+//
+// It is also the first SSR surface that genuinely adopts i18n keys: the locale
+// comes from the cookie (or Accept-Language), so the chrome here is the place
+// a partial dictionary shows its fallback and its RTL direction in practice.
+// The topic corpus itself is English content for now; see src/i18n/README.md.
 export const prerender = false
 
 import Base from '../../layouts/Base.astro'
 import SiteHeader from '../../components/SiteHeader.astro'
 import { ArrowRight, Search } from '../../components/icons'
 import { HELP_TOPICS, helpSearch } from '../../lib/help/topics'
+import { LocaleSwitcher } from '../../i18n/LocaleSwitcher'
+import { createTranslator, LOCALE_NAMES } from '../../i18n'
+import { localeFromRequest } from '../../i18n/request'
+
+const locale = localeFromRequest(Astro.request)
+const { t } = createTranslator(locale)
+const nextLocale = locale === 'en' ? 'ar' : 'en'
 
 const query = Astro.url.searchParams.get('q')?.trim() ?? ''
 const results = helpSearch(query)
 ---
 
 <Base
-  title={query ? `Help: ${query} — Giftro` : 'Help centre — Giftro'}
-  description="Getting started, claiming a handle, org badges, minting, Aura, and account recovery."
+  title={query ? t('help.meta.titleQuery', { query }) : t('help.meta.title')}
+  description={t('help.meta.description')}
   canonical={query ? undefined : '/help'}
 >
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -29,20 +41,29 @@ const results = helpSearch(query)
     <SiteHeader />
 
     <main class="relative z-10 mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
-      <h1 class="font-display text-3xl font-bold tracking-tight md:text-4xl">HELP CENTRE</h1>
-      <p class="mt-2 font-data text-[11px] tracking-[0.14em] text-white/35">
-        START HERE · SIX TOPICS · SEARCH THE WHOLE TEXT
-      </p>
+      <h1 class="font-display text-3xl font-bold tracking-tight md:text-4xl">
+        {t('help.heading')}
+      </h1>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p class="font-data text-[11px] tracking-[0.14em] text-white/35">
+          {t('help.subtitle', { count: HELP_TOPICS.length })}
+        </p>
+        <LocaleSwitcher
+          locale={locale}
+          label={t('locale.switch', { language: LOCALE_NAMES[nextLocale] })}
+          client:idle
+        />
+      </div>
 
       <form method="get" action="/help" role="search" class="mt-8 flex gap-2">
-        <label for="help-q" class="sr-only">Search help</label>
+        <label for="help-q" class="sr-only">{t('help.search.label')}</label>
         <div class="cut-sm flex min-h-11 flex-1 items-center gap-2 border border-white/12 bg-black/30 px-3">
           <Search className="h-3.5 w-3.5 shrink-0 text-white/35" />
           <input
             id="help-q"
             name="q"
             value={query}
-            placeholder="a handle, minting, recovery…"
+            placeholder={t('help.search.placeholder')}
             autocomplete="off"
             class="min-h-11 min-w-0 flex-1 bg-transparent font-data text-[13px] text-white outline-none placeholder:text-white/35"
           />
@@ -51,15 +72,19 @@ const results = helpSearch(query)
           type="submit"
           class="cut-sm flex min-h-11 items-center justify-center bg-gradient-to-r from-aqua-500 via-sky-500 to-lavender-500 px-4 font-display text-[10px] font-semibold tracking-[0.2em] text-black transition hover:brightness-110"
         >
-          SEARCH
+          {t('help.search.submit')}
         </button>
       </form>
 
       <p class="mt-4 font-data text-[10px] tracking-[0.12em] text-white/35">
         {query
-          ? `${results.length} TOPIC${results.length === 1 ? '' : 'S'} MATCH “${query}”`
-          : `${HELP_TOPICS.length} TOPICS`}
-        {query && <a href="/help" class="ml-3 text-aqua-500 hover:underline">CLEAR</a>}
+          ? t('help.results.match', { count: results.length, query })
+          : t('help.results.all', { count: HELP_TOPICS.length })}
+        {query && (
+          <a href="/help" class="ms-3 text-aqua-500 hover:underline">
+            {t('help.clear')}
+          </a>
+        )}
       </p>
 
       <ul class="mt-5 space-y-2">
@@ -84,8 +109,11 @@ const results = helpSearch(query)
       {results.length === 0 && (
         <div class="cut-sm mt-5 border border-white/10 bg-black/30 p-4">
           <p class="font-data text-[11px] leading-relaxed text-white/55">
-            Nothing matched. Try a shorter phrase, or browse all six topics from{' '}
-            <a href="/help" class="text-aqua-500 hover:underline">the index</a>.
+            {t('help.empty.before', { count: HELP_TOPICS.length })}{' '}
+            <a href="/help" class="text-aqua-500 hover:underline">
+              {t('help.empty.link')}
+            </a>
+            {t('help.empty.after')}
           </p>
         </div>
       )}

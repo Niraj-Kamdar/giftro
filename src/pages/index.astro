@@ -2,6 +2,10 @@
 // Landing page. Prerendered at build time (output: 'static' is the default),
 // so it never touches the Worker or D1 — the two islands on it talk to the
 // browser only.
+//
+// Messages come from src/i18n: this page is the pattern for adopting keys.
+// Being static, it renders English at build time; the saved locale still
+// reaches `lang`/`dir` through the inline script in Base.astro.
 import Base from '../layouts/Base.astro'
 import { ClaimBar } from '../components/landing/ClaimBar'
 import { Dices } from '../components/icons'
@@ -9,49 +13,52 @@ import { SearchBox } from '../components/search/SearchBox'
 import { SheetPeek } from '../components/landing/SheetPeek'
 import { FeaturedStrip } from '../components/growth/FeaturedStrip'
 import SiteHeader from '../components/SiteHeader.astro'
+import { LocaleSwitcher } from '../i18n/LocaleSwitcher'
+import { createTranslator, LOCALE_NAMES, type MessageKey } from '../i18n'
+import { localeFromRequest } from '../i18n/request'
 
-const GIFTRO_PARTS = [
+const locale = localeFromRequest(Astro.request)
+const { t } = createTranslator(locale)
+const nextLocale = locale === 'en' ? 'ar' : 'en'
+
+const GIFTRO_PARTS: { accent: string; title: MessageKey; body: MessageKey }[] = [
   {
     accent: '#00bbf9',
-    title: 'IDENTITY',
-    body: 'Your name, your role, a line about yourself, and every handle you own — X, GitHub, Telegram, your site — as icons instead of pasted URLs. The link-in-bio part, done properly.',
+    title: 'landing.parts.identity.title',
+    body: 'landing.parts.identity.body',
   },
   {
     accent: '#f15bb5',
-    title: 'QUEST LOG',
-    body: 'Post the projects and writing you want seen, and pin the few that should land first. Pinning is curation — the rest still counts toward your Aura.',
+    title: 'landing.parts.quests.title',
+    body: 'landing.parts.quests.body',
   },
   {
     accent: '#fee440',
-    title: 'BADGES',
-    body: 'The part you do not write yourself. The communities you belong to issue memberships, attendance and awards; you wear them, and they carry Aura. Issuance not built yet.',
+    title: 'landing.parts.badges.title',
+    body: 'landing.parts.badges.body',
   },
   {
     accent: '#9b5de5',
-    title: 'ANIMATED BANNER',
-    body: 'The typing intro Giftro started as, still here. It sits at the top of your giftro, and it drops into a GitHub README as a GIF.',
+    title: 'landing.parts.banner.title',
+    body: 'landing.parts.banner.body',
   },
 ]
 
 // Both halves of the XP model. Badge values are the design, not live numbers —
 // nothing issues badges yet, so no sheet scores any of these.
-const POSTED_XP = [
-  { label: 'PROJECT', value: '500', accent: '#00f5d4' },
-  { label: 'CONTENT', value: '300', accent: '#f15bb5' },
+const POSTED_XP: { label: MessageKey; value: string; accent: string }[] = [
+  { label: 'landing.aura.xp.project', value: '500', accent: '#00f5d4' },
+  { label: 'landing.aura.xp.content', value: '300', accent: '#f15bb5' },
 ]
 
-const ISSUED_XP = [
-  { label: 'AWARD', value: '500', accent: '#fee440' },
-  { label: 'MEMBERSHIP', value: '250', accent: '#00bbf9' },
-  { label: 'ATTENDANCE', value: '100', accent: '#9b5de5' },
+const ISSUED_XP: { label: MessageKey; value: string; accent: string }[] = [
+  { label: 'landing.aura.xp.award', value: '500', accent: '#fee440' },
+  { label: 'landing.aura.xp.membership', value: '250', accent: '#00bbf9' },
+  { label: 'landing.aura.xp.attendance', value: '100', accent: '#9b5de5' },
 ]
 ---
 
-<Base
-  title="Giftro — the Solana-native directory of people"
-  description="Search the people building on Solana, open their giftro, and claim the handle you want. Links, shipped work and the badges their communities issued — one page."
-  canonical="/"
->
+<Base title={t('meta.title')} description={t('meta.description')} canonical="/">
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
     <div class="pointer-events-none fixed inset-0 z-0">
       <div class="deco-grid absolute inset-0"></div>
@@ -75,19 +82,18 @@ const ISSUED_XP = [
           <span
             class="cut-sm inline-flex items-center gap-1.5 border border-aqua-500/35 bg-aqua-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-aqua-500"
           >
-            A SOLANA-NATIVE DIRECTORY OF PEOPLE
+            {t('landing.hero.eyebrow')}
           </span>
 
           <h1
             class="mt-5 font-display text-4xl leading-[1.05] font-bold tracking-tight md:text-6xl"
           >
-            Find anyone<br />in <span class="text-lavender-500">web3</span>.
+            {t('landing.hero.titleLead')}<br />{t('landing.hero.titleIn')} <span
+              class="text-lavender-500">{t('landing.hero.titleAccent')}</span>.
           </h1>
 
           <p class="mt-5 max-w-md text-[16px] leading-relaxed text-white/60">
-            Search the people building on Solana and open their giftro — their links,
-            the work they've shipped, and the badges their communities issued them. If
-            the handle you type is free, it's yours in one click.
+            {t('landing.hero.body')}
           </p>
 
           <div class="mt-8 max-w-lg">
@@ -97,17 +103,19 @@ const ISSUED_XP = [
                 footer form, so they wait for visibility instead. */}
             <SearchBox client:load size="lg" />
             <p class="mt-2 font-data text-[11px] text-white/55">
-              Searching needs no wallet. You only connect one to make your own.
+              {t('landing.hero.searchHint')}
             </p>
           </div>
         </div>
 
-        <div class="lg:pl-4">
+        <div class="lg:ps-4">
           <div class="mb-2 flex items-center justify-between">
             <span class="font-display text-[10px] tracking-[0.2em] text-white/55">
-              A GIFTRO
+              {t('landing.peek.label')}
             </span>
-            <span class="font-data text-[10px] text-white/55">this, at your handle</span>
+            <span class="font-data text-[10px] text-white/55">
+              {t('landing.peek.caption')}
+            </span>
           </div>
           <SheetPeek client:visible />
         </div>
@@ -121,27 +129,29 @@ const ISSUED_XP = [
       <!-- what's on a giftro -->
       <section class="border-t border-white/8 py-14 md:py-20">
         <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-          What's on a giftro
+          {t('landing.parts.heading')}
         </h2>
         <p class="mt-2 max-w-lg text-[15px] leading-relaxed text-white/55">
-          Four things. Three of them you write yourself.
+          {t('landing.parts.intro')}
         </p>
 
         <div class="mt-8 grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           {
             GIFTRO_PARTS.map((part) => (
               <article
-                class="slab cut relative overflow-hidden p-5 pl-6"
+                class="slab cut relative overflow-hidden p-5 ps-6"
                 style={`--accent: ${part.accent}`}
               >
-                <span class="tick absolute inset-y-0 left-0 w-[2px]" />
+                <span class="tick absolute inset-y-0 start-0 w-[2px]" />
                 <h3
                   class="font-display text-[13px] font-semibold tracking-[0.18em]"
                   style={`color: ${part.accent}`}
                 >
-                  {part.title}
+                  {t(part.title)}
                 </h3>
-                <p class="mt-3 text-[14px] leading-relaxed text-white/60">{part.body}</p>
+                <p class="mt-3 text-[14px] leading-relaxed text-white/60">
+                  {t(part.body)}
+                </p>
               </article>
             ))
           }
@@ -152,26 +162,24 @@ const ISSUED_XP = [
       <section class="border-t border-white/8 py-14 md:py-20">
         <div class="max-w-lg">
           <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-            Two ways to earn Aura
+            {t('landing.aura.heading')}
           </h2>
           <p class="mt-3 text-[15px] leading-relaxed text-white/60">
-            What you post, and what a community issues you. Both count, because an award
-            someone else handed you is more proof of work than a line you typed — not
-            less. A thousand Aura is a level.
+            {t('landing.aura.body')}
           </p>
         </div>
 
         <div class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
           <div>
             <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">
-              YOU POST
+              {t('landing.aura.postedHeading')}
             </h3>
             <dl class="mt-2 grid grid-cols-2 gap-2">
               {
                 POSTED_XP.map((row) => (
                   <div class="slab cut-sm p-4 text-center">
                     <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">
-                      {row.label}
+                      {t(row.label)}
                     </dt>
                     <dd
                       class="mt-1 font-display text-2xl font-bold"
@@ -187,14 +195,14 @@ const ISSUED_XP = [
 
           <div>
             <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">
-              AN ORG ISSUES
+              {t('landing.aura.issuedHeading')}
             </h3>
             <dl class="mt-2 grid grid-cols-3 gap-2">
               {
                 ISSUED_XP.map((row) => (
                   <div class="slab cut-sm p-4 text-center">
                     <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">
-                      {row.label}
+                      {t(row.label)}
                     </dt>
                     <dd
                       class="mt-1 font-display text-2xl font-bold"
@@ -209,17 +217,20 @@ const ISSUED_XP = [
           </div>
 
           <div class="lg:w-32">
-            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">A LEVEL</h3>
+            <h3 class="font-data text-[10px] tracking-[0.2em] text-white/55">
+              {t('landing.aura.levelHeading')}
+            </h3>
             <div class="slab cut-sm mt-2 p-4 text-center">
-              <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">AURA</dt>
+              <dt class="font-data text-[9px] tracking-[0.18em] text-white/55">
+                {t('landing.aura.levelLabel')}
+              </dt>
               <dd class="mt-1 font-display text-2xl font-bold text-lavender-500">1k</dd>
             </div>
           </div>
         </div>
 
         <p class="mt-5 max-w-2xl font-data text-[11px] leading-relaxed text-white/55">
-          Pinning is curation, so hiding a quest doesn't deflate your level either.
-          Badge Aura lands with issuance — nothing issues badges yet.
+          {t('landing.aura.note')}
         </p>
       </section>
 
@@ -228,18 +239,16 @@ const ISSUED_XP = [
         <div class="grid gap-8 lg:grid-cols-2 lg:items-center">
           <div>
             <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-              A directory, not a link list
+              {t('landing.directory.heading')}
             </h2>
             <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
-              One giftro is a better link-in-bio. All of them together are an index of who
-              is actually in this space and which communities they belong to — because a
-              badge is a claim someone else backed, not one you wrote about yourself.
+              {t('landing.directory.body')}
             </p>
             <a
               href="/app"
               class="cut-sm mt-6 inline-flex min-h-11 items-center gap-2 border border-white/12 bg-black/30 px-3.5 py-2 font-display text-[10px] tracking-[0.2em] text-white/70 transition hover:border-white/25 hover:text-white"
             >
-              OPEN THE DIRECTORY
+              {t('landing.directory.cta')}
             </a>
           </div>
 
@@ -247,16 +256,15 @@ const ISSUED_XP = [
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
               <span class="font-data text-[10px] tracking-[0.18em] text-aqua-500">01</span>
               <span class="text-[14px] leading-relaxed text-white/60">
-                Search by handle, by name, or by what someone does. It runs over every
-                claimed giftro, needs no wallet, and is free.
+                {t('landing.directory.point1')}
               </span>
             </li>
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
               <span class="font-data text-[10px] tracking-[0.18em] text-sky-500">02</span>
               <span class="text-[14px] leading-relaxed text-white/60">
-                Communities award badges to the people who showed up, built, or won —
-                and the same search then finds people by the orgs they belong to.{' '}
-                <span class="text-white/55">Lands with issuance.</span>
+                {t('landing.directory.point2', {
+                  note: t('landing.directory.point2Note'),
+                })}
               </span>
             </li>
             <li class="slab cut-sm flex items-baseline gap-3 p-4">
@@ -264,7 +272,7 @@ const ISSUED_XP = [
                 03
               </span>
               <span class="text-[14px] leading-relaxed text-white/60">
-                Connecting with someone stops being a cold DM into the void.
+                {t('landing.directory.point3')}
               </span>
             </li>
           </ul>
@@ -278,33 +286,35 @@ const ISSUED_XP = [
             <span
               class="cut-sm inline-flex items-center gap-1.5 border border-banana-500/35 bg-banana-500/8 px-2.5 py-1 font-display text-[9px] tracking-[0.2em] text-banana-500"
             >
-              OPTIONAL · THE ONLY PAID PART
+              {t('landing.mint.eyebrow')}
             </span>
             <h2 class="mt-5 font-display text-2xl font-bold tracking-tight md:text-3xl">
-              Etch it into Solana
+              {t('landing.mint.heading')}
             </h2>
             <p class="mt-3 max-w-lg text-[15px] leading-relaxed text-white/60">
-              Listing is free forever. Minting writes your giftro on-chain as a soulbound
-              token — bound to your wallet, impossible to transfer away. Aura farming,
-              except the receipts are permanent. Skip it and nothing on your page stops
-              working.
+              {t('landing.mint.body')}
             </p>
             <p class="mt-3 max-w-lg text-[13px] leading-relaxed text-white/55">
-              You pay Solana's network rent (about 0.003 SOL) either way. The donation on
-              top is optional, starts at $1, and is what funds building this — the same
-              way any other open-source project you like keeps its lights on.
+              {t('landing.mint.bodySecondary')}
             </p>
           </div>
 
           <div class="slab cut-sm p-5 lg:w-64">
-            <div class="font-data text-[10px] tracking-[0.2em] text-white/55">PRICING</div>
-            <div class="mt-3 flex items-baseline gap-2">
-              <span class="font-display text-3xl font-bold text-aqua-500">FREE</span>
-              <span class="font-data text-[11px] text-white/55">to list</span>
+            <div class="font-data text-[10px] tracking-[0.2em] text-white/55">
+              {t('landing.mint.pricing')}
             </div>
-            <div class="mt-3 border-t border-white/8 pt-3 font-data text-[11px] leading-relaxed text-white/55">
-              Minting costs network rent. Donating on top is optional — $1, $5, $10, or
-              nothing at all.
+            <div class="mt-3 flex items-baseline gap-2">
+              <span class="font-display text-3xl font-bold text-aqua-500">
+                {t('landing.mint.free')}
+              </span>
+              <span class="font-data text-[11px] text-white/55">
+                {t('landing.mint.toList')}
+              </span>
+            </div>
+            <div
+              class="mt-3 border-t border-white/8 pt-3 font-data text-[11px] leading-relaxed text-white/55"
+            >
+              {t('landing.mint.note')}
             </div>
           </div>
         </div>
@@ -313,10 +323,10 @@ const ISSUED_XP = [
       <!-- closing claim -->
       <section class="border-t border-white/8 py-14 text-center md:py-20">
         <h2 class="font-display text-2xl font-bold tracking-tight md:text-3xl">
-          Take your handle
+          {t('landing.claim.heading')}
         </h2>
         <p class="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-white/55">
-          It becomes your URL, and it's the one thing you can't change later.
+          {t('landing.claim.body')}
         </p>
         <div class="mt-8 flex justify-center">
           <ClaimBar client:visible />
@@ -329,36 +339,49 @@ const ISSUED_XP = [
         class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-6 font-data text-[10px] tracking-[0.2em] text-white/55 md:px-6"
       >
         <span>
-          BUILT BY
+          {t('footer.builtBy')}
           <a
             href="https://metasquare.tech"
             target="_blank"
             rel="noreferrer noopener"
-            class="inline-flex min-h-11 items-center text-white/55 transition hover:text-white/70">METASQUARE LABS</a
+            class="inline-flex min-h-11 items-center text-white/55 transition hover:text-white/70"
+            >METASQUARE LABS</a
           >
         </span>
         <span class="flex-1"></span>
+        <LocaleSwitcher
+          locale={locale}
+          label={t('locale.switch', { language: LOCALE_NAMES[nextLocale] })}
+          client:idle
+        />
         <a
           href="https://github.com/Niraj-Kamdar/giftro"
           target="_blank"
           rel="noreferrer noopener"
-          class="inline-flex min-h-11 items-center transition hover:text-white/70">STAR ON GITHUB</a
+          class="inline-flex min-h-11 items-center transition hover:text-white/70"
+          >{t('footer.star')}</a
         >
-        <a href="/terms" class="transition hover:text-white/50">TERMS</a>
-        <a href="/privacy" class="transition hover:text-white/50">PRIVACY</a>
-        <a href="/supporters" class="transition hover:text-white/50">SUPPORTERS</a>
-        <a href="/changelog" class="transition hover:text-white/50">CHANGELOG</a>
-        <a href="/status" class="transition hover:text-white/50">STATUS</a>
-        <a href="/waitlist" class="transition hover:text-white/50">WAITLIST</a>
+        <a href="/terms" class="transition hover:text-white/50">{t('footer.terms')}</a>
+        <a href="/privacy" class="transition hover:text-white/50">{t('footer.privacy')}</a>
+        <a href="/supporters" class="transition hover:text-white/50">
+          {t('footer.supporters')}
+        </a>
+        <a href="/changelog" class="transition hover:text-white/50">
+          {t('footer.changelog')}
+        </a>
+        <a href="/status" class="transition hover:text-white/50">{t('footer.status')}</a>
+        <a href="/waitlist" class="transition hover:text-white/50">{t('footer.waitlist')}</a>
         <a
           href="/random"
-          title="A random giftro"
-          aria-label="A random giftro"
+          title={t('nav.random')}
+          aria-label={t('nav.random')}
           class="inline-flex h-11 w-11 items-center justify-center transition hover:text-white/70"
         >
           <Dices className="h-3 w-3" />
         </a>
-        <a href="/new" class="inline-flex min-h-11 items-center transition hover:text-white/70">NEW GIFTRO</a>
+        <a href="/new" class="inline-flex min-h-11 items-center transition hover:text-white/70">
+          {t('footer.new')}
+        </a>
       </div>
     </footer>
   </div>

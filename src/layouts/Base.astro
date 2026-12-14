@@ -37,6 +37,11 @@ const pageDescription = description ?? t('meta.description')
 
 const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
 
+// X-148: a page with no image of its own still unfurls as something. The mark
+// is the one image every page is guaranteed to have, and a square icon is the
+// `summary` card, not `summary_large_image` (which would letterbox it).
+const shareImage = image ?? new URL('/icons/icon-512.png', Astro.site ?? Astro.url).href
+
 // The floating dock is site chrome, so the embeddable widget opts out: an
 // iframe on somebody else's article gets the sheet and nothing around it.
 const showDock = !Astro.url.pathname.startsWith('/embed')
@@ -150,16 +155,33 @@ const showDock = !Astro.url.pathname.startsWith('/embed')
     <meta property="og:site_name" content="Giftro" />
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={pageTitle} />
-    {pageDescription && <meta property="og:description" content={pageDescription} />}
+    <meta property="og:description" content={pageDescription} />
     {canonicalUrl && <meta property="og:url" content={canonicalUrl.href} />}
-    {image && <meta property="og:image" content={image} />}
+    <meta property="og:image" content={shareImage} />
+    <meta property="og:image:alt" content={`${pageTitle} — the Giftro mark`} />
     <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
-    {image && <meta name="twitter:image" content={image} />}
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
+    <meta name="twitter:image" content={shareImage} />
 
     <slot name="head" />
   </head>
   <body>
-    <slot />
+    {/*
+      X-146: the first thing a keyboard lands on, and it skips the whole header
+      on every page. The target is a wrapper rather than each page's <main>,
+      because pages nest their own landmarks and a missing id would make the
+      link do nothing.
+    */}
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:border focus:border-aqua-500 focus:bg-[#08080f] focus:px-3 focus:py-2 focus:font-display focus:text-[10px] focus:tracking-[0.2em] focus:text-aqua-500"
+    >
+      SKIP TO CONTENT
+    </a>
+    <div id="main-content" tabindex="-1">
+      <slot />
+    </div>
     {showDock && <UtilityDock client:load />}
 
     {/*

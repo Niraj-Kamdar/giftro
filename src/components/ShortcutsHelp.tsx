@@ -1,11 +1,14 @@
 // F-147: the `?` modal. The list comes from lib/shortcuts.ts, so it is the
 // same registry the handlers are written against.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SHORTCUT_GROUPS, isEditableTarget } from '../lib/shortcuts'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 
 export function ShortcutsHelp() {
   const [open, setOpen] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, open)
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -46,6 +49,7 @@ export function ShortcutsHelp() {
           }}
         >
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Keyboard shortcuts"
@@ -58,6 +62,7 @@ export function ShortcutsHelp() {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
+                aria-label="Close keyboard shortcuts"
                 className="flex min-h-11 min-w-11 items-center justify-center font-data text-[11px] text-white/55 transition hover:text-white"
               >
                 ESC

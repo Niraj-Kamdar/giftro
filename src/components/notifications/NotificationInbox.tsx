@@ -6,12 +6,15 @@
 // short, and a scroll listener inside a modal is a lot of machinery for a
 // second page that most people never reach.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Portal } from '../Portal'
 import { Bell, Loader2, X } from '../icons'
 import { SecondaryButton } from '../forms/controls'
 import { api } from '../../lib/api/client'
 import { relativeTime } from '../../lib/notification/format'
+import { EmptyState } from '../ui/EmptyState'
+import { SkeletonRows } from '../ui/Skeleton'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 
 export type InboxNotification = {
   id: string
@@ -47,6 +50,8 @@ export function NotificationInbox({
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef)
 
   const publishUnread = useCallback(
     (next: number) => {
@@ -147,6 +152,7 @@ export function NotificationInbox({
         />
 
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Notifications"
@@ -183,20 +189,18 @@ export function NotificationInbox({
 
           <div className="min-h-0 flex-1 overflow-y-auto border-t border-white/8">
             {loading && items.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 px-4 py-10 font-data text-[11px] text-white/55">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> loading…
+              <div className="px-4 py-3" aria-busy="true">
+                <SkeletonRows rows={3} />
               </div>
             ) : items.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                <Bell className="h-5 w-5 text-white/25" />
-                <p className="font-display text-[10px] tracking-[0.18em] text-white/55">
-                  NOTHING YET
-                </p>
-                <p className="max-w-[16rem] font-data text-[10px] leading-relaxed text-white/55">
-                  Badges, org decisions and mints land here. Issued a badge? It shows up the
-                  moment it is yours.
-                </p>
-              </div>
+              <EmptyState
+                icon={Bell}
+                title="NOTHING YET"
+                action={{ label: 'BROWSE BADGES', href: '/badges' }}
+              >
+                Badges, org decisions and mints land here. Issued a badge? It shows up the
+                moment it is yours.
+              </EmptyState>
             ) : (
               items.map((item) => {
                 const rowClass =

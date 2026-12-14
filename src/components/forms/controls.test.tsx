@@ -36,6 +36,36 @@ describe('Field', () => {
       document.getElementById('title'),
     )
   })
+
+  it('names a control and its error even without an explicit htmlFor', () => {
+    render(
+      <Field label="DISPLAY NAME" error="A name is required.">
+        <TextInput value="" onChange={() => {}} />
+      </Field>,
+    )
+
+    const input = screen.getByRole('textbox', { name: /display name/i })
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id)
+    expect(screen.getByRole('alert').textContent).toBe('A name is required.')
+  })
+
+  it('labels a group of choices when it is not a single input', () => {
+    render(
+      <Field label="STATUS">
+        <Choice
+          options={[
+            { value: 'SHIPPED', label: 'SHIPPED' },
+            { value: 'IN_PROGRESS', label: 'IN PROGRESS' },
+          ]}
+          value="SHIPPED"
+          onChange={() => {}}
+        />
+      </Field>,
+    )
+
+    expect(screen.getByRole('group', { name: /status/i })).toBeTruthy()
+  })
 })
 
 describe('TextInput and TextArea', () => {

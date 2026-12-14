@@ -98,9 +98,7 @@ function LinkWalletForm() {
             <Wallet className="h-3.5 w-3.5" /> CONNECT WALLET
           </PrimaryButton>
         )}
-        <a href="/settings">
-          <SecondaryButton>CANCEL</SecondaryButton>
-        </a>
+        <SecondaryButton href="/settings">CANCEL</SecondaryButton>
       </div>
     </div>
   )

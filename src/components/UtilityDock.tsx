@@ -13,7 +13,10 @@ import { ShortcutsHelp } from './ShortcutsHelp'
 
 export function UtilityDock() {
   return (
-    <div className="pointer-events-none fixed right-3 bottom-3 z-40 flex flex-col items-end gap-2 print:hidden">
+    <aside
+      aria-label="Page tools"
+      className="pointer-events-none fixed right-3 bottom-3 z-40 flex flex-col items-end gap-2 print:hidden"
+    >
       <div className="pointer-events-auto flex flex-col items-end gap-2">
         <PwaInstall />
         <div className="flex items-center gap-2">
@@ -22,6 +25,6 @@ export function UtilityDock() {
         </div>
         <FeedbackWidget />
       </div>
-    </div>
+    </aside>
   )
 }

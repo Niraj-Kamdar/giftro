@@ -12,10 +12,12 @@
  * true and "free" being a surprise at the wallet prompt.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ExternalLink, Heart, Loader2, Sparkles, Wallet, X } from '../icons'
 import { Portal } from '../Portal'
 import { PrimaryButton, SecondaryButton } from '../forms/controls'
+import { useToast } from '../feedback/toast-context'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { shortAddress } from '../../hooks/useWalletSession'
 import type { Profile } from '../../lib/db/profile'
 import {
@@ -49,6 +51,9 @@ export function MintDialog({
   const mint = useMint(target)
   const [selection, setSelection] = useState<number | typeof CUSTOM>(DEFAULT_DONATION_CENTS)
   const [custom, setCustom] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const toast = useToast()
+  useFocusTrap(dialogRef)
 
   useEffect(() => {
     void mint.loadQuote()
@@ -66,8 +71,11 @@ export function MintDialog({
   // Handing the finished profile back closes the loop without a page reload,
   // so the sheet behind the dialog shows the mint immediately.
   useEffect(() => {
-    if (mint.phase === 'done' && mint.profile) onMinted(mint.profile)
-  }, [mint.phase, mint.profile, onMinted])
+    if (mint.phase !== 'done' || !mint.profile) return
+    onMinted(mint.profile)
+    // The dialog stays open on its receipt; this is the note for after it closes.
+    toast('Your giftro is minted', 'success')
+  }, [mint.phase, mint.profile, onMinted, toast])
 
   const customResult = useMemo(
     () => (selection === CUSTOM ? parseCustomDonation(custom) : null),
@@ -102,6 +110,7 @@ export function MintDialog({
         />
 
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Mint your giftro"
@@ -182,11 +191,18 @@ export function MintDialog({
                         inputMode="decimal"
                         value={custom}
                         placeholder="$25"
+                        aria-label="Custom donation amount in dollars"
+                        aria-invalid={custom.trim() !== '' && customResult !== null && !customResult.ok}
+                        aria-describedby="mint-custom-error"
                         onChange={(event) => setCustom(event.target.value)}
                         className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white placeholder-white/55 transition focus:border-lavender-500 focus:shadow-[0_0_0_1px_var(--color-lavender-500)]"
                       />
                       {custom.trim() !== '' && customResult && !customResult.ok && (
-                        <p className="mt-1.5 font-data text-[10px] text-pink-500">
+                        <p
+                          id="mint-custom-error"
+                          role="alert"
+                          className="mt-1.5 font-data text-[10px] text-pink-500"
+                        >
                           {customMessage(customResult.reason)}
                         </p>
                       )}

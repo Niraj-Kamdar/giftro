@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api/client'
 import { CopyButton } from './CopyButton'
+import { SkeletonText } from '../ui/Skeleton'
 
 type Summary = { code: string | null; count: number; handles: string[] }
 
@@ -42,7 +43,7 @@ export function ReferralPanel() {
       {error ? (
         <p className="mt-2 font-data text-[11px] text-pink-500">{error}</p>
       ) : !summary ? (
-        <p className="mt-2 font-data text-[11px] text-white/40">Loading…</p>
+        <SkeletonText lines={2} className="mt-2" />
       ) : !summary.code ? (
         <p className="mt-2 font-data text-[11px] text-white/55">
           No code could be issued right now.
@@ -59,7 +60,7 @@ export function ReferralPanel() {
           <p className="mt-3 font-data text-[11px] leading-relaxed text-white/55">
             {summary.count === 0
               ? 'Nobody has joined through your code yet.'
-              : `${summary.count} ${summary.count === 1 ? 'profile' : 'profiles'} joined through you.`}
+              : `${summary.count} ${summary.count === 1 ? 'giftro' : 'giftros'} joined through you.`}
           </p>
 
           {summary.handles.length > 0 && (

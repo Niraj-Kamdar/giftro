@@ -58,7 +58,7 @@ const weekLabel = new Intl.DateTimeFormat('en', {
 
 <Base
   title="Discover — Giftro"
-  description="Who is building on Solana this week: trending Giftros, new sheets, and people to find by skill."
+  description="Who is building on Solana this week: trending Giftros, new ones, and people to find by skill."
   canonical="/discover"
 >
   <div class="relative min-h-screen overflow-x-hidden bg-[#04040a] text-white">
@@ -105,6 +105,7 @@ const weekLabel = new Intl.DateTimeFormat('en', {
         entries={trendingEntries}
         empty="Nothing moved yet this week."
         accent="aqua"
+        more={{ href: '/app', label: 'SEARCH EVERYONE' }}
       />
 
       <DiscoveryList
@@ -112,6 +113,7 @@ const weekLabel = new Intl.DateTimeFormat('en', {
         entries={fresh}
         empty="No new Giftros this week."
         accent="lavender"
+        more={{ href: '/new', label: 'CLAIM A HANDLE' }}
       />
 
       <section class="mt-10" aria-labelledby="discover-skills">

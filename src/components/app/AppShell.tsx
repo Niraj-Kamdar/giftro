@@ -30,6 +30,9 @@ import { OwnedAssets } from './OwnedAssets'
 import { SearchBox } from '../search/SearchBox'
 import { SavedSearches } from '../search/SavedSearches'
 import { CommandPalette } from '../palette/CommandPalette'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { Skeleton } from '../ui/Skeleton'
+import { ToastProvider } from '../feedback/Toast'
 
 /** A quiet line under the search box. Never a box — the box is the search box. */
 function Aside({ children }: { children: React.ReactNode }) {
@@ -45,6 +48,18 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
 }
 
 export function AppShell() {
+  // The boundary is inside the island because that is where a render error is
+  // caught; without it a thrown child blanks the whole page with no way back.
+  return (
+    <ErrorBoundary label="app">
+      <ToastProvider>
+        <AppShellContent />
+      </ToastProvider>
+    </ErrorBoundary>
+  )
+}
+
+function AppShellContent() {
   // The same answer the header is already reading — `/api/auth/session` returns
   // the owned profile alongside the address, so there is nothing extra to ask.
   const { checked, address, profile } = useSession()
@@ -134,8 +149,16 @@ function Mine({
   address: string | null
   profile: Profile | null
 }) {
-  // Not "signed out" — the first check has not come back yet.
-  if (!checked) return null
+  // Not "signed out" — the first check has not come back yet. A skeleton holds
+  // the place the card (or the line) is about to take, so the page does not
+  // jump when the cookie answers.
+  if (!checked) {
+    return (
+      <div className="mx-auto max-w-md" aria-busy="true">
+        <Skeleton className="h-24 w-full" label="Checking your wallet" />
+      </div>
+    )
+  }
 
   if (!address) {
     return (

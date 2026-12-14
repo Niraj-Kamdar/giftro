@@ -13,6 +13,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowRight, Loader2, Search, Sparkles, X } from '../icons'
 import { Avatar } from '../sheet/avatar'
+import { SkeletonRows } from '../ui/Skeleton'
+import { useToast } from '../feedback/toast-context'
 import { api, type ApiResult } from '../../lib/api/client'
 import { useHandleCheck, type HandleCheckState } from '../../hooks/useHandleCheck'
 import { HANDLE_REJECTION_MESSAGES } from '../../lib/validation/handle'
@@ -157,6 +159,7 @@ export function SearchBox({
   const prefetchedRef = useRef(new Set<string>())
   const id = useId()
   const [check] = useHandleCheck(query)
+  const toast = useToast()
 
   // Astro's own prefetch script binds its hover strategy to the anchors that
   // exist at page load, so a result rendered after a search would never get
@@ -360,7 +363,8 @@ export function SearchBox({
 
     setSaveOpen(false)
     setSaveName('')
-    setSaveNote('saved')
+    setSaveNote('')
+    toast('Search saved', 'success')
   }
 
   const open = (handle: string) => {
@@ -436,6 +440,7 @@ export function SearchBox({
         />
         <input
           ref={inputRef}
+          type="search"
           value={query}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
@@ -444,6 +449,7 @@ export function SearchBox({
           autoFocus={autoFocus}
           aria-label="Search Giftro"
           aria-controls={showPanel ? `${id}-panel` : undefined}
+          enterKeyHint="go"
           autoComplete="off"
           spellCheck={false}
           className={`${FIELD} ${SIZES[size].input}`}
@@ -456,6 +462,8 @@ export function SearchBox({
       {showPanel && (
         <div
           id={`${id}-panel`}
+          role="region"
+          aria-label="Search results"
           className="cut-sm absolute inset-x-0 top-full z-20 mt-2 max-h-[70vh] overflow-y-auto border border-white/18 bg-[#0a0a14] text-left shadow-[0_18px_50px_-20px_#000]"
         >
           <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-2 py-2">
@@ -617,9 +625,9 @@ export function SearchBox({
           )}
 
           {hits === null ? (
-            <p className="flex items-center gap-1.5 px-3 py-3 font-data text-[11px] text-white/55">
-              <Loader2 className="h-3 w-3 animate-spin" /> searching…
-            </p>
+            <div className="px-3 py-2" aria-busy="true">
+              <SkeletonRows rows={2} />
+            </div>
           ) : (
             <>
               {rows.map((row, index) =>
@@ -715,6 +723,13 @@ export function SearchBox({
                     badgeFilter !== null ||
                     locationFilter !== null
                   }
+                  onClear={() => {
+                    setKind('ALL')
+                    setAvailability('')
+                    setBadgeKind('')
+                    setBadgeFilter(null)
+                    setLocationFilter(null)
+                  }}
                 />
               )}
 
@@ -761,10 +776,12 @@ function EmptyLine({
   query,
   check,
   filtered,
+  onClear,
 }: {
   query: string
   check: HandleCheckState
   filtered: boolean
+  onClear: () => void
 }) {
   if (check.status === 'checking') {
     return (
@@ -782,5 +799,18 @@ function EmptyLine({
         ? 'No matches with that filter.'
         : 'Nobody here by that name yet.'
 
-  return <p className="px-3 py-3 font-data text-[11px] text-white/55">{hint}</p>
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 font-data text-[11px] text-white/55">
+      <span className="min-w-0 flex-1">{hint}</span>
+      {filtered && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="inline-flex min-h-9 items-center text-aqua-500 transition hover:text-white"
+        >
+          clear the filters
+        </button>
+      )}
+    </div>
+  )
 }

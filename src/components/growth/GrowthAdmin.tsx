@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api/client'
 import { AlertTriangle, BadgeCheck, Loader2, Plus, Trash2 } from '../icons'
+import { SkeletonText } from '../ui/Skeleton'
 
 type Featured = {
   profileId: string
@@ -195,9 +196,7 @@ export function GrowthAdmin() {
           </div>
 
           {!featured ? (
-            <p className="flex items-center gap-2 font-data text-[11px] text-white/40">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
-            </p>
+            <SkeletonText lines={3} className="py-2" />
           ) : featured.length === 0 ? (
             <p className="cut-sm border border-white/10 bg-black/30 px-4 py-6 text-center font-data text-[11px] text-white/35">
               Nothing featured yet.
@@ -267,9 +266,7 @@ export function GrowthAdmin() {
         <>
           {waitlistError && <ErrorLine message={waitlistError} />}
           {!waitlist ? (
-            <p className="flex items-center gap-2 font-data text-[11px] text-white/40">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
-            </p>
+            <SkeletonText lines={3} className="py-2" />
           ) : waitlist.entries.length === 0 ? (
             <p className="cut-sm border border-white/10 bg-black/30 px-4 py-6 text-center font-data text-[11px] text-white/35">
               Nobody on the list yet.

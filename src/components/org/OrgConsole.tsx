@@ -13,6 +13,7 @@ import {
   WalletGateSignIn,
 } from '../auth/WalletGate'
 import { Choice, Field, FormError, PrimaryButton, TextArea, TextInput } from '../forms/controls'
+import { SkeletonText } from '../ui/Skeleton'
 import { ArrowLeft, BadgeCheck, CalendarDays, Check, Copy, Loader2, Plus, ScrollText, Sparkles, Trash2, TrendingUp, Trophy, Users } from '../icons'
 import { useWalletSession } from '../../hooks/useWalletSession'
 import { api } from '../../lib/api/client'
@@ -814,7 +815,9 @@ function TeamPanel({
     return (
       <Panel accent="lavender">
         <PanelHead icon={<Users className="h-3.5 w-3.5" />} title="TEAM" accent="lavender" />
-        <p className="px-4 py-8 text-center font-data text-[11px] text-white/55">Loading…</p>
+        <div className="px-4 py-4">
+          <SkeletonText lines={3} />
+        </div>
       </Panel>
     )
   }
@@ -927,7 +930,9 @@ function AnalyticsPanel({ analytics }: { analytics: OrgAnalytics | null }) {
     return (
       <Panel accent="aqua">
         <PanelHead icon={<TrendingUp className="h-3.5 w-3.5" />} title="ANALYTICS" accent="aqua" />
-        <p className="px-4 py-8 text-center font-data text-[11px] text-white/55">Loading…</p>
+        <div className="px-4 py-4">
+          <SkeletonText lines={3} />
+        </div>
       </Panel>
     )
   }

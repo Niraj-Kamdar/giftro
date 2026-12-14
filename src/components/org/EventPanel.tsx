@@ -18,6 +18,7 @@ import {
 } from '../forms/controls'
 import { CalendarDays, Check, Loader2, Pencil, Plus, QrCode, Trash2 } from '../icons'
 import { FancyQR, Panel, PanelHead } from '../sheet/ui'
+import { formatDateTime } from '../../lib/format'
 
 /** ISO instant -> the local `datetime-local` value the input shows. */
 function toLocalInput(iso: string): string {
@@ -35,8 +36,10 @@ function fromLocalInput(value: string): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
+/** Stored instants are UTC; say so rather than showing a bare slice. */
 function shortWhen(iso: string): string {
-  return iso.slice(0, 16).replace('T', ' ')
+  const formatted = formatDateTime(iso, 'UTC')
+  return formatted ? `${formatted} UTC` : iso.slice(0, 16).replace('T', ' ')
 }
 
 export function EventPanel({

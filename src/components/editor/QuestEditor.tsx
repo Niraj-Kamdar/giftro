@@ -12,12 +12,15 @@ import {
   PinOff,
   Plus,
   Save,
+  ScrollText,
   Trash2,
   X,
 } from '../icons'
 import { api } from '../../lib/api/client'
 import type { Quest } from '../../lib/db/quest'
+import { formatDateTime } from '../../lib/format'
 import { questXp, reorderQuests, statusLabel } from '../../lib/sheet/view'
+import { isHttpUrl } from '../../lib/validation/url'
 import {
   MAX_QUEST_DETAILS,
   MAX_QUEST_TAGS,
@@ -39,6 +42,8 @@ import {
   TextInput,
   Toggle,
 } from '../forms/controls'
+import { EmptyState } from '../ui/EmptyState'
+import { useToast } from '../feedback/toast-context'
 import { PINNED_LIMIT } from '../../lib/sheet/view'
 
 type Draft = {
@@ -174,6 +179,7 @@ export function QuestEditor({
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const toast = useToast()
   // Deleting a quest cannot be undone, so it takes two clicks. Done inline
   // rather than with confirm(), which blocks the page on a browser modal.
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
@@ -194,6 +200,7 @@ export function QuestEditor({
     }
     onQuestsChange([...quests, result.value])
     setAdding(false)
+    toast('Quest added', 'success')
     return true
   }
 
@@ -208,6 +215,7 @@ export function QuestEditor({
     }
     onQuestsChange(quests.map((quest) => (quest.id === id ? result.value : quest)))
     setOpenId(null)
+    toast('Quest saved', 'success')
     return true
   }
 
@@ -227,6 +235,7 @@ export function QuestEditor({
       return
     }
     onQuestsChange(quests.filter((quest) => quest.id !== id))
+    toast('Quest deleted', 'info')
   }
 
   const togglePin = async (quest: Quest) => {
@@ -325,10 +334,15 @@ export function QuestEditor({
       )}
 
       {quests.length === 0 && !adding && (
-        <div className="slab cut-sm px-4 py-10 text-center">
-          <p className="font-data text-[11px] text-white/55">
-            No quests yet. A quest is something you made and chose to show off.
-          </p>
+        <div className="slab cut-sm">
+          <EmptyState
+            icon={ScrollText}
+            title="NO QUESTS YET"
+            action={{ label: 'ADD QUEST', onClick: () => setAdding(true) }}
+          >
+            A quest is something you made and chose to show off. The first one is
+            usually a project.
+          </EmptyState>
         </div>
       )}
 
@@ -388,6 +402,8 @@ export function QuestEditor({
               <button
                 type="button"
                 onClick={() => setOpenId(openId === quest.id ? null : quest.id)}
+                aria-expanded={openId === quest.id}
+                aria-controls={`quest-form-${quest.id}`}
                 className="min-w-0 flex-1 text-left"
               >
                 <span className="block truncate font-display text-[13px] tracking-[0.1em] text-white">
@@ -451,7 +467,7 @@ export function QuestEditor({
             </div>
 
             {openId === quest.id && (
-              <div className="border-t border-white/8 p-4">
+              <div id={`quest-form-${quest.id}`} className="border-t border-white/8 p-4">
                 <QuestForm
                   handle={handle}
                   initial={toDraft(quest)}
@@ -487,10 +503,38 @@ function QuestForm({
   const [draft, setDraft] = useState<Draft>(initial)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  // X-135: errors appear once a field has been left, not while it is being
+  // typed into for the first time. The server still has the last word on save.
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const touch = (key: string) => setTouched((current) => ({ ...current, [key]: true }))
   // A double click can arrive before `busy` re-renders the button as disabled.
   const guardSubmit = useSubmitGuard()
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }))
+
+  const titleError =
+    touched.title && draft.title.trim().length === 0 ? 'A quest needs a title.' : undefined
+
+  const linkError = (() => {
+    const value = draft.link.trim()
+    if (!touched.link || !value) return undefined
+    if (/\s/.test(value)) return 'A link cannot contain spaces.'
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(value)
+    if (scheme && !['http', 'https'].includes(scheme[1].toLowerCase())) {
+      return 'Only http(s) links are allowed.'
+    }
+    return undefined
+  })()
+
+  const mediaError = (key: 'mediaLink' | 'mediaRepo', value: string) =>
+    touched[key] && value.trim() && !isHttpUrl(value.trim())
+      ? 'Must be a full https:// URL.'
+      : undefined
+
+  const publishTime = draft.publishAt ? formatDateTime(draft.publishAt) : ''
+  const publishHint = publishTime
+    ? `Publish time ${publishTime} · the sheet shows it once that passes.`
+    : ''
 
   // Same owner-gated endpoint the banner and portrait use; `kind=quest` only
   // changes the R2 key prefix. The URL lands in the media draft and is saved
@@ -525,10 +569,11 @@ function QuestForm({
 
   return (
     <div className="space-y-4">
-      <Field label="TITLE">
+      <Field label="TITLE" error={titleError}>
         <TextInput
           value={draft.title}
           onChange={(value) => set('title', value)}
+          onBlur={() => touch('title')}
           placeholder="GIFTRO"
           maxLength={120}
         />
@@ -577,14 +622,12 @@ function QuestForm({
             type="datetime-local"
             value={draft.publishAt}
             onChange={(event) => set('publishAt', event.target.value)}
+            aria-label="Publish at"
             className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
           />
         </Field>
         {draft.publishAt && !draft.draft && (
-          <p className="font-data text-[10px] text-banana-500">
-            Publish time {new Date(draft.publishAt).toLocaleString()} · the sheet shows it
-            once that passes.
-          </p>
+          <p className="font-data text-[10px] text-banana-500">{publishHint}</p>
         )}
       </div>
 
@@ -615,10 +658,11 @@ function QuestForm({
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="LINK" hint="optional">
+        <Field label="LINK" hint="optional" error={linkError}>
           <TextInput
             value={draft.link}
             onChange={(value) => set('link', value)}
+            onBlur={() => touch('link')}
             placeholder="github.com/you/thing"
             maxLength={512}
           />
@@ -633,6 +677,7 @@ function QuestForm({
             type="date"
             value={draft.datedOn}
             onChange={(event) => set('datedOn', event.target.value)}
+            aria-label="Quest date"
             className="cut-sm w-full border border-white/12 bg-black/40 px-3 py-2 font-data text-[13px] text-white transition focus:border-lavender-500"
           />
         </Field>
@@ -683,18 +728,20 @@ function QuestForm({
         {uploadError && <p className="font-data text-[10px] text-pink-500">{uploadError}</p>}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="LINK PREVIEW" hint="optional · https://…">
+          <Field label="LINK PREVIEW" hint="optional · https://…" error={mediaError('mediaLink', draft.mediaLink)}>
             <TextInput
               value={draft.mediaLink}
               onChange={(value) => set('mediaLink', value)}
+              onBlur={() => touch('mediaLink')}
               placeholder="https://demo.example"
               maxLength={512}
             />
           </Field>
-          <Field label="REPOSITORY" hint="optional · https://…">
+          <Field label="REPOSITORY" hint="optional · https://…" error={mediaError('mediaRepo', draft.mediaRepo)}>
             <TextInput
               value={draft.mediaRepo}
               onChange={(value) => set('mediaRepo', value)}
+              onBlur={() => touch('mediaRepo')}
               placeholder="https://github.com/you/thing"
               maxLength={512}
             />

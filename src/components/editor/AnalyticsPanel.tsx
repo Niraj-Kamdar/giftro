@@ -10,8 +10,11 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api/client'
 import type { AnalyticsSummary } from '../../lib/analytics/db'
-import { ArrowUpRight, Loader2, Signal, TrendingUp } from '../icons'
+import { ArrowUpRight, Signal, TrendingUp } from '../icons'
 import { FormError } from '../forms/controls'
+import { EmptyState } from '../ui/EmptyState'
+import { Skeleton, SkeletonText } from '../ui/Skeleton'
+import { formatNumber } from '../../lib/format'
 
 const CARD = 'cut-sm border border-white/10 bg-black/30'
 const HEAD =
@@ -22,7 +25,7 @@ function Stat({ label, value, accent }: { label: string; value: number; accent: 
     <div className={`${CARD} px-3 py-3`}>
       <div className="font-data text-[9px] tracking-[0.18em] text-white/55">{label}</div>
       <div className={`mt-1 font-display text-2xl leading-none font-bold ${accent}`}>
-        {value.toLocaleString()}
+        {formatNumber(value)}
       </div>
     </div>
   )
@@ -30,9 +33,7 @@ function Stat({ label, value, accent }: { label: string; value: number; accent: 
 
 function Empty({ children }: { children: string }) {
   return <p className="px-3 py-6 text-center font-data text-[11px] text-white/55">{children}</p>
-}
-
-export function AnalyticsPanel({ handle }: { handle: string }) {
+}export function AnalyticsPanel({ handle }: { handle: string }) {
   const [data, setData] = useState<AnalyticsSummary | null>(null)
   const [error, setError] = useState('')
 
@@ -56,9 +57,17 @@ export function AnalyticsPanel({ handle }: { handle: string }) {
 
   if (!data) {
     return (
-      <p className="flex items-center gap-2 font-data text-[11px] text-white/55">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" /> loading…
-      </p>
+      <div className="space-y-5" aria-busy="true">
+        <SkeletonText lines={2} className="max-w-2xl" />
+        <div className="grid gap-2 sm:grid-cols-3">
+          {[0, 1, 2].map((index) => (
+            <Skeleton key={index} className="h-[68px]" />
+          ))}
+        </div>
+        <div className={`${CARD} p-3`}>
+          <SkeletonText lines={4} />
+        </div>
+      </div>
     )
   }
 
@@ -84,10 +93,13 @@ export function AnalyticsPanel({ handle }: { handle: string }) {
           <TrendingUp className="h-3.5 w-3.5 text-aqua-500" /> VIEWS BY DAY
         </header>
         {data.viewsByDay.length === 0 ? (
-          <Empty>
-            No views recorded yet. They start counting as soon as somebody opens
-            the sheet with JavaScript on.
-          </Empty>
+          <EmptyState
+            title="NO VIEWS RECORDED YET"
+            action={{ label: 'OPEN YOUR GIFTRO', href: `/${handle}` }}
+          >
+            They start counting as soon as somebody opens the sheet with JavaScript on.
+            Sharing the link is what gets the first one.
+          </EmptyState>
         ) : (
           <ul className="divide-y divide-white/5">
             {data.viewsByDay.map((row) => (

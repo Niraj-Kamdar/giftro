@@ -62,7 +62,7 @@ export function MarkdownBody({
       {blocks.map((block, index) =>
         block.type === 'list' ? (
           block.ordered ? (
-            <ol key={index} className="list-decimal space-y-1 pl-4">
+            <ol key={index} className="list-decimal space-y-1 ps-4">
               {block.items.map((item, itemIndex) => (
                 <li key={itemIndex}>
                   <Spans spans={item} />
@@ -70,7 +70,7 @@ export function MarkdownBody({
               ))}
             </ol>
           ) : (
-            <ul key={index} className="list-disc space-y-1 pl-4">
+            <ul key={index} className="list-disc space-y-1 ps-4">
               {block.items.map((item, itemIndex) => (
                 <li key={itemIndex}>
                   <Spans spans={item} />

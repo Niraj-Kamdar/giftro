@@ -35,7 +35,7 @@ exports[`sheet theme snapshots > renders ember with its own tokens 1`] = `
       style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
     />
     <div
-      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+      class="pointer-events-none absolute start-0 top-24 hidden xl:block"
     >
       <div
         class="flex flex-col items-center gap-3"
@@ -136,7 +136,7 @@ exports[`sheet theme snapshots > renders mono with its own tokens 1`] = `
       style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
     />
     <div
-      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+      class="pointer-events-none absolute start-0 top-24 hidden xl:block"
     >
       <div
         class="flex flex-col items-center gap-3"
@@ -237,7 +237,7 @@ exports[`sheet theme snapshots > renders solar with its own tokens 1`] = `
       style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
     />
     <div
-      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+      class="pointer-events-none absolute start-0 top-24 hidden xl:block"
     >
       <div
         class="flex flex-col items-center gap-3"
@@ -338,7 +338,7 @@ exports[`sheet theme snapshots > renders terminal with its own tokens 1`] = `
       style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
     />
     <div
-      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+      class="pointer-events-none absolute start-0 top-24 hidden xl:block"
     >
       <div
         class="flex flex-col items-center gap-3"
@@ -439,7 +439,7 @@ exports[`sheet theme snapshots > renders violet with its own tokens 1`] = `
       style="background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.045), transparent 65%);"
     />
     <div
-      class="pointer-events-none absolute left-0 top-24 hidden xl:block"
+      class="pointer-events-none absolute start-0 top-24 hidden xl:block"
     >
       <div
         class="flex flex-col items-center gap-3"

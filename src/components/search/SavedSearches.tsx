@@ -72,7 +72,7 @@ export function SavedSearches() {
           href="/discover"
           className="inline-flex min-h-11 items-center font-display text-[9px] tracking-[0.18em] text-white/45 transition hover:text-white"
         >
-          DISCOVER →
+          DISCOVER <span aria-hidden className="inline-block rtl:-scale-x-100">→</span>
         </a>
       </div>
 
@@ -80,7 +80,7 @@ export function SavedSearches() {
         {saved.map((entry) => (
           <li
             key={entry.id}
-            className="cut-sm flex items-center gap-2 border border-white/10 bg-black/25 py-1 pr-1 pl-2.5"
+            className="cut-sm flex items-center gap-2 border border-white/10 bg-black/25 py-1 pe-1 ps-2.5"
           >
             <a
               href={hrefFor(entry)}
@@ -94,7 +94,7 @@ export function SavedSearches() {
                   “{entry.query}” · {entry.kind} · {entry.sort}
                 </span>
               </span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-white/35 transition group-hover:text-aqua-500" />
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-white/35 transition group-hover:text-aqua-500 rtl:rotate-180" />
             </a>
             <button
               type="button"

@@ -100,7 +100,7 @@ export function Avatar({
       </div>
 
       {label !== null && (
-        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2">
+        <div className="absolute inset-x-0 -bottom-1 flex justify-center">
           <div className="cut-sm border border-white/25 bg-[#06060d] px-2.5 py-0.5 font-display text-[11px] font-bold tracking-widest text-white">
             {label ?? `LVL ${level}`}
           </div>

@@ -99,10 +99,10 @@ export function Brackets({ accent = 'aqua' }: { accent?: AccentName }) {
   const style = { borderColor: ACCENT[accent], opacity: 0.6 }
   return (
     <>
-      <span className={`${base} left-0 top-0 border-l border-t`} style={style} />
-      <span className={`${base} right-0 top-0 border-r border-t`} style={style} />
-      <span className={`${base} bottom-0 left-0 border-b border-l`} style={style} />
-      <span className={`${base} bottom-0 right-0 border-b border-r`} style={style} />
+      <span className={`${base} start-0 top-0 border-s border-t`} style={style} />
+      <span className={`${base} end-0 top-0 border-e border-t`} style={style} />
+      <span className={`${base} bottom-0 start-0 border-b border-s`} style={style} />
+      <span className={`${base} bottom-0 end-0 border-b border-e`} style={style} />
     </>
   )
 }
@@ -167,7 +167,7 @@ export function Stat({
       className="slab cut-sm relative overflow-hidden px-2 py-2.5 sm:px-3"
       style={{ '--accent': ACCENT[accent] } as React.CSSProperties}
     >
-      <span className="tick absolute inset-y-0 left-0 w-[2px]" />
+      <span className="tick absolute inset-y-0 start-0 w-[2px]" />
       <div className="mb-1 flex items-center gap-1.5 text-white/55">
         {icon && <span style={{ color: ACCENT[accent] }}>{icon}</span>}
         <span className="min-w-0 font-display text-[9px] tracking-[0.22em]">{label}</span>

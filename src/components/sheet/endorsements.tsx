@@ -192,10 +192,10 @@ function EndorsementCard({
 
   return (
     <article
-      className="slab cut-sm relative flex flex-col gap-2 overflow-hidden p-3 pl-4"
+      className="slab cut-sm relative flex flex-col gap-2 overflow-hidden p-3 ps-4"
       style={{ '--accent': ACCENT.pink } as React.CSSProperties}
     >
-      <span className="tick absolute inset-y-0 left-0 w-[2px]" />
+      <span className="tick absolute inset-y-0 start-0 w-[2px]" />
 
       <header className="flex flex-wrap items-center gap-2">
         <a

@@ -71,7 +71,7 @@ export function MyProfileCard({ profile }: { profile: Profile }) {
 
       <div className="mt-5 flex gap-2">
         <SecondaryButton href={`/${profile.handle}`} className="flex-1">
-          VIEW <ArrowRight className="h-3.5 w-3.5" />
+          VIEW <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
         </SecondaryButton>
         <PrimaryButton href={`/${profile.handle}/edit`} className="flex-1">
           <Pencil className="h-3.5 w-3.5" /> EDIT

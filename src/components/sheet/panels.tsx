@@ -134,7 +134,7 @@ export function IdentityBlock({
           <h1 className="glitch font-display text-4xl leading-none font-bold tracking-tight break-words text-white md:text-6xl">
             <Scramble text={profile.displayName} />
             {profile.pronouns && (
-              <span className="ml-3 font-data text-sm font-normal tracking-normal text-white/55">
+              <span className="ms-3 font-data text-sm font-normal tracking-normal text-white/55">
                 {profile.pronouns}
               </span>
             )}
@@ -193,7 +193,7 @@ export function ProgressionStrip({
           <div className="mb-2 flex items-baseline justify-between">
             <span className="font-display text-4xl leading-none font-bold text-white">
               {progression.totalXp.toLocaleString()}
-              <span className="ml-1 font-data text-xs font-normal text-white/55">AURA</span>
+              <span className="ms-1 font-data text-xs font-normal text-white/55">AURA</span>
             </span>
             <span className="font-data text-[11px] text-aqua-500">{progression.percent}%</span>
           </div>
@@ -419,11 +419,11 @@ export function QuestCard({ quest }: { quest: Quest }) {
   const footerHref = href ? null : (repo ?? mediaLink)
 
   const style = { '--accent': ACCENT[accent] } as React.CSSProperties
-  const className = 'slab cut-sm group relative flex flex-col gap-2 overflow-hidden p-3 pl-4'
+  const className = 'slab cut-sm group relative flex flex-col gap-2 overflow-hidden p-3 ps-4'
 
   return (
     <div style={style} className={className}>
-      <span className="tick absolute inset-y-0 left-0 w-[2px]" />
+      <span className="tick absolute inset-y-0 start-0 w-[2px]" />
 
       <div className="flex items-center gap-2">
         <span
@@ -494,7 +494,7 @@ export function QuestCard({ quest }: { quest: Quest }) {
           {quest.stack.map((item) => (
             <span
               key={item}
-              className="font-data text-[9px] text-white/55 before:mr-1 before:text-white/30 before:content-['//']"
+              className="font-data text-[9px] text-white/55 before:me-1 before:text-white/30 before:content-['//']"
             >
               {item}
             </span>
@@ -508,7 +508,7 @@ export function QuestCard({ quest }: { quest: Quest }) {
             className="flex shrink-0 items-center gap-1 font-data text-[10px] text-white/55 transition hover:text-white/80"
           >
             {linkLabel(media?.repo ?? media?.linkUrl ?? null)}
-            <ArrowUpRight className="h-3 w-3 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <ArrowUpRight className="h-3 w-3 transition group-hover:-translate-y-0.5 rtl:-scale-x-100" />
           </a>
         )}
       </div>

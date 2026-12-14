@@ -8,6 +8,8 @@
 
 import { useState, type FormEvent } from 'react'
 import { ArrowRight } from '../icons'
+import { HandleSuggestions } from '../onboarding/HandleSuggestions'
+import { useHandleCheck } from '../../hooks/useHandleCheck'
 import {
   HANDLE_MAX_LENGTH,
   HANDLE_REJECTION_MESSAGES,
@@ -21,6 +23,9 @@ export function ClaimBar() {
 
   const check = validateHandle(handle)
   const fieldError = touched && handle && !check.ok ? HANDLE_REJECTION_MESSAGES[check.reason] : ''
+  // The same debounced checker /new uses, so a suggestion here is one somebody
+  // could actually claim there. It only runs once the handle is well-formed.
+  const [handleCheck] = useHandleCheck(handle)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -58,6 +63,11 @@ export function ClaimBar() {
       <p className={`mt-2 font-data text-[11px] ${fieldError ? 'text-pink-500' : 'text-white/55'}`}>
         {fieldError || 'Free, and no wallet until the last step.'}
       </p>
+      {handle && (handleCheck.status === 'taken' || (!check.ok && check.reason === 'RESERVED')) && (
+        <div className="mt-2">
+          <HandleSuggestions base={handle} onPick={setHandle} />
+        </div>
+      )}
     </form>
   )
 }

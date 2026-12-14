@@ -237,9 +237,14 @@
     "X-156",
     "X-157",
     "X-162",
+    "X-163",
     "X-164",
     "X-166",
-    "X-170"
+    "X-168",
+    "X-169",
+    "X-170",
+    "X-171",
+    "X-172"
   ],
   "in_progress": [],
   "blocked": {
@@ -262,6 +267,13 @@
     "F-097": "Profile minting records the full funnel; badge minting is not instrumented.",
     "F-098": "The on-ramp seam and admin setting exist; no provider is configured, so no card payment is possible.",
     "F-101": "SNS names resolve and render on the badge recipient, but not on the sheet, settings or org console.",
-    "F-139": "Document direction and the touched pages are RTL-clean; the rest of the app has not been audited or converted to logical properties."
+    "F-139": "Document direction and the touched pages are RTL-clean; the rest of the app has not been audited or converted to logical properties.",
+    "X-115": "Workers Logs are persisted; no error-tracking service or DSN is wired.",
+    "X-155": "Staging resource commands and config shape are documented; no staging environment exists yet.",
+    "X-158": "The available metrics and what to watch are documented; no dashboard was saved.",
+    "X-159": "The Logpush dataset and setup are documented; no destination or job exists.",
+    "X-160": "No cron trigger exists (the adapter entrypoint exports only fetch); retention runs from a monthly GitHub workflow instead.",
+    "X-161": "The email outbox exists; no provider binding or sender code exists.",
+    "X-167": "Alert locations and thresholds are documented; nothing is configured in the dashboards."
   }
 }

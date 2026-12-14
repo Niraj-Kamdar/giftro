@@ -20,16 +20,16 @@
  * source of truth for what is deliberately not.
  */
 
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { METHODS, outOfScopeReason, routeInventory } from '../../scripts/lib/api-surface.mjs'
 
 const ROOT = join(import.meta.dirname, '../..')
 const API_DIR = join(ROOT, 'src/pages/api')
 const SPEC = readFileSync(join(ROOT, 'docs/openapi.yaml'), 'utf8')
 const SPEC_LINES = SPEC.split('\n')
 
-const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head'] as const
 const METHOD_SET: ReadonlySet<string> = new Set(METHODS)
 
 /* ── The spec, as much of it as the shape test needs ───────────────────── */
@@ -134,79 +134,7 @@ const DECLARED_TAGS = new Set(
 
 /* ── The routes on disk ────────────────────────────────────────────────── */
 
-function routeFiles(dir = API_DIR): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return routeFiles(path)
-    return entry.isFile() && entry.name.endsWith('.ts') ? [path] : []
-  })
-}
-
-/** `profile/[handle].ts` -> `/api/profile/{handle}`; `index.ts` -> its directory. */
-function routePath(file: string): string {
-  const segments = file
-    .slice(API_DIR.length + 1)
-    .replace(/\.ts$/, '')
-    .split('/')
-  if (segments.at(-1) === 'index') segments.pop()
-  return (
-    '/api/' +
-    segments.map((segment) => segment.replace(/\[(?:\.\.\.)?([^\]]+)\]/g, '{$1}')).join('/')
-  )
-}
-
-function exportedMethods(file: string): string[] {
-  const source = readFileSync(file, 'utf8')
-  return [...source.matchAll(/^export const (GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\b/gm)].map(
-    (match) => match[1].toLowerCase(),
-  )
-}
-
-const ROUTES = routeFiles().map((file) => ({
-  file,
-  path: routePath(file),
-  methods: exportedMethods(file),
-}))
-
-/**
- * Surfaces that exist on purpose but are outside the OpenAPI skeleton, which
- * documents only the public JSON API. `docs/api.md` covers them. Grouped by
- * prefix rather than listed file by file: a new admin route is still admin.
- */
-const OUT_OF_SCOPE: { prefix: string; reason: string }[] = [
-  { prefix: '/api/account/', reason: 'wallet-session account settings, documented in docs/api.md' },
-  { prefix: '/api/admin/', reason: 'Cloudflare Access-gated admin API' },
-  { prefix: '/api/aura/', reason: 'Aura account linking, authenticated' },
-  { prefix: '/api/badge/', reason: 'badge claims, disputes and pending claims' },
-  { prefix: '/api/block', reason: 'block list write' },
-  { prefix: '/api/event/', reason: 'event RSVP and check-in' },
-  { prefix: '/api/endorsement/', reason: 'endorsement hide/delete, authenticated (F-090)' },
-  { prefix: '/api/feedback', reason: 'feedback widget beacon' },
-  { prefix: '/api/featured', reason: 'public featured-placement strip (F-106)' },
-  { prefix: '/api/invites/', reason: 'invite-code status' },
-  { prefix: '/api/links', reason: 'short-link management, authenticated (F-105)' },
-  { prefix: '/api/metadata/badge/', reason: 'badge metadata artifact' },
-  { prefix: '/api/notifications', reason: 'notification inbox and preferences' },
-  { prefix: '/api/newsletter/', reason: 'newsletter double opt-in, confirmation and unsubscribe (F-049/F-110)' },
-  { prefix: '/api/og/', reason: 'binary Open Graph image, documented in docs/api.md' },
-  { prefix: '/api/org/', reason: 'org console, authenticated' },
-  { prefix: '/api/profile/{handle}/endorsements', reason: 'endorsement wall write (F-090)' },
-  { prefix: '/api/recovery/', reason: 'email magic-link recovery' },
-  { prefix: '/api/referrals', reason: 'referral attribution summary, authenticated (F-103)' },
-  { prefix: '/api/report', reason: 'trust-and-safety report' },
-  { prefix: '/api/saved-searches', reason: 'saved searches, authenticated' },
-  { prefix: '/api/themes', reason: 'theme ownership and pending purchases, authenticated (F-107)' },
-  { prefix: '/api/upload', reason: 'multipart upload, documented in docs/api.md' },
-  { prefix: '/api/vouch', reason: 'VOTE budget, contests and purchases' },
-  { prefix: '/api/waitlist', reason: 'launch waitlist capture (F-114)' },
-  { prefix: '/api/widget/', reason: 'binary SVG badge widget (F-111)' },
-]
-
-function outOfScopeReason(path: string): string | undefined {
-  return OUT_OF_SCOPE.find(
-    (entry) => path === entry.prefix || path.startsWith(entry.prefix.endsWith('/') ? entry.prefix : `${entry.prefix}/`),
-  )?.reason
-}
+const ROUTES = routeInventory(API_DIR)
 
 /* ── The contract ─────────────────────────────────────────────────────── */
 

@@ -31,11 +31,19 @@ import type { EventWithOrg } from '../../lib/db/event'
 import type { OrgAnalytics } from '../../lib/db/org'
 import { BADGE_AURA, BADGE_KINDS, INVITABLE_ORG_ROLES, type BadgeKind, type OrgRole } from '../../lib/validation/badge'
 import { WalletProvider } from '../providers/WalletProvider'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { Wordmark } from '../Wordmark'
 import { ACCENT, Chip, Panel, PanelHead, Stat } from '../sheet/ui'
 import { EventPanel } from './EventPanel'
 
-type Access = { handle: string; displayName: string; role: OrgRole; verified: boolean }
+type Access = {
+  handle: string
+  displayName: string
+  role: OrgRole
+  verified: boolean
+  /** F-095: which cluster the mint buttons act on; null when minting is off. */
+  cluster: PublicMintConfig['cluster'] | null
+}
 
 type Tab = 'TEMPLATES' | 'ISSUE' | 'ISSUED' | 'EVENTS' | 'TEAM' | 'ANALYTICS' | 'AUDIT'
 
@@ -67,10 +75,15 @@ function shortWallet(wallet: string | null): string {
 }
 
 export function OrgConsole({ profile }: { profile: Profile }) {
+  // The console is one island, so an uncaught render error unmounts all of it
+  // and leaves a blank rectangle. The boundary keeps the shell alive and offers
+  // retry/reload; errors in handlers or effects still surface the normal way.
   return (
-    <WalletProvider>
-      <Console profile={profile} />
-    </WalletProvider>
+    <ErrorBoundary label="org-console">
+      <WalletProvider>
+        <Console profile={profile} />
+      </WalletProvider>
+    </ErrorBoundary>
   )
 }
 
@@ -267,7 +280,13 @@ function Console({ profile }: { profile: Profile }) {
         )}
 
         {tab === 'ISSUED' && (
-          <IssuedPanel handle={profile.handle} badges={issued} canIssue={canIssue} onChanged={refresh} />
+          <IssuedPanel
+            handle={profile.handle}
+            badges={issued}
+            canIssue={canIssue}
+            cluster={access.cluster}
+            onChanged={refresh}
+          />
         )}
 
         {tab === 'EVENTS' && (
@@ -614,11 +633,14 @@ function IssuedPanel({
   handle,
   badges,
   canIssue,
+  cluster,
   onChanged,
 }: {
   handle: string
   badges: IssuedBadge[]
   canIssue: boolean
+  /** F-095: what the mint button will act on. Null when minting is off. */
+  cluster: PublicMintConfig['cluster'] | null
   onChanged: () => void
 }) {
   const [error, setError] = useState('')
@@ -694,6 +716,26 @@ function IssuedPanel({
         meta={`${badges.length} TOTAL`}
         accent="sky"
       />
+
+      {/* F-095: the cluster is a fact about the mint, not a detail of the
+          explorer link. Devnet gets an explicit warning because the only thing
+          distinguishing its assets from mainnet ones is the network. */}
+      {(cluster || canIssue) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/8 px-4 py-2">
+          {cluster ? (
+            <Chip accent={cluster === 'mainnet-beta' ? 'aqua' : 'banana'}>
+              {cluster === 'mainnet-beta' ? 'MAINNET' : 'DEVNET'}
+            </Chip>
+          ) : (
+            <Chip accent="steel">MINT NOT CONFIGURED</Chip>
+          )}
+          {cluster === 'devnet' && (
+            <span className="font-data text-[9px] leading-relaxed text-banana-500">
+              DEVNET: test SOL and test assets only. Nothing minted here has real value.
+            </span>
+          )}
+        </div>
+      )}
       {error && (
         <div className="px-4 pt-3">
           <FormError message={error} />

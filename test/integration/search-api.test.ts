@@ -39,6 +39,7 @@ const seedProfile = (
     kind?: ProfileKind
     displayName?: string
     title?: string | null
+    bio?: string | null
   },
   now = '2026-01-01T00:00:00.000Z',
 ) =>
@@ -49,6 +50,7 @@ const seedProfile = (
       kind: seed.kind ?? 'USER',
       displayName: seed.displayName ?? seed.handle.toUpperCase(),
       title: seed.title ?? null,
+      bio: seed.bio ?? null,
       joinedOn: '2021-03-01',
     },
     null,
@@ -274,6 +276,140 @@ describe('GET /api/search', () => {
     expect(junk.page).toBe(1)
     expect(junk.pageSize).toBe(DEFAULT_SEARCH_PAGE_SIZE)
     expect(junk.results.map((r) => r.handle)).toEqual(['niraj'])
+  })
+
+  /* ── X-033: the edges of ranking and pagination ───────────────────────── */
+
+  it('ranks a handle-prefix hit first, then the better bm25 match', async () => {
+    await seedProfile({ handle: 'rank-prefix', displayName: 'PREFIX ONLY' })
+    await seedProfile({
+      handle: 'zzz-bio',
+      displayName: 'UNRELATED',
+      // One occurrence, buried in a long field: same term frequency as the
+      // name match below, but a much worse length penalty.
+      bio: `${'filler '.repeat(40)}rank`,
+    })
+    await seedProfile({ handle: 'aaa-name', displayName: 'RANK NAME' })
+
+    const body = await searchBody({ q: 'rank' })
+    const handles = body.results.map((r) => r.handle)
+
+    expect(body.total).toBe(3)
+    // Source 0 (the handle-prefix half) always sorts before FTS matches.
+    expect(handles[0]).toBe('rank-prefix')
+    // bm25 rewards the short display-name field over a long bio.
+    expect(handles.indexOf('aaa-name')).toBeLessThan(handles.indexOf('zzz-bio'))
+  })
+
+  it('walks every row exactly once across pages when pageSize is 1', async () => {
+    for (let i = 1; i <= 5; i += 1) {
+      await seedProfile({ handle: `walk-${i}`, displayName: `WALK ${i}` })
+    }
+
+    const full = await searchBody({ q: 'walk', pageSize: String(MAX_SEARCH_PAGE_SIZE) })
+    const seen: string[] = []
+
+    for (let page = 1; page <= 6; page += 1) {
+      const body = await searchBody({ q: 'walk', page: String(page), pageSize: '1' })
+      expect(body.total).toBe(5)
+      expect(body.pageCount).toBe(5)
+      seen.push(...body.results.map((r) => r.handle))
+    }
+
+    // The ordering is total, so pages concatenate to the unpaginated answer
+    // with no row on two pages and none missing.
+    expect(seen).toEqual(full.results.map((r) => r.handle))
+    expect(new Set(seen).size).toBe(5)
+  })
+
+  it('treats an exact pageSize multiple as the last page, not an extra empty one', async () => {
+    for (let i = 1; i <= 4; i += 1) {
+      await seedProfile({ handle: `four-${i}`, displayName: `FOUR ${i}` })
+    }
+
+    const first = await searchBody({ q: 'four', pageSize: '2' })
+    const second = await searchBody({ q: 'four', pageSize: '2', page: '2' })
+    const third = await searchBody({ q: 'four', pageSize: '2', page: '3' })
+
+    expect(first.results).toHaveLength(2)
+    expect(second.results).toHaveLength(2)
+    expect(third.results).toEqual([])
+    expect(third.total).toBe(4)
+    expect(third.pageCount).toBe(2)
+  })
+
+  it('returns an empty page with the honest total at the page cap', async () => {
+    await seedProfile({ handle: 'deep', displayName: 'DEEP' })
+
+    const body = await searchBody({ q: 'deep', page: String(MAX_SEARCH_PAGE), pageSize: '1' })
+
+    expect(body.page).toBe(MAX_SEARCH_PAGE)
+    expect(body.results).toEqual([])
+    expect(body.total).toBe(1)
+    expect(body.pageCount).toBe(1)
+  })
+
+  it('returns an empty page for whitespace- and punctuation-only queries', async () => {
+    await seedProfile({ handle: 'niraj', displayName: 'NIRAJ KAMDAR' })
+
+    for (const q of ['   ', '\t\n', '...', '!!!', '😀', '-', '_', '%']) {
+      const body = await searchBody({ q })
+      expect(body.results, q).toEqual([])
+      expect(body.total, q).toBe(0)
+    }
+  })
+
+  it.each(['(thailand)', '"thailand"', 'acme (thailand)'])(
+    'matches a display name with FTS punctuation by its words: %s',
+    async (q) => {
+      await seedProfile({ handle: 'acme-th', displayName: 'ACME (THAILAND)' })
+
+      expect((await searchBody({ q })).results.map((r) => r.handle)).toContain('acme-th')
+    },
+  )
+
+  it('treats boolean-looking words as a phrase, never as operators', async () => {
+    await seedProfile({ handle: 'acme-th', displayName: 'ACME (THAILAND)' })
+
+    expect((await searchBody({ q: 'acme AND thailand' })).results).toEqual([])
+  })
+
+  it('keeps the filtered total and every page consistent', async () => {
+    for (let i = 1; i <= 3; i += 1) {
+      await seedProfile({ handle: `common-user-${i}`, displayName: `COMMON USER ${i}` })
+    }
+    for (let i = 1; i <= 2; i += 1) {
+      await seedProfile({
+        handle: `common-org-${i}`,
+        kind: 'ORG',
+        displayName: `COMMON ORG ${i}`,
+      })
+    }
+
+    const seen: string[] = []
+    for (let page = 1; page <= 4; page += 1) {
+      const body = await searchBody({
+        q: 'common',
+        kind: 'USER',
+        page: String(page),
+        pageSize: '1',
+      })
+      expect(body.total).toBe(3)
+      expect(body.pageCount).toBe(3)
+      seen.push(...body.results.map((r) => r.handle))
+    }
+
+    expect(seen).toEqual(['common-user-1', 'common-user-2', 'common-user-3'])
+  })
+
+  it('never 500s on a handle-shaped query longer than any handle', async () => {
+    await seedProfile({ handle: 'a'.repeat(32), displayName: 'LONG HANDLE' })
+
+    // The prefix half is sliced to HANDLE_MAX_LENGTH and the FTS half to the
+    // query cap; neither may reach SQLite as a pattern it refuses.
+    const response = await search({ q: 'a'.repeat(500) })
+    expect(response.status).toBe(200)
+    await response.json()
   })
 })
 

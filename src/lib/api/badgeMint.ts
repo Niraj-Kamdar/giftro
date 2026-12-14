@@ -40,6 +40,7 @@ import {
   type MintServerConfig,
 } from '../mint/config'
 import { badgeAssetName, parseBadgeMintClaim } from '../mint/badge'
+import { recordMintEventSafely } from '../mint/events'
 import { apiError, invalidBody, json, notFound, readJsonBody } from './http'
 import { requireOrgAccess } from './badge'
 
@@ -72,6 +73,11 @@ export async function handleGetBadgeMintTarget(
 
   const resolved = await mintTarget(db, access.profile.id, id)
   if (!resolved.ok) return resolved.response
+
+  // F-097: the first funnel stage. Keyed by the org profile and the hour (a
+  // badge has no asset yet), so a console that re-opens the target is one
+  // quote, not demand.
+  await recordMintEventSafely(db, { stage: 'QUOTE', profileId: access.profile.id })
 
   return json({
     config: publicMintConfig(mintConfig),
@@ -153,6 +159,14 @@ export async function handlePostBadgeMint(
   const claim = parseBadgeMintClaim(body.body)
   if (!claim.ok) return apiError(422, 'VALIDATION_FAILED', claim.message)
 
+  // F-097: the wallet signed and sent. Same stages as a profile mint, and the
+  // asset is the dedupe key, so a retried POST is one signed event.
+  await recordMintEventSafely(db, {
+    stage: 'SIGNED',
+    profileId: access.profile.id,
+    asset: claim.value.asset,
+  })
+
   const verification = await verifyMintedAsset(
     {
       rpcUrl: mintConfig.rpcUrl,
@@ -166,7 +180,21 @@ export async function handlePostBadgeMint(
     fetchImpl,
   )
 
-  if (!verification.ok) return verificationError(verification.reason)
+  if (!verification.ok) {
+    await recordMintEventSafely(db, {
+      stage: 'FAILURE',
+      profileId: access.profile.id,
+      asset: claim.value.asset,
+      reason: verification.reason,
+    })
+    return verificationError(verification.reason)
+  }
+
+  await recordMintEventSafely(db, {
+    stage: 'VERIFIED',
+    profileId: access.profile.id,
+    asset: claim.value.asset,
+  })
 
   const recorded = await recordBadgeMint(db, resolved.badge.id, {
     asset: claim.value.asset,
@@ -175,6 +203,12 @@ export async function handlePostBadgeMint(
 
   if (!recorded.ok) {
     if (recorded.reason === 'ASSET_TAKEN') {
+      await recordMintEventSafely(db, {
+        stage: 'FAILURE',
+        profileId: access.profile.id,
+        asset: claim.value.asset,
+        reason: 'ASSET_TAKEN',
+      })
       return apiError(409, 'ASSET_TAKEN', 'That asset is already recorded against another badge.')
     }
     // Lost the race to a concurrent confirmation of the same mint. It is
@@ -182,6 +216,12 @@ export async function handlePostBadgeMint(
     const current = await findBadgeById(db, resolved.badge.id)
     return current ? json(current) : notFound('badge')
   }
+
+  await recordMintEventSafely(db, {
+    stage: 'SUCCESS',
+    profileId: access.profile.id,
+    asset: claim.value.asset,
+  })
 
   return json(recorded.badge, 201)
 }

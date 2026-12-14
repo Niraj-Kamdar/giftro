@@ -69,12 +69,20 @@ export async function requireProfileOwner(
     }
 
     const claimed = await claimProfileOwner(db, profile.id, auth.wallet.walletAddress)
-    // `claimed` is `null` only if another wallet won the race between the read
-    // and this UPDATE — that wallet is now the owner, and it was not this one.
+    // `claimed` is `null` when another wallet won the race between the read and
+    // this UPDATE, or when this wallet already owns a different profile (the
+    // owner unique index refused it). Ask which, so the message is true.
     if (!claimed) {
+      const ownsElsewhere = await findProfileByOwnerId(db, auth.wallet.walletAddress)
       return {
         ok: false,
-        response: apiError(403, 'FORBIDDEN', 'This profile has an owner already.'),
+        response: apiError(
+          403,
+          'FORBIDDEN',
+          ownsElsewhere
+            ? 'This wallet already controls another profile.'
+            : 'This profile has an owner already.',
+        ),
       }
     }
     return { ok: true, profile: claimed, wallet: auth.wallet }

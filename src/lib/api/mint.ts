@@ -81,6 +81,14 @@ export async function handleGetMintQuote(
 
   const price = await fetchSolPrice(config.priceKeys, fetchImpl, now)
   if (!price.ok) {
+    // The same failure the structured log alerts on, kept where an admin can
+    // see it: "the quote never happened" is a funnel stage, not just a line in
+    // a log that may have rotated away by the time somebody asks.
+    await recordMintEventSafely(
+      options.db,
+      { stage: 'FAILURE', profileId: options.profileId ?? null, reason: 'PRICE_UNAVAILABLE' },
+      new Date(now()),
+    )
     // No price, no quote. Showing a stale or guessed rate would be showing
     // someone a number their wallet is then going to disagree with.
     return apiError(

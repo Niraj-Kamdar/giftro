@@ -368,6 +368,20 @@ describe('questHref', () => {
     expect(href).toBe('https://javascript:alert(1)')
     expect(href?.startsWith('https://')).toBe(true)
   })
+
+  it('never passes any stored scheme through as itself', () => {
+    // Casing, leading whitespace and the other executable schemes are the
+    // variants a regex that only knew lowercase `javascript:` would miss.
+    for (const payload of [
+      'JaVaScRiPt:alert(1)',
+      ' javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'vbscript:msgbox(1)',
+      '//evil.example/x',
+    ]) {
+      expect(questHref(payload)?.startsWith('https://')).toBe(true)
+    }
+  })
 })
 
 describe('linkLabel', () => {

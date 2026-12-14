@@ -23,6 +23,7 @@ import { api } from '../../lib/api/client'
 import type { Profile } from '../../lib/db/profile'
 import { type PublicMintConfig, metadataPath } from '../../lib/mint/config'
 import type { DonationTier } from '../../lib/mint/donation'
+import { isQuoteStale } from '../../lib/mint/price'
 
 export type MintQuote = {
   config: PublicMintConfig
@@ -192,6 +193,14 @@ export function useMint(target: MintTarget) {
     async (donationCents: number) => {
       const quote = state.quote
       if (!quote) return
+      // The server said when the rate stops being a promise. Signing after
+      // that would charge against a number nobody can still honour, so the
+      // stale quote is dropped and refreshed instead of used.
+      if (isQuoteStale(quote.expiresAt)) {
+        patch({ error: 'That price quote expired. Fetching a fresh one…' })
+        await loadQuote()
+        return
+      }
       if (!signer) {
         patch({ error: 'Connect a wallet first.' })
         return
@@ -223,7 +232,7 @@ export function useMint(target: MintTarget) {
         patch({ phase: 'idle', error: mintErrorMessage(error) })
       }
     },
-    [confirm, displayName, patch, state.quote, profileId, signer],
+    [confirm, displayName, loadQuote, patch, state.quote, profileId, signer],
   )
 
   return { ...state, session, loadQuote, mint, retryConfirm: confirm }

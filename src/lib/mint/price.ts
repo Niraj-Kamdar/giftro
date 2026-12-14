@@ -238,6 +238,35 @@ export async function fetchCoingeckoPrice(
 }
 
 /**
+ * A quote is good until its expiry instant, not through it: `expiresAt` is
+ * issued-at plus the TTL, so at exactly that second the TTL has elapsed.
+ * `>=` rather than `>` is the boundary this pins -- a client checking `>` uses
+ * one extra second of a price it promised not to.
+ */
+export function isQuoteStale(
+  expiresAt: number,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): boolean {
+  return nowSeconds >= expiresAt
+}
+
+/**
+ * A price failure, as one JSON line rather than prose.
+ *
+ * Workers Logs keeps the fields searchable and a log-based alert can match on
+ * `event`, which a sentence with a reason interpolated into it cannot offer.
+ */
+function logPrice(
+  level: 'warn' | 'error',
+  event: string,
+  fields: Record<string, unknown>,
+): void {
+  const line = JSON.stringify({ level, event, ...fields })
+  if (level === 'error') console.error(line)
+  else console.warn(line)
+}
+
+/**
  * Pyth first, CoinGecko if Pyth cannot answer.
  *
  * Both failures are logged rather than collapsed, because the 503 the caller
@@ -245,6 +274,10 @@ export async function fetchCoingeckoPrice(
  * key looked identical to a passing blip until a user screenshotted it. The
  * reported reason is the fallback's: it is the last thing tried, and the one
  * whose failure actually decided the outcome.
+ *
+ * Every failure is one structured line, and both failing is an `error` with its
+ * own event name: that is the line to alert on, and it is deliberately louder
+ * than the degraded case where the fallback answered.
  */
 export async function fetchSolPrice(
   keys: PriceKeys = {},
@@ -253,9 +286,23 @@ export async function fetchSolPrice(
 ): Promise<PriceResult> {
   const pyth = await fetchPythPrice(keys.pyth, fetchImpl, now)
   if (pyth.ok) return pyth
-  console.warn(`[mint] pyth price unavailable: ${pyth.reason}`)
+  logPrice('warn', 'mint.price.source_failed', { source: 'pyth', reason: pyth.reason })
 
   const fallback = await fetchCoingeckoPrice(keys.coingecko, fetchImpl, now)
-  if (!fallback.ok) console.warn(`[mint] coingecko price unavailable: ${fallback.reason}`)
+  if (fallback.ok) {
+    // Degraded, not broken. Recorded so a permanent dependency on the fallback
+    // does not look like a healthy primary.
+    logPrice('warn', 'mint.price.degraded', { source: 'coingecko', pyth: pyth.reason })
+    return fallback
+  }
+
+  logPrice('warn', 'mint.price.source_failed', {
+    source: 'coingecko',
+    reason: fallback.reason,
+  })
+  logPrice('error', 'mint.price.all_sources_failed', {
+    pyth: pyth.reason,
+    coingecko: fallback.reason,
+  })
   return fallback
 }

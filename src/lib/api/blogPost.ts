@@ -11,8 +11,8 @@
  */
 
 import { FieldReader } from '../validation/field'
-import { listBlogPostStates, setBlogPostPublished, type BlogPostState } from '../db/blogPost'
-import { invalidBody, json, notFound, readJsonBody } from './http'
+import { listBlogPostStates, setBlogPostPublished } from '../db/blogPost'
+import { invalidBody, json, notFound, readJsonBody, runWrite } from './http'
 
 export type BlogEntry = { slug: string; title: string; description: string }
 
@@ -52,6 +52,9 @@ export async function handleSetBlogPostPublished(
 
   if (!entryExists) return notFound('blog post')
 
-  const state: BlogPostState = await setBlogPostPublished(db, slug, published!)
-  return json(state)
+  // A failed D1 write is the ordinary 500 envelope, not an uncaught rejection:
+  // the admin toggle has to be able to show the failure and stay on the page.
+  const written = await runWrite(() => setBlogPostPublished(db, slug, published!))
+  if (!written.ok) return written.response
+  return json(written.value)
 }

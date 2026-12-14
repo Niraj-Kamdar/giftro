@@ -9,7 +9,7 @@
  */
 
 import { env } from 'cloudflare:workers'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleGetMintQuote, handlePostMint } from '../../src/lib/api/mint'
 import type { MintServerConfig } from '../../src/lib/mint/config'
 import { findProfileByHandle, insertProfile, type Profile } from '../../src/lib/db/profile'
@@ -332,6 +332,25 @@ describe('GET /api/mint/quote', () => {  const NOW_SECONDS = 1_800_000_000
       parsed: [{ price: { price: '20000000000', expo: -8, publish_time: NOW_SECONDS - 3600 } }],
     })
     await expectStatus(await handleGetMintQuote(CONFIG, stale, now), 503)
+  })
+
+  it('records the price failure, so the alert has a row behind it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    // Neither upstream answers: the same fetch is used for both.
+    await expectStatus(
+      await handleGetMintQuote(CONFIG, stubRpc({}, false), now, { db: db() }),
+      503,
+    )
+
+    const row = await db()
+      .prepare("SELECT stage, reason FROM mint_event WHERE stage = 'FAILURE'")
+      .first<{ stage: string; reason: string }>()
+    expect(row).toEqual({ stage: 'FAILURE', reason: 'PRICE_UNAVAILABLE' })
+
+    warn.mockRestore()
+    error.mockRestore()
   })
 })
 

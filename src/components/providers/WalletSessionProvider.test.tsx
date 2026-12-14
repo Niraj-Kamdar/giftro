@@ -123,18 +123,24 @@ async function mount() {
   const { WalletSessionProvider } = await import('./WalletSessionProvider')
   const { useWalletSession } = await import('../../hooks/useWalletSession')
 
-  function Probe() {
+  function Probe({ poke, onPoke }: { poke: number; onPoke: () => void }) {
     const session = useWalletSession()
     const [switchError, setSwitchError] = useState('—')
     return (
       <>
         <output data-testid="address">{session.address ?? '—'}</output>
         <output data-testid="wallet">{session.walletAddress ?? '—'}</output>
+        <output data-testid="connected">{String(session.connected)}</output>
+        <output data-testid="signer">{session.signer ? 'yes' : 'no'}</output>
         <output data-testid="mismatched">{String(session.mismatched)}</output>
         <output data-testid="signing">{String(session.signingIn)}</output>
         <output data-testid="switch-error">{switchError}</output>
+        <output data-testid="poke">{poke}</output>
         <button type="button" onClick={() => void session.signOut()}>
           log out
+        </button>
+        <button type="button" onClick={onPoke}>
+          poke
         </button>
         <button
           type="button"
@@ -151,11 +157,17 @@ async function mount() {
     )
   }
 
-  return render(
-    <WalletSessionProvider connectError="" clearConnectError={() => {}}>
-      <Probe />
-    </WalletSessionProvider>,
-  )
+  /** The poke state lives above the provider, so it re-renders the provider too. */
+  function Host() {
+    const [poke, setPoke] = useState(0)
+    return (
+      <WalletSessionProvider connectError="" clearConnectError={() => {}}>
+        <Probe poke={poke} onPoke={() => setPoke((n) => n + 1)} />
+      </WalletSessionProvider>
+    )
+  }
+
+  return render(<Host />)
 }
 
 const signedInAs = async (address: string) =>
@@ -251,6 +263,34 @@ describe('a wallet that changed account underneath us', () => {
     await mount()
 
     await waitFor(() => expect(requests).toContain('GET /api/auth/session'))
+    expect(screen.getByTestId('mismatched').textContent).toBe('false')
+  })
+})
+
+// A wallet disconnecting is not the same event as the session ending. The
+// cookie is the API's identity and stays valid; the signer is the wallet's and
+// must go. Conflating them either logs somebody out for unplugging a key, or
+// leaves a mint dialog believing it can sign.
+describe('a wallet that disconnects', () => {
+  it('keeps the cookie session but drops the signer', async () => {
+    privy.authenticated = true
+    privy.wallets = [{ address: EMBEDDED }]
+    await mount()
+    await signedInAs(EMBEDDED)
+    expect(screen.getByTestId('signer').textContent).toBe('yes')
+
+    // What the wallet extension does on its own; nothing here asked for it.
+    privy.authenticated = false
+    privy.wallets = []
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'poke' }))
+    })
+
+    // Still a valid identity for the API...
+    expect(screen.getByTestId('address').textContent).toBe(EMBEDDED)
+    // ...but nothing can sign, and the UI is told both facts separately.
+    expect(screen.getByTestId('connected').textContent).toBe('false')
+    expect(screen.getByTestId('signer').textContent).toBe('no')
     expect(screen.getByTestId('mismatched').textContent).toBe('false')
   })
 })

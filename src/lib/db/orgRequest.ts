@@ -1,6 +1,7 @@
 import type { OrgRequestCreate } from '../validation/orgRequest'
 import type { ProfileCreate, ProfileKind } from '../validation/profile'
 import {
+  findProfileById,
   insertProfileStatement,
   isHandleTaken,
   isUniqueViolation,
@@ -173,8 +174,18 @@ function decide(
 }
 
 export type DecideResult =
-  | { ok: true; request: OrgRequest; profile: Profile | null }
+  | { ok: true; request: OrgRequest; profile: Profile | null; replayed?: boolean }
   | { ok: false; reason: 'NOT_PENDING' | 'HANDLE_TAKEN' | 'RELEASE_TAKEN' | 'OWNER_LINKED' }
+
+/** The answer a replayed approval gets: the org exists, so say so again. */
+async function replayApproved(
+  db: D1Database,
+  request: OrgRequest,
+): Promise<DecideResult | null> {
+  if (request.status !== 'APPROVED' || !request.profileId) return null
+  const profile = await findProfileById(db, request.profileId)
+  return profile ? { ok: true, request, profile, replayed: true } : null
+}
 
 export async function rejectOrgRequest(
   db: D1Database,
@@ -205,7 +216,13 @@ export async function approveOrgRequest(
   now = new Date().toISOString(),
 ): Promise<DecideResult> {
   const request = await findOrgRequestById(db, id)
-  if (!request || request.status !== 'PENDING') return { ok: false, reason: 'NOT_PENDING' }
+  if (!request) return { ok: false, reason: 'NOT_PENDING' }
+  // A retry after a lost response is the same decision, not a second one: the
+  // org is already there, so return it instead of a 409 the admin would read
+  // as "something went wrong". A rejected request stays NOT_PENDING.
+  const replay = await replayApproved(db, request)
+  if (replay) return replay
+  if (request.status !== 'PENDING') return { ok: false, reason: 'NOT_PENDING' }
 
   if (request.claimedBy && releaseTo === null) return { ok: false, reason: 'HANDLE_TAKEN' }
   if (releaseTo !== null && request.claimedBy === null) {
@@ -251,6 +268,19 @@ export async function approveOrgRequest(
     inserted = results[statements.length - 2].results[0]
   } catch (error) {
     const message = String((error as Error)?.message ?? '')
+
+    // Another admin (or a retry) may have committed the same approval while
+    // this one was in flight. The batch rolled back, but the decision exists,
+    // so answer with it rather than with a conflict.
+    const current = await findOrgRequestById(db, id)
+    if (current) {
+      const replay = await replayApproved(db, current)
+      if (replay) return replay
+    }
+
+    if (/UNIQUE constraint failed: profile\.owner_id/i.test(message)) {
+      return { ok: false, reason: 'OWNER_LINKED' }
+    }
     if (!isUniqueViolation(error) && !/handle is an alias/i.test(message)) {
       // The requester's wallet is already linked to another profile (F-022),
       // and one wallet may not control two. Reported rather than thrown so the

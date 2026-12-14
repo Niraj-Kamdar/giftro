@@ -6,7 +6,7 @@
 // `successCallback(rows, total)` is what puts the exact row count in the
 // grid's own pager, so no separate count display is needed.
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AgGridReact } from 'ag-grid-react'
 import {
   InfiniteRowModelModule,
@@ -115,6 +115,15 @@ export function ProfileGrid() {
   // reset fires before React has re-rendered with the new state.
   const filtersRef = useRef({ search, kind })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // A pending debounce outlives the input if the admin switches tabs inside the
+  // dashboard, and its callback would then call `refetch` on an unmounted grid.
+  useEffect(
+    () => () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    },
+    [],
+  )
 
   const getRows = useCallback<IDatasource['getRows']>(
     async ({ startRow, successCallback, failCallback }) => {

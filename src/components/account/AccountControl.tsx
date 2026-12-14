@@ -68,10 +68,10 @@ function ProfilePill({
   )
 }
 
-function ConnectPill({ onClick }: { onClick: () => void }) {
+function ConnectPill({ onClick, label = 'CONNECT' }: { onClick: () => void; label?: string }) {
   return (
     <SecondaryButton onClick={onClick} className="!shrink-0 !px-2.5 !py-1.5">
-      <Wallet className="h-3.5 w-3.5" /> CONNECT
+      <Wallet className="h-3.5 w-3.5" /> {label}
     </SecondaryButton>
   )
 }
@@ -84,7 +84,7 @@ function ConnectPill({ onClick }: { onClick: () => void }) {
  */
 function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
   const wallet = useContext(WalletSessionContext)
-  const { profile } = useSession()
+  const { profile, expired } = useSession()
   const [menuOpen, setMenuOpen] = useState(intent === 'menu')
   const [error, setError] = useState('')
   const [switching, setSwitching] = useState(false)
@@ -142,7 +142,11 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
 
   if (!ready) return <Placeholder />
 
-  if (!connected) return <ConnectPill onClick={() => void connect()} />
+  if (!connected) {
+    // `expired` is the one state where CONNECT would be a lie: the wallet may
+    // still be there, it is the session that ended. Say reconnect instead.
+    return <ConnectPill onClick={() => void connect()} label={expired ? 'RECONNECT' : 'CONNECT'} />
+  }
 
   // Connected but unsigned — one signature short of an account. A failure here
   // is worth reading (an unanswered popup, a wallet that cannot sign), so it
@@ -213,7 +217,7 @@ function LiveAccount({ intent }: { intent?: 'connect' | 'menu' }) {
 
 /** The cookie-only control, until somebody clicks it. */
 function StandaloneAccount() {
-  const { checked, address, profile } = useSession()
+  const { checked, address, profile, expired } = useSession()
   const [intent, setIntent] = useState<'connect' | 'menu' | null>(null)
 
   // Whatever was on screen when they clicked. Suspending back to a blank
@@ -222,7 +226,7 @@ function StandaloneAccount() {
   const current = address ? (
     <ProfilePill profile={profile} address={address} onClick={() => setIntent('menu')} />
   ) : (
-    <ConnectPill onClick={() => setIntent('connect')} />
+    <ConnectPill onClick={() => setIntent('connect')} label={expired ? 'RECONNECT' : 'CONNECT'} />
   )
 
   if (intent) {

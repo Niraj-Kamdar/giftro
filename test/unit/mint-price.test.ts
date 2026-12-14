@@ -15,6 +15,7 @@ import {
   fetchPythPrice,
   fetchSolPrice,
   formatSol,
+  isQuoteStale,
   usdCentsToLamports,
 } from '../../src/lib/mint/price'
 
@@ -193,6 +194,24 @@ describe('fetchPythPrice', () => {
     expect(result).toEqual({ ok: false, reason: 'STALE' })
   })
 
+  // The boundary is inclusive by design (a price exactly at the window is the
+  // oldest one still allowed), matching `siws.ts`'s `<= MAX_AGE_MS`. Pinned so
+  // an off-by-one in either direction is a failing test, not a silent change.
+  it('accepts the window exactly and refuses one second past it', async () => {
+    const at = (age: number) =>
+      fetchPythPrice(
+        PYTH_KEY,
+        stubFetch(hermesResponse('21712345678', -8, NOW_SECONDS - age)),
+        now,
+      )
+
+    expect((await at(60)).ok).toBe(true)
+    expect(await at(61)).toEqual({ ok: false, reason: 'STALE' })
+    // Symmetric on the future side: -60 is tolerated clock skew, -61 is not.
+    expect((await at(-60)).ok).toBe(true)
+    expect(await at(-61)).toEqual({ ok: false, reason: 'STALE' })
+  })
+
   it('reports a non-200 as unavailable', async () => {
     expect(await fetchPythPrice(PYTH_KEY, stubFetch({}, false), now)).toEqual({
       ok: false,
@@ -286,6 +305,14 @@ describe('fetchCoingeckoPrice', () => {
     expect(result).toEqual({ ok: false, reason: 'STALE' })
   })
 
+  it('pins its looser boundary at 300 seconds', async () => {
+    const at = (age: number) =>
+      fetchCoingeckoPrice('cg-key', stubFetch(coingeckoResponse(103.24, NOW_SECONDS - age)), now)
+
+    expect((await at(300)).ok).toBe(true)
+    expect(await at(301)).toEqual({ ok: false, reason: 'STALE' })
+  })
+
   it('refuses a nonsensical price rather than pricing a mint off it', async () => {
     for (const bad of [0, -5]) {
       expect(await fetchCoingeckoPrice('k', stubFetch(coingeckoResponse(bad, NOW_SECONDS)), now)) //
@@ -377,5 +404,78 @@ describe('fetchSolPrice', () => {
       now,
     )
     expect(result).toEqual({ ok: false, reason: 'UNAVAILABLE' })
+  })
+
+  /**
+   * The outage this exists for was silent: every quote 503'd and the only trace
+   * was a prose line nobody could alert on. One JSON line per failed source,
+   * then an error-level line with its own event name when both are down.
+   */
+  it('logs each failure as structured JSON, and alerts when both are down', async () => {
+    const warn = vi.mocked(console.warn)
+    warn.mockClear()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await fetchSolPrice(
+      keys,
+      routedFetch(
+        [hermes, () => new Response('unauthorized', { status: 401 })],
+        [coingecko, () => new Response('nope', { status: 503 })],
+      ),
+      now,
+    )
+
+    const lines = [...warn.mock.calls, ...error.mock.calls].map(([line]) => JSON.parse(String(line)))
+    expect(lines).toEqual([
+      { level: 'warn', event: 'mint.price.source_failed', source: 'pyth', reason: 'UNAVAILABLE' },
+      {
+        level: 'warn',
+        event: 'mint.price.source_failed',
+        source: 'coingecko',
+        reason: 'UNAVAILABLE',
+      },
+      {
+        level: 'error',
+        event: 'mint.price.all_sources_failed',
+        pyth: 'UNAVAILABLE',
+        coingecko: 'UNAVAILABLE',
+      },
+    ])
+    error.mockRestore()
+  })
+
+  it('marks a fallback answer as degraded rather than as healthy', async () => {
+    const warn = vi.mocked(console.warn)
+    warn.mockClear()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await fetchSolPrice(
+      keys,
+      routedFetch(
+        [hermes, () => new Response('unauthorized', { status: 401 })],
+        [coingecko, () => json(coingeckoResponse(103.24, NOW_SECONDS - 10))],
+      ),
+      now,
+    )
+
+    const lines = warn.mock.calls.map(([line]) => JSON.parse(String(line)))
+    expect(lines).toContainEqual({
+      level: 'warn',
+      event: 'mint.price.degraded',
+      source: 'coingecko',
+      pyth: 'UNAVAILABLE',
+    })
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+})
+
+describe('isQuoteStale', () => {
+  // The quote's expiry is an instant, not a second that still counts: at
+  // expiresAt the TTL has elapsed. Both sides of the boundary are pinned.
+  it('is fresh just before the expiry and stale at it', () => {
+    expect(isQuoteStale(1_000, 999)).toBe(false)
+    expect(isQuoteStale(1_000, 1_000)).toBe(true)
+    expect(isQuoteStale(1_000, 1_001)).toBe(true)
   })
 })

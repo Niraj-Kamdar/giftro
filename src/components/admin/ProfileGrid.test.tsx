@@ -50,6 +50,27 @@ const mountGrid = (): Datasource => {
   return mocks.setGridOption.mock.calls[0][1] as Datasource
 }
 
+describe('ProfileGrid teardown', () => {
+  it('drops a pending search debounce instead of firing it after unmount', () => {
+    vi.useFakeTimers()
+    render(<ProfileGrid />)
+    act(() => captured.onGridReady?.({ api: { setGridOption: mocks.setGridOption } }))
+
+    fireEvent.change(screen.getByPlaceholderText('Search handle, name, or social...'), {
+      target: { value: 'nir' },
+    })
+
+    // Switching tabs inside the dashboard unmounts the grid; 300ms later the
+    // timer would otherwise call `refetch` against a grid that is gone.
+    cleanup()
+    act(() => vi.advanceTimersByTime(500))
+
+    // The one call is the initial datasource install, not the debounce.
+    expect(mocks.setGridOption).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+})
+
 describe('ProfileGrid fetch failures', () => {
   it('shows the error and retries the datasource', async () => {
     mocks.get.mockResolvedValueOnce({

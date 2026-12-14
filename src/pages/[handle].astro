@@ -11,6 +11,7 @@ import Unclaimed from '../components/Unclaimed.astro'
 import { findProfileWithQuestsByHandle } from '../lib/db/profile'
 import { findAliasTarget } from '../lib/db/account'
 import { listBadgesByProfileId } from '../lib/db/badge'
+import { listEndorsementsForTarget } from '../lib/db/endorsement'
 import { listLinkedAccountsByProfileId } from '../lib/db/aura'
 import { ledgerAuraByProfile } from '../lib/db/auraLedger'
 import { findSimilarProfiles } from '../lib/db/discovery'
@@ -96,14 +97,15 @@ if (profile) {
 //                 `score` column is never read)
 //   ledger     -> the vouch sum, which may be negative
 // The ledger rows themselves are the history chart, newest first.
-const [badges, linkedAccounts, ledgerAura, ledgerHistory] = profile
+const [badges, linkedAccounts, ledgerAura, ledgerHistory, endorsements] = profile
   ? await Promise.all([
       listBadgesByProfileId(env.DB, profile.id),
       listLinkedAccountsByProfileId(env.DB, profile.id),
       ledgerAuraByProfile(env.DB, profile.id),
       listLedger(env.DB, profile.id, 60),
+      listEndorsementsForTarget(env.DB, profile.id),
     ])
-  : [[], [], new Map<string, number>(), []]
+  : [[], [], new Map<string, number>(), [], []]
 
 const baseAura = baseAuraFromAccounts(linkedAccounts)
 const vouchAura = profile ? (ledgerAura.get(profile.id) ?? 0) : 0
@@ -161,6 +163,7 @@ const oembedHref = profile
         profile={profile}
         quests={quests}
         badges={badges}
+        endorsements={endorsements}
         baseAura={baseAura}
         vouchAura={vouchAura}
         auraHistory={ledgerHistory}

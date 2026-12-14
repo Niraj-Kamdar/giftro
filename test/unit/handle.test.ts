@@ -67,11 +67,32 @@ describe('validateHandle', () => {
     expect(validateHandle('api')).toEqual({ ok: false, reason: 'TOO_SHORT' })
   })
 
-  // Documented gap, not an oversight: ASCII confusables need a skeleton
-  // comparison against handles that already exist, which is a lookup rather
-  // than a pure function. Pinned so the day it changes, this test fails.
-  it('does NOT yet catch ASCII confusables', () => {
-    expect(validateHandle('nlraj').ok).toBe(true)
-    expect(validateHandle('rniraj').ok).toBe(true)
+  // X-034: the ASCII-confusable decision, pinned. These are intentionally
+  // accepted as distinct handles -- see the rationale on normalizeHandle.
+  describe('ASCII confusables', () => {
+    it('accepts rn/m and 0/o lookalikes as distinct handles', () => {
+      expect(validateHandle('rniraj')).toEqual({ ok: true, handle: 'rniraj' })
+      expect(validateHandle('miraj')).toEqual({ ok: true, handle: 'miraj' })
+      expect(validateHandle('n0raj')).toEqual({ ok: true, handle: 'n0raj' })
+      expect(validateHandle('noraj')).toEqual({ ok: true, handle: 'noraj' })
+    })
+
+    it('does not collapse them, so the two never resolve to one URL', () => {
+      expect(normalizeHandle('rniraj')).not.toBe(normalizeHandle('miraj'))
+      expect(normalizeHandle('n0raj')).not.toBe(normalizeHandle('noraj'))
+    })
+
+    it('shows why refusing on a skeleton would reject legitimate names', () => {
+      // The comparison a blocking check would use, and its false positives.
+      const skeleton = (handle: string) => handle.replace(/rn/g, 'm').replace(/0/g, 'o')
+      expect(skeleton('corner')).toBe(skeleton('comer'))
+      expect(skeleton('modern')).toBe(skeleton('modem'))
+      expect(skeleton('n0raj')).toBe(skeleton('noraj'))
+    })
+
+    it('still catches the non-ASCII lookalikes NFKC can fold or the charset rejects', () => {
+      expect(validateHandle('ｎｉｒａｊ')).toEqual({ ok: true, handle: 'niraj' })
+      expect(validateHandle('nirаj')).toEqual({ ok: false, reason: 'CHARSET' })
+    })
   })
 })

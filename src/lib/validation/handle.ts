@@ -76,9 +76,22 @@ export const HANDLE_REJECTION_MESSAGES: Record<HandleRejection, string> = {
  * NFKC folds the easy lookalikes — fullwidth `ｎｉｒａｊ`, ligatures, styled
  * mathematical letters — down to plain ASCII. Anything NFKC does not fold is
  * then rejected outright by the charset check, which is what keeps Cyrillic
- * `а` out of `giftro.fun/niraj`. Confusables that are already ASCII ('rn' for
- * 'm', '0' for 'o') are NOT handled; that needs a skeleton comparison against
- * existing handles and can land later without changing this signature.
+ * `а` out of `giftro.fun/niraj`.
+ *
+ * ASCII confusables ('rn' for 'm', '0' for 'o', 'l' for '1') are deliberately
+ * NOT checked. Two reasons:
+ *
+ * - A skeleton comparison is not a pure handle rule. Whether `rniraj` is a
+ *   spoof depends on whether `miraj` already exists, so it belongs in the
+ *   availability lookup, not here.
+ * - It is lossy in both directions. 'corner' and 'comer' share a skeleton, as
+ *   do 'modern' and 'modem', and every 'o'/'0' pair -- refusing on that would
+ *   turn legitimate names away.
+ *
+ * What protects a profile today is that a lookalike is a *different* URL: the
+ * string is not the same handle, so a pasted `rniraj` never lands on `miraj`.
+ * If this is ever revisited, make it a warning against existing handles
+ * (never a refusal) and keep this function's signature.
  */
 export function normalizeHandle(raw: string): string {
   return raw.normalize('NFKC').trim().toLowerCase()

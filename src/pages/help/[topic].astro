@@ -1,13 +1,22 @@
 ---
 // F-143: one help topic, pre-rendered from the same corpus the index searches.
+//
+// Static, so it renders the default locale at build time; the topic corpus is
+// English either way. Its chrome still goes through the i18n keys so the page
+// is ready when the corpus is translated (see src/i18n/README.md).
 import Base from '../../layouts/Base.astro'
 import SiteHeader from '../../components/SiteHeader.astro'
 import { ArrowLeft, ArrowRight } from '../../components/icons'
 import { HELP_TOPICS, helpTopic } from '../../lib/help/topics'
+import { createTranslator } from '../../i18n'
+import { localeFromRequest } from '../../i18n/request'
 
 export function getStaticPaths() {
   return HELP_TOPICS.map((topic) => ({ params: { topic: topic.slug } }))
 }
+
+const locale = localeFromRequest(Astro.request)
+const { t } = createTranslator(locale)
 
 const topic = helpTopic(Astro.params.topic ?? '')
 if (!topic) throw new Error(`Unknown help topic: ${Astro.params.topic}`)
@@ -18,7 +27,7 @@ const related = (topic.related ?? [])
 ---
 
 <Base
-  title={`${topic.title} — Giftro help`}
+  title={t('help.topic.metaTitle', { topic: topic.title })}
   description={topic.summary}
   canonical={`/help/${topic.slug}`}
 >
@@ -36,7 +45,7 @@ const related = (topic.related ?? [])
         href="/help"
         class="inline-flex min-h-11 items-center gap-1.5 font-data text-[10px] tracking-[0.14em] text-white/45 transition hover:text-white"
       >
-        <ArrowLeft className="h-3 w-3" /> HELP CENTRE
+        <ArrowLeft className="h-3 w-3 rtl:rotate-180" /> {t('help.topic.back')}
       </a>
 
       <h1 class="mt-3 font-display text-3xl font-bold tracking-tight md:text-4xl">
@@ -58,14 +67,14 @@ const related = (topic.related ?? [])
               </p>
             ))}
             {section.steps && (
-              <ol class="mt-3 list-decimal space-y-1.5 pl-5 font-data text-[12px] leading-relaxed text-white/60 marker:text-aqua-500">
+              <ol class="mt-3 list-decimal space-y-1.5 ps-5 font-data text-[12px] leading-relaxed text-white/60 marker:text-aqua-500">
                 {section.steps.map((step) => (
                   <li>{step}</li>
                 ))}
               </ol>
             )}
             {section.note && (
-              <p class="mt-3 border-l-2 border-lavender-500/60 pl-3 font-data text-[11px] leading-relaxed text-white/55">
+              <p class="mt-3 border-s-2 border-lavender-500/60 ps-3 font-data text-[11px] leading-relaxed text-white/55">
                 {section.note}
               </p>
             )}
@@ -75,14 +84,16 @@ const related = (topic.related ?? [])
 
       {related.length > 0 && (
         <div class="mt-10">
-          <h2 class="font-display text-[10px] tracking-[0.2em] text-white/45">RELATED</h2>
+          <h2 class="font-display text-[10px] tracking-[0.2em] text-white/45">
+            {t('help.topic.related')}
+          </h2>
           <div class="mt-3 flex flex-wrap gap-2">
             {related.map((entry) => (
               <a
                 href={`/help/${entry.slug}`}
                 class="cut-sm flex min-h-11 items-center gap-1.5 border border-white/10 bg-black/30 px-3 font-data text-[11px] text-white/65 transition hover:border-aqua-500/40 hover:text-aqua-500"
               >
-                {entry.title} <ArrowRight className="h-3 w-3" />
+                {entry.title} <ArrowRight className="h-3 w-3 rtl:rotate-180" />
               </a>
             ))}
           </div>

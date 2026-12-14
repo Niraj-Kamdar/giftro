@@ -4,9 +4,17 @@ import '../styles/sheet.css'
 import '../styles/fonts.css'
 import { ClientRouter } from 'astro:transitions'
 import { UtilityDock } from '../components/UtilityDock'
+import {
+  createTranslator,
+  htmlAttributes,
+  LOCALE_DIRECTIONS,
+} from '../i18n'
+import { LOCALE_COOKIE, localeFromRequest } from '../i18n/request'
 
 interface Props {
-  title: string
+  /** Defaults to the site title from the English dictionary. */
+  title?: string
+  /** Defaults to the site description from the English dictionary. */
   description?: string
   /** Absolute URL of the share image. Profiles pass their rendered OG card. */
   image?: string | null
@@ -19,6 +27,14 @@ interface Props {
 
 const { title, description, image, canonical, noindex, ogType = 'website' } = Astro.props
 
+// Static pages resolve this at build time (English), SSR pages per request.
+// The inline script below re-applies the cookie on static pages so a chosen
+// locale still reaches `lang`/`dir` without changing the URL.
+const locale = localeFromRequest(Astro.request)
+const { t } = createTranslator(locale)
+const pageTitle = title ?? t('meta.title')
+const pageDescription = description ?? t('meta.description')
+
 const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : undefined
 
 // The floating dock is site chrome, so the embeddable widget opts out: an
@@ -26,7 +42,7 @@ const canonicalUrl = canonical ? new URL(canonical, Astro.site ?? Astro.url) : u
 const showDock = !Astro.url.pathname.startsWith('/embed')
 ---
 
-<html lang="en">
+<html {...htmlAttributes(locale)}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -100,16 +116,41 @@ const showDock = !Astro.url.pathname.startsWith('/embed')
         }
       })()
     </script>
-    <title>{title}</title>
-    {description && <meta name="description" content={description} />}
+    {/*
+      The locale counterpart: on a static page the server rendered English at
+      build time, so a saved choice can only reach `lang`/`dir` here, before
+      first paint. On SSR pages this agrees with what the server already
+      rendered. define:vars keeps the cookie name and the direction table in
+      one place instead of duplicating them in inline JS.
+
+      It does not translate text: static pages keep their build-time messages
+      until they are rendered per locale. See src/i18n/README.md.
+    */}
+    <script is:inline define:vars={{ LOCALE_COOKIE, LOCALE_DIRECTIONS }}>
+      ;(function () {
+        try {
+          var escaped = LOCALE_COOKIE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + escaped + '=([^;]+)'))
+          var locale = match && decodeURIComponent(match[1])
+          if (locale && Object.prototype.hasOwnProperty.call(LOCALE_DIRECTIONS, locale)) {
+            document.documentElement.lang = locale
+            document.documentElement.dir = LOCALE_DIRECTIONS[locale]
+          }
+        } catch (error) {
+          // Cookies blocked: the server-rendered locale still stands.
+        }
+      })()
+    </script>
+    <title>{pageTitle}</title>
+    {pageDescription && <meta name="description" content={pageDescription} />}
     {canonicalUrl && <link rel="canonical" href={canonicalUrl.href} />}
     {noindex && <meta name="robots" content="noindex" />}
 
     {/* A sheet's whole job is to survive being pasted into Discord or X. */}
     <meta property="og:site_name" content="Giftro" />
     <meta property="og:type" content={ogType} />
-    <meta property="og:title" content={title} />
-    {description && <meta property="og:description" content={description} />}
+    <meta property="og:title" content={pageTitle} />
+    {pageDescription && <meta property="og:description" content={pageDescription} />}
     {canonicalUrl && <meta property="og:url" content={canonicalUrl.href} />}
     {image && <meta property="og:image" content={image} />}
     <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />

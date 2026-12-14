@@ -20,6 +20,7 @@ import DiscoveryList from '../components/discovery/DiscoveryList.astro'
 import { baseAuraFromAccounts } from '../lib/aura/score'
 import { listLedger } from '../lib/aura/vouchStore'
 import { normalizeHandle, validateHandle } from '../lib/validation/handle'
+import { ogImagePath } from '../lib/share'
 import {
   pendingPublishAt,
   profileEtag,
@@ -142,7 +143,7 @@ const oembedHref = profile
     <Base
       title={title}
       description={description}
-      image={new URL(`/api/og/${profile.handle}.png`, Astro.site ?? Astro.url).href}
+      image={new URL(ogImagePath(profile.handle), Astro.site ?? Astro.url).href}
       canonical={`/${profile.handle}`}
       ogType="profile"
     >

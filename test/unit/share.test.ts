@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { absoluteUrl, discordSnippet, embedSnippet, embedUrl, xIntentUrl } from '../../src/lib/share'
+import {
+  absoluteUrl,
+  discordSnippet,
+  embedSnippet,
+  embedUrl,
+  ogImagePath,
+  ogImageUrl,
+  telegramIntentUrl,
+  xIntentUrl,
+} from '../../src/lib/share'
 
 describe('absoluteUrl', () => {
   it('leaves an absolute URL alone', () => {
@@ -25,6 +34,35 @@ describe('xIntentUrl', () => {
 
     const without = new URL(xIntentUrl('giftro.fun/niraj', '   '))
     expect(without.searchParams.has('text')).toBe(false)
+  })
+})
+
+describe('telegramIntentUrl', () => {
+  it('encodes the canonical URL and the text', () => {
+    const intent = new URL(telegramIntentUrl('giftro.fun/niraj', 'Niraj on Giftro'))
+
+    expect(intent.origin + intent.pathname).toBe('https://t.me/share/url')
+    expect(intent.searchParams.get('url')).toBe('https://giftro.fun/niraj')
+    expect(intent.searchParams.get('text')).toBe('Niraj on Giftro')
+  })
+
+  it('leaves out empty text, and keeps a query string in the shared URL', () => {
+    const bare = new URL(telegramIntentUrl('giftro.fun/niraj?ref=x', '   '))
+    expect(bare.searchParams.has('text')).toBe(false)
+    expect(bare.searchParams.get('url')).toBe('https://giftro.fun/niraj?ref=x')
+  })
+})
+
+describe('OG image path', () => {
+  it('names the existing dynamic OG route', () => {
+    expect(ogImagePath('niraj')).toBe('/api/og/niraj.png')
+    expect(ogImageUrl('niraj')).toBe('https://giftro.fun/api/og/niraj.png')
+  })
+
+  it('keeps the origin it was given, so preview and local unfurl correctly', () => {
+    expect(ogImageUrl('niraj', 'http://localhost:4321')).toBe(
+      'http://localhost:4321/api/og/niraj.png',
+    )
   })
 })
 

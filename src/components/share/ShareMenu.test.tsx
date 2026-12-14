@@ -25,6 +25,17 @@ describe('ShareMenu', () => {
     expect(href.searchParams.get('text')).toBe('Niraj on Giftro')
   })
 
+  it('offers a Telegram intent with the same canonical URL and text', () => {
+    render(<ShareMenu url="giftro.fun/niraj" title="Niraj on Giftro" />)
+    openMenu()
+
+    const telegram = screen.getByRole('menuitem', { name: /share on telegram/i })
+    const href = new URL(telegram.getAttribute('href') ?? '')
+    expect(href.origin + href.pathname).toBe('https://t.me/share/url')
+    expect(href.searchParams.get('url')).toBe('https://giftro.fun/niraj')
+    expect(href.searchParams.get('text')).toBe('Niraj on Giftro')
+  })
+
   it('copies the absolute link and says so', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {

@@ -28,19 +28,30 @@ import type { KvLike } from '../security/kv'
 /* ── Scopes ────────────────────────────────────────────────────────────── */
 
 /**
- * What a key may do. Read scopes only: v1 has no write endpoint, and key or
- * webhook management is the wallet session's job, not a bearer token's.
+ * What a key may do. Mostly read: v1's one write is issuing a badge, and key
+ * or webhook management stays the wallet session's job, never a bearer token's.
  */
 export const API_SCOPES = [
   'profiles:read',
   'badges:read',
   'orgs:read',
   'search:read',
+  'badges:issue',
 ] as const
 
 export type ApiScope = (typeof API_SCOPES)[number]
 
-export const DEFAULT_API_KEY_SCOPES: readonly ApiScope[] = API_SCOPES
+/**
+ * What a key gets when the caller does not choose: the read scopes only.
+ * `badges:issue` is deliberately opt-in -- a key created by an older client,
+ * or one handed to a read-only integration, must not gain the power to write.
+ */
+export const DEFAULT_API_KEY_SCOPES: readonly ApiScope[] = [
+  'profiles:read',
+  'badges:read',
+  'orgs:read',
+  'search:read',
+]
 
 export function isApiScope(value: string): value is ApiScope {
   return (API_SCOPES as readonly string[]).includes(value)

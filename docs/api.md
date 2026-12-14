@@ -757,7 +757,8 @@ Errors: `404 NOT_FOUND`, `401 UNAUTHORIZED`, `403 FORBIDDEN`.
 ## Public API v1
 
 `/api/v1` is the versioned surface for consumers that are not Giftro's own
-frontend: read-only directory access, authenticated with an API key. The path
+frontend: directory reads, plus org badge issuance for a key with
+`badges:issue`, authenticated with an API key. The path
 is the version -- a breaking change ships as `/api/v2`; additive fields and
 endpoints do not bump it. Response bodies are the same envelopes as the
 unversioned API, and errors keep the one `{ error: { code, message } }` shape.
@@ -833,15 +834,18 @@ cannot be used to tell which keys exist.
 
 ### Scopes
 
-| Scope           | Grants                                                   |
-| --------------- | -------------------------------------------------------- |
-| `profiles:read` | The profile list and one profile's sheet.                 |
-| `badges:read`   | A profile's badge wall and one public badge.              |
-| `orgs:read`     | The org list and one org's detail.                        |
-| `search:read`   | Directory search.                                        |
+| Scope           | Grants                                                    |
+| --------------- | --------------------------------------------------------- |
+| `profiles:read` | The profile list and one profile's sheet.                  |
+| `badges:read`   | A profile's badge wall and one public badge.               |
+| `orgs:read`     | The org list and one org's detail.                         |
+| `search:read`   | Directory search.                                         |
+| `badges:issue`  | Issue a badge as an org you own or belong to (the one write). |
 
-A key created without `scopes` gets all four. A valid key without the scope an
-endpoint needs is `403 FORBIDDEN`.
+A key created without `scopes` gets the four read scopes and **not**
+`badges:issue`, so a key never gains the power to write by omission. Ask for it
+explicitly: `{ "name": "issuer", "scopes": ["badges:issue"] }`. A valid key
+without the scope an endpoint needs is `403 FORBIDDEN`.
 
 ### Rate limits (F-122)
 
@@ -897,6 +901,54 @@ not part of it.
 `404` unless the handle exists **and** is an `ORG`. The badge rows are a public
 projection: no claim codes, notes, wallets or mint addresses.
 
+#### `POST /api/v1/orgs/:handle/badges` [badges:issue]
+
+Issue one badge as the org. This is the console's issuance behind a bearer key,
+not a second implementation: same body, same validation, same template
+ownership check, same recipient resolution, same `badge.issued` webhook.
+
+The key must belong to the org, to the wallet that owns it, or to an invited org
+member whose role is not `VIEWER`. A key for any other profile is `403`, even
+with the scope.
+
+Request body:
+
+```json
+{ "templateId": "…", "recipient": "niraj", "note": "optional, private" }
+```
+
+`recipient` is a handle, `@handle`, a base58 wallet, or `wallet:` / `handle:` to
+force which one an ambiguous value means.
+
+`201`
+
+```json
+{
+  "id": "…",
+  "templateId": "…",
+  "issuerProfileId": "…",
+  "recipientProfileId": "…",
+  "recipientWallet": "…",
+  "status": "CLAIMED",
+  "claimCode": null,
+  "note": null,
+  "issuedAt": "…",
+  "claimedAt": "…",
+  "revokedAt": null
+}
+```
+
+A handle recipient is attached to that profile immediately (`CLAIMED`). A bare
+wallet with no profile waits as `PENDING` with a `claimCode`; deliver that code
+to the recipient privately, since it is the shortcut to their pending badge.
+Either way the recipient's `rev` moves and the existing `badge.issued` event is
+enqueued for the org's webhooks.
+
+Errors: `401 UNAUTHORIZED`, `403 FORBIDDEN` (scope, org, or viewer role),
+`404 NOT_FOUND` (org or template), `409 ALREADY_ISSUED`, `422 VALIDATION_FAILED`
+(`templateId`, `recipient`, `note`), `400 INVALID_JSON`, `413
+PAYLOAD_TOO_LARGE`, `429 RATE_LIMITED`.
+
 #### `GET /api/v1/search` [search:read]
 
 Same parameters (`q`, `kind`, `sort`, `page` **1-based**, `pageSize`) and the
@@ -942,7 +994,7 @@ another profile's subscription, `404` for an unknown id.
 
 | Event             | When                                              | `data`                                                              |
 | ----------------- | ------------------------------------------------- | ------------------------------------------------------------------- |
-| `badge.issued`    | An org issues a badge (single or batch).           | `issuer`, `template`, `badge` -- public fields, never the claim code. |
+| `badge.issued`    | An org issues a badge (console, batch or `/api/v1`). | `issuer`, `template`, `badge` -- public fields, never the claim code. |
 | `profile.updated` | A profile PATCH actually changed something.        | `profile` -- the updated public profile.                              |
 
 Every payload is

@@ -14,6 +14,7 @@ vi.mock('./VouchCycle', () => ({ VouchCycle: () => <p>VOUCH VIEW</p> }))
 vi.mock('./BadgeDisputes', () => ({ BadgeDisputes: () => <p>DISPUTES VIEW</p> }))
 vi.mock('./TrustReview', () => ({ TrustReview: () => <p>TRUST VIEW</p> }))
 vi.mock('./Invites', () => ({ Invites: () => <p>INVITES VIEW</p> }))
+vi.mock('./PartnerRequests', () => ({ PartnerRequests: () => <p>PARTNERS VIEW</p> }))
 vi.mock('../org/OrgVerification', () => ({ OrgVerification: () => <p>ORGS VIEW</p> }))
 
 import { AdminDashboard } from './AdminDashboard'
@@ -29,6 +30,7 @@ const TABS = [
   'DISPUTES',
   'VOUCH',
   'INVITES',
+  'PARTNERS',
   'AUDIT',
 ] as const
 

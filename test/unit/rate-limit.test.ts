@@ -137,6 +137,7 @@ describe('rateLimitBucketFor', () => {
     ['POST', '/api/report', 'report'],
     ['POST', '/api/aura/refresh', 'aura:refresh'],
     ['POST', '/api/event/abc/checkin', 'event:checkin'],
+    ['POST', '/api/partner-request', 'partner:apply'],
     ['GET', '/api/og/niraj.png', 'og'],
   ] as const
 

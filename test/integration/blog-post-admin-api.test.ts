@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleListBlogPosts, handleSetBlogPostPublished } from '../../src/lib/api/blogPost'
 import { post, expectStatus, type ApiErrorBody } from '../helpers/api'
 
@@ -86,5 +86,31 @@ describe('POST /api/admin/blog-post/:slug', () => {
   it('404s for a slug with no matching content entry', async () => {
     const response = await setPublished('does-not-exist', { published: true }, false)
     expect(response.status).toBe(404)
+  })
+
+  it('answers a D1 failure with the 500 envelope instead of throwing', async () => {
+    // The toggle is the admin's only write on this page; a dead database must
+    // come back as something the component can render, not as an uncaught
+    // rejection with no body.
+    const broken = {
+      prepare: () => {
+        throw new Error('D1 exploded at SELECT * FROM secret')
+      },
+    } as unknown as D1Database
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await handleSetBlogPostPublished(
+      broken,
+      '2-astro-cloudflare-seo-performance',
+      post({ published: true }),
+      true,
+    )
+
+    const body = await expectStatus<ApiErrorBody>(response, 500)
+    expect(body.error.code).toBe('INTERNAL')
+    // The driver's message names SQL and stays in the log.
+    expect(body.error.message).not.toContain('D1 exploded')
+    expect(logged).toHaveBeenCalled()
+    logged.mockRestore()
   })
 })

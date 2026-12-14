@@ -31,6 +31,10 @@ export type ApiErrorCode =
   | 'MINT_UNAVAILABLE'
   /** The chain does not agree the claimed asset is a mint of this profile. */
   | 'MINT_UNVERIFIED'
+  /** A claimed Solana transfer is not a confirmed payment of this quote. */
+  | 'PAYMENT_UNVERIFIED'
+  /** The org's plan does not cover this action, or no plan is active. */
+  | 'PAYMENT_REQUIRED'
   /** The asset named is already recorded against another profile. */
   | 'ASSET_TAKEN'
   /** Too many requests from this client in the current window. */

@@ -75,6 +75,28 @@ export type PurchaseView = {
   priceCents: number
   status: 'PENDING_PAYMENT' | 'PAID' | 'APPLIED' | 'CANCELLED' | 'EXPIRED'
   createdAt: string
+  /** The server's Solana quote, or null when the row has none. */
+  payment: PaymentQuoteView | null
+}
+
+/** The payment half of a quote, structurally copied from the server. */
+export type PaymentQuoteView = {
+  lamports: number
+  treasury: string
+  cluster: 'devnet' | 'mainnet-beta'
+  rpcUrl: string
+  /** Unix seconds. */
+  expiresAt: number
+  priceCents: number
+}
+
+/** One payable thing: what the dialog signs, and where it reports back. */
+export type PaymentTarget = {
+  id: string
+  label: string
+  priceCents: number
+  payment: PaymentQuoteView
+  verifyPath: string
 }
 
 export type Limits = {

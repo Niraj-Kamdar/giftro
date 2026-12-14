@@ -1,33 +1,47 @@
 // The two monetisation surfaces, honestly labelled.
 //
-// Buying here creates a PENDING_PAYMENT record and nothing else. The button
-// says so, the row it produces says so, and no Aura moves: VOTEs join a budget
-// only after a verified payment, and bought Aura vests as provisional. This
-// panel is the quote surface; the Solana quote/sign/verify half is the same
-// flow minting already uses.
+// Buying creates a PENDING_PAYMENT record and a server-priced SOL quote; the
+// payment dialog then asks the user's own wallet to sign one transfer. Nothing
+// is applied until the server has verified that transfer on-chain: VOTEs join a
+// budget only then, and bought Aura lands as provisional, vesting Aura.
+//
+// The panel never computes a price. It shows what the server quoted and posts
+// back a signature, which the server checks against the chain itself.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api/client'
 import { Field, PrimaryButton, SecondaryButton } from '../forms/controls'
 import { AlertTriangle, Loader2, Plus, Zap } from '../icons'
 import { PendingBadge } from './ProvisionalPanel'
-import type { PurchaseView, PurchasesView } from './types'
+import { PaymentDialog } from './PaymentDialog'
+import type { PaymentTarget, PurchaseView, PurchasesView } from './types'
 import { SkeletonText } from '../ui/Skeleton'
 
 const cents = (value: number) =>
   value % 100 === 0 ? `$${value / 100}` : `$${(value / 100).toFixed(2)}`
 
+type CreatedPurchase = {
+  purchase: PurchaseView
+  note: string
+}
+
 export function PurchasePanel() {
   const [data, setData] = useState<PurchasesView | null>(null)
-  const [buys, setBuys] = useState<PurchaseView[]>([])
   const [packs, setPacks] = useState('1')
   const [busy, setBusy] = useState<'VOTES' | 'VESTING_AURA' | null>(null)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const [active, setActive] = useState<PaymentTarget | null>(null)
+
+  const load = useCallback(async () => {
+    const result = await api.get<PurchasesView>('/api/vouch/purchases')
+    if (result.ok) setData(result.value)
+    else setError(result.error.message)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
-    api.get<PurchasesView>('/api/vouch/purchases').then((result) => {
+    void api.get<PurchasesView>('/api/vouch/purchases').then((result) => {
       if (cancelled) return
       if (result.ok) setData(result.value)
       else setError(result.error.message)
@@ -37,22 +51,37 @@ export function PurchasePanel() {
     }
   }, [])
 
+  const targetOf = (purchase: PurchaseView, label: string): PaymentTarget | null => {
+    if (!purchase.payment) return null
+    return {
+      id: purchase.id,
+      label,
+      priceCents: purchase.priceCents,
+      payment: purchase.payment,
+      verifyPath: `/api/vouch/purchases/${encodeURIComponent(purchase.id)}/verify`,
+    }
+  }
+
   const buy = async (kind: 'VOTES' | 'VESTING_AURA') => {
     setBusy(kind)
     setError('')
     setNote('')
     const count = Math.max(1, Number.parseInt(packs, 10) || 1)
-    const result = await api.post<{ purchase: PurchaseView; note: string }>(
-      '/api/vouch/purchases',
-      { kind, packs: count },
-    )
+    const result = await api.post<CreatedPurchase>('/api/vouch/purchases', { kind, packs: count })
     setBusy(null)
     if (!result.ok) {
       setError(result.error.message)
       return
     }
-    setBuys((current) => [result.value.purchase, ...current])
     setNote(result.value.note)
+    const target = targetOf(
+      result.value.purchase,
+      kind === 'VOTES'
+        ? `${result.value.purchase.votes} VOTEs`
+        : `${result.value.purchase.aura} Aura`,
+    )
+    if (target) setActive(target)
+    else setError('The server did not quote a payment. Try again.')
   }
 
   if (!data && !error) {
@@ -63,14 +92,14 @@ export function PurchasePanel() {
     )
   }
 
-  const purchases = [...buys, ...(data?.purchases ?? [])]
+  const purchases = data?.purchases ?? []
 
   return (
     <div className="space-y-4">
-      <div className="flex items-baseline gap-3">
+      <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="font-display text-[12px] tracking-[0.2em] text-white/60">VOTES & AURA</h2>
         <span className="font-data text-[10px] text-white/35">
-          payment is a Solana quote/sign/verify, not wired yet
+          paid in SOL by your own wallet · verified on-chain
         </span>
       </div>
 
@@ -140,21 +169,48 @@ export function PurchasePanel() {
       )}
       {note && <p className="font-data text-[11px] leading-relaxed text-banana-500">{note}</p>}
 
+      {active && (
+        <PaymentDialog
+          target={active}
+          onPaid={() => {
+            setActive(null)
+            void load()
+          }}
+          onClose={() => setActive(null)}
+        />
+      )}
+
       {purchases.length > 0 && (
         <div className="space-y-2">
-          {purchases.map((purchase) => (
-            <div
-              key={purchase.id}
-              className="cut-sm flex flex-wrap items-center gap-x-3 gap-y-1 border border-white/10 bg-black/30 px-3 py-2 font-data text-[11px]"
-            >
-              <span className="text-white/70">
-                {purchase.kind === 'VOTES' ? `${purchase.votes} VOTEs` : `${purchase.aura} Aura`}
-              </span>
-              <span className="text-white/40">{cents(purchase.priceCents)}</span>
-              <span className="flex-1" />
-              <PendingBadge status={purchase.status} />
-            </div>
-          ))}
+          {purchases.map((purchase) => {
+            const label =
+              purchase.kind === 'VOTES' ? `${purchase.votes} VOTEs` : `${purchase.aura} Aura`
+            const payable = purchase.status === 'PENDING_PAYMENT' && purchase.payment !== null
+
+            return (
+              <div
+                key={purchase.id}
+                className="cut-sm flex flex-wrap items-center gap-x-3 gap-y-1 border border-white/10 bg-black/30 px-3 py-2 font-data text-[11px]"
+              >
+                <span className="text-white/70">{label}</span>
+                <span className="text-white/40">{cents(purchase.priceCents)}</span>
+                <span className="flex-1" />
+                {payable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = targetOf(purchase, label)
+                      if (target) setActive(target)
+                    }}
+                    className="cut-sm border border-aqua-500/40 bg-aqua-500/10 px-2 py-0.5 font-display text-[9px] tracking-[0.18em] text-aqua-500 transition hover:bg-aqua-500/20"
+                  >
+                    PAY
+                  </button>
+                )}
+                <PendingBadge status={purchase.status} />
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

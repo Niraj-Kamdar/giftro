@@ -125,6 +125,8 @@ export type VouchPurchase = {
   priceCents: number
   currency: string
   status: VouchPurchaseStatus
+  /** The stored Solana quote JSON, decoded by the API with `parsePaymentQuote`. */
+  quote: string | null
   signature: string | null
   asset: string | null
   createdAt: string
@@ -1208,6 +1210,7 @@ type PurchaseRow = {
   price_cents: number
   currency: string
   status: VouchPurchaseStatus
+  quote: string | null
   signature: string | null
   asset: string | null
   created_at: string
@@ -1225,6 +1228,7 @@ function toPurchase(row: PurchaseRow): VouchPurchase {
     priceCents: row.price_cents,
     currency: row.currency,
     status: row.status,
+    quote: row.quote,
     signature: row.signature,
     asset: row.asset,
     createdAt: row.created_at,
@@ -1234,7 +1238,7 @@ function toPurchase(row: PurchaseRow): VouchPurchase {
 }
 
 const PURCHASE_COLUMNS =
-  'id, profile_id, kind, votes, aura, price_cents, currency, status, signature, asset, created_at, paid_at, applied_at'
+  'id, profile_id, kind, votes, aura, price_cents, currency, status, quote, signature, asset, created_at, paid_at, applied_at'
 
 export async function listPurchases(
   db: D1Database,
@@ -1321,7 +1325,7 @@ export type ApplyPurchaseResult =
 export async function applyPurchase(
   db: D1Database,
   purchaseId: string,
-  proof: { signature: string; asset?: string | null },
+  proof: { signature: string | null; asset?: string | null },
   now = new Date(),
 ): Promise<ApplyPurchaseResult> {
   const purchase = await findPurchaseById(db, purchaseId)
@@ -1344,7 +1348,8 @@ export async function applyPurchase(
       db
         .prepare(
           `UPDATE aura_purchase
-              SET status = 'APPLIED', paid_at = ?, applied_at = ?, signature = ?, asset = ?
+              SET status = 'APPLIED', paid_at = COALESCE(paid_at, ?), applied_at = ?,
+                  signature = COALESCE(?, signature), asset = COALESCE(?, asset)
             WHERE id = ? AND status IN ('PENDING_PAYMENT', 'PAID')
               AND EXISTS (
                 SELECT 1 FROM vouch_budget WHERE cycle_id = ? AND profile_id = ?
@@ -1384,7 +1389,8 @@ export async function applyPurchase(
       db
         .prepare(
           `UPDATE aura_purchase
-              SET status = 'APPLIED', paid_at = ?, applied_at = ?, signature = ?, asset = ?
+              SET status = 'APPLIED', paid_at = COALESCE(paid_at, ?), applied_at = ?,
+                  signature = COALESCE(?, signature), asset = COALESCE(?, asset)
             WHERE id = ? AND status IN ('PENDING_PAYMENT', 'PAID')`,
         )
         .bind(at, at, proof.signature, proof.asset ?? null, purchaseId),
@@ -1425,6 +1431,109 @@ export async function applyPurchase(
     purchase: (await findPurchaseById(db, purchaseId))!,
     vesting: vesting ? toVesting(vesting) : null,
   }
+}
+
+export type RecordPurchasePaymentResult =
+  | { ok: true; purchase: VouchPurchase }
+  | { ok: false; reason: 'NOT_FOUND' | 'ALREADY_PAID' | 'NOT_PENDING' | 'REPLAYED' }
+
+/**
+ * Records a VERIFIED transfer against one purchase: the receipt and the PAID
+ * status land in one batch, guarded on the purchase still being pending.
+ *
+ * The receipt's primary key is the signature, shared with org plan purchases,
+ * so the same proof can never pay for two things -- a replay is a constraint
+ * violation, not a handler check somebody could forget. Nothing here applies
+ * the purchase; `applyPurchase` is the next, separate step.
+ */
+export async function recordPurchasePayment(
+  db: D1Database,
+  input: { purchaseId: string; signature: string; lamports: number; wallet: string },
+  now = new Date(),
+): Promise<RecordPurchasePaymentResult> {
+  const purchase = await findPurchaseById(db, input.purchaseId)
+  if (!purchase) return { ok: false, reason: 'NOT_FOUND' }
+  if (purchase.status === 'PAID' || purchase.status === 'APPLIED') {
+    return { ok: false, reason: 'ALREADY_PAID' }
+  }
+  if (purchase.status !== 'PENDING_PAYMENT') return { ok: false, reason: 'NOT_PENDING' }
+
+  const at = now.toISOString()
+  let updatedChanges = 0
+  try {
+    const [, updated] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO payment_receipt
+             (signature, purpose, reference_id, profile_id, wallet, lamports, price_cents, created_at)
+           SELECT ?, 'AURA_PURCHASE', ?, ?, ?, ?, ?, ?
+            WHERE EXISTS (
+              SELECT 1 FROM aura_purchase WHERE id = ? AND status = 'PENDING_PAYMENT'
+            )`,
+        )
+        .bind(
+          input.signature,
+          purchase.id,
+          purchase.profileId,
+          input.wallet,
+          input.lamports,
+          purchase.priceCents,
+          at,
+          purchase.id,
+        ),
+      db
+        .prepare(
+          `UPDATE aura_purchase SET status = 'PAID', paid_at = ?, signature = ?
+            WHERE id = ? AND status = 'PENDING_PAYMENT'`,
+        )
+        .bind(at, input.signature, purchase.id),
+    ])
+    updatedChanges = updated.meta.changes ?? 0
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      const latest = await findPurchaseById(db, purchase.id)
+      return {
+        ok: false,
+        reason:
+          latest?.status === 'PAID' || latest?.status === 'APPLIED' ? 'ALREADY_PAID' : 'REPLAYED',
+      }
+    }
+    throw error
+  }
+
+  if (updatedChanges === 0) return { ok: false, reason: 'ALREADY_PAID' }
+  return { ok: true, purchase: (await findPurchaseById(db, purchase.id))! }
+}
+
+/**
+ * Retries every PAID purchase that has not applied yet, for one profile.
+ *
+ * A VOTES purchase can be paid while no cycle is open (or before this profile
+ * had a budget row), and the money must not be stranded by that timing. This is
+ * called from the vouch read, the same place vesting release is: there is no
+ * cron, and a read-triggered retry is the smallest honest substitute. Each
+ * application is the same guarded batch as a direct one, so running it often
+ * cannot apply twice.
+ */
+export async function applyPendingPaidPurchases(
+  db: D1Database,
+  profileId: string,
+  now = new Date(),
+): Promise<number> {
+  const { results } = await db
+    .prepare(
+      `SELECT id FROM aura_purchase
+        WHERE profile_id = ? AND status = 'PAID' ORDER BY created_at`,
+    )
+    .bind(profileId)
+    .all<{ id: string }>()
+
+  let applied = 0
+  for (const row of results) {
+    const result = await applyPurchase(db, row.id, { signature: null }, now)
+    if (result.ok) applied += 1
+  }
+  return applied
 }
 
 type VestingRow = {

@@ -198,3 +198,24 @@ body {
 :root[data-contrast='high'] :focus-visible {
   outline-width: 3px;
 }
+
+/*
+ * Direction (F-139).
+ *
+ * Base.astro puts `lang`/`dir` on <html> from the resolved locale, and layout
+ * mirrors from that alone: flex rows and text alignment follow the inline
+ * direction, and components use logical utilities (ms/me, ps/pe, start/end,
+ * border-s) instead of left/right. There is no per-locale layout to re-map
+ * here. The one physical property left in shared chrome is the fixed dock in
+ * UtilityDock.tsx (`right-3`, outside this change's ownership) and it is
+ * reported rather than silently mirrored.
+ *
+ * Arabic is a joined script, and the wide display tracking on the Latin
+ * wordmark and small-caps labels is not a typographic choice for it.
+ * Neutralise it when Arabic is the page language rather than letting it pull
+ * the joins apart.
+ */
+:root[lang='ar'] .font-display,
+:root[lang='ar'] .font-data {
+  letter-spacing: 0.02em;
+}

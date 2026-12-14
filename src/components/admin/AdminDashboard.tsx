@@ -10,6 +10,7 @@
 
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BlogPosts } from './BlogPosts'
+import { Invites } from './Invites'
 import { OrgQueue } from './OrgQueue'
 import { StatsOverview } from './StatsOverview'
 import { ModerationQueue } from './ModerationQueue'
@@ -36,6 +37,7 @@ type Tab =
   | 'DISPUTES'
   | 'VOUCH'
   | 'GROWTH'
+  | 'INVITES'
   | 'AUDIT'
 
 const TABS: readonly Tab[] = [
@@ -49,6 +51,7 @@ const TABS: readonly Tab[] = [
   'DISPUTES',
   'VOUCH',
   'GROWTH',
+  'INVITES',
   'AUDIT',
 ]
 
@@ -69,6 +72,7 @@ const TAB_SLUGS: Record<Tab, string> = {
   DISPUTES: 'disputes',
   VOUCH: 'vouch',
   GROWTH: 'growth',
+  INVITES: 'invites',
   AUDIT: 'audit',
 }
 
@@ -140,6 +144,7 @@ export function AdminDashboard({ requests }: { requests: OrgRequest[] }) {
       {tab === 'DISPUTES' && <BadgeDisputes />}
       {tab === 'VOUCH' && <VouchCycle />}
       {tab === 'GROWTH' && <GrowthAdmin />}
+      {tab === 'INVITES' && <Invites />}
       {tab === 'AUDIT' && <AuditLog />}
     </div>
   )

@@ -16,6 +16,8 @@ vi.mock('./TrustReview', () => ({ TrustReview: () => <p>TRUST VIEW</p> }))
 vi.mock('./Invites', () => ({ Invites: () => <p>INVITES VIEW</p> }))
 vi.mock('./PartnerRequests', () => ({ PartnerRequests: () => <p>PARTNERS VIEW</p> }))
 vi.mock('../org/OrgVerification', () => ({ OrgVerification: () => <p>ORGS VIEW</p> }))
+vi.mock('../growth/GrowthAdmin', () => ({ GrowthAdmin: () => <p>GROWTH VIEW</p> }))
+vi.mock('./ProfileGrid', () => ({ ProfileGrid: () => <p>PROFILES VIEW</p> }))
 
 import { AdminDashboard } from './AdminDashboard'
 
@@ -29,10 +31,28 @@ const TABS = [
   'TRUST',
   'DISPUTES',
   'VOUCH',
+  'GROWTH',
   'INVITES',
   'PARTNERS',
   'AUDIT',
 ] as const
+
+/** Every tab must mount its own view, not fall through to the default. */
+const VIEWS: Record<(typeof TABS)[number], string> = {
+  'ORG QUEUE': 'ORG QUEUE VIEW',
+  PROFILES: 'PROFILES VIEW',
+  OVERVIEW: 'OVERVIEW VIEW',
+  BLOGS: 'BLOGS VIEW',
+  ORGS: 'ORGS VIEW',
+  MODERATION: 'MODERATION VIEW',
+  TRUST: 'TRUST VIEW',
+  DISPUTES: 'DISPUTES VIEW',
+  VOUCH: 'VOUCH VIEW',
+  GROWTH: 'GROWTH VIEW',
+  INVITES: 'INVITES VIEW',
+  PARTNERS: 'PARTNERS VIEW',
+  AUDIT: 'AUDIT VIEW',
+}
 
 /** The documented scheme: lowercase, spaces to hyphens. */
 const slug = (tab: string) => tab.toLowerCase().replace(/ /g, '-')
@@ -51,11 +71,12 @@ describe('AdminDashboard tab URLs', () => {
     expect(screen.getByRole('button', { name: tab })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('renders the view behind the tab, not just the pressed button', () => {
-    window.location.hash = '#blogs'
+  it.each(TABS)('renders the %s view behind the tab', async (tab) => {
+    window.location.hash = `#${slug(tab)}`
     render(<AdminDashboard requests={[]} />)
 
-    expect(screen.getByText('BLOGS VIEW')).toBeTruthy()
+    // PROFILES goes through React.lazy, so its view arrives a tick later.
+    expect(await screen.findByText(VIEWS[tab])).toBeTruthy()
   })
 
   it('falls back to the org queue for an unknown hash', () => {
@@ -80,5 +101,25 @@ describe('AdminDashboard tab URLs', () => {
     window.location.hash = '#org-queue'
     fireEvent(window, new Event('popstate'))
     expect(screen.getByText('ORG QUEUE VIEW')).toBeTruthy()
+  })
+
+  it('follows a hand-edited hash through hashchange as well as popstate', () => {
+    render(<AdminDashboard requests={[]} />)
+
+    window.location.hash = '#trust'
+    fireEvent(window, new Event('hashchange'))
+
+    expect(screen.getByText('TRUST VIEW')).toBeTruthy()
+  })
+
+  it('does not push a history entry when the hash already names the tab', () => {
+    window.location.hash = '#overview'
+    const push = vi.spyOn(window.history, 'pushState')
+    render(<AdminDashboard requests={[]} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'OVERVIEW' }))
+
+    expect(push).not.toHaveBeenCalled()
+    push.mockRestore()
   })
 })

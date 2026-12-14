@@ -18,7 +18,7 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   // Routes that exist, or that the roadmap already claims.
   'new', 'edit', 'api', 'preview', 'quest', 'quests', 'gif', 'sheet', 'media',
   'settings', 'login', 'logout', 'signup', 'signin', 'auth', 'me',
-  'app', 'random', 'search', 'blog', 'blogs', 'orgs', 'profiles', 'events', 'badge', 'claim', 'report',
+  'app', 'random', 'search', 'blogs', 'orgs', 'profiles', 'events', 'badge', 'claim', 'report',
   'leaderboard',
   // Discovery surfaces (F-043, F-046, F-049, F-050).
   'discover', 'digest', 'skills',

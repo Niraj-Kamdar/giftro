@@ -29,6 +29,8 @@
     "db:migrate:remote": "bun scripts/db-backup.mjs --migrate",
     "db:shell": "wrangler d1 execute giftro --local --command",
     "roadmap": "bun scripts/roadmap-status.mjs",
+    "docs:api": "bun scripts/generate-api-docs.mjs",
+    "docs:api:check": "bun scripts/generate-api-docs.mjs --check",
     "inventory": "bun scripts/inventory.mjs",
     "inventory:check": "bun scripts/inventory.mjs --check",
     "inventory:write": "bun scripts/inventory.mjs --write && prettier --write docs/inventory.md",
